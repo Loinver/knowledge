@@ -4,7 +4,7 @@
 
 - 状态：已接受
 - 日期：2026-09-22
-- 相关：`server/app/models/account.py`、`server/app/domain/account_service.py`（原 `docs/frontend-redesign-plan.zh-CN.md` 第 3 节已随改版计划删除，账号体系前后端契约以本 ADR 为准）
+- 相关：[账号模型](../../server/app/models/account.py)、[账号领域服务](../../server/app/domain/account_service.py)。账号体系的设计决策由本 ADR 保留，当前接口以实现与 OpenAPI 为准。
 
 ## 背景
 

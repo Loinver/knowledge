@@ -8,21 +8,13 @@ __pycache__/
 dist/
 build/
 docs/*
-# 持续维护的产品、使用、运维、开发文档；历史临时验收素材仍按原规则忽略。
+# 持续维护的运维、开发文档与历史决策；临时验收素材仍按原规则忽略。
 !docs/README.md
-!docs/product/
-!docs/user-guide/
 !docs/operations/
 !docs/development/
-!docs/maintenance/
 !docs/adr/
 .gitkeep
 !.gitkeep
-!docs/knowledge-information-architecture-2026-11-21.zh-CN.md
-!docs/frontend-migration-2026-11-21.zh-CN.md
-!docs/frontend-migration-map-2026-11-21.json
-!docs/design-system/
-!docs/design-system/**
 *.tsbuildinfo
 
 # 本地 demo 与原始素材：不入库（版权/体积/非源码）

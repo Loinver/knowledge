@@ -5,32 +5,18 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const registryPath = 'docs/product/features.json'
-const maintainedRoots = [
-  'docs/product/',
-  'docs/user-guide/',
-  'docs/operations/',
-  'docs/development/',
-  'docs/maintenance/',
-  '.agents/conventions/',
-]
+const maintainedRoots = ['docs/', '.agents/']
 const entryDocs = [
   'README.md',
   'README.en.md',
   'CONTRIBUTING.md',
+  'CODE_OF_CONDUCT.md',
+  'SECURITY.md',
   'AGENTS.md',
+  'AGENTS.override.md',
   'samples/README.md',
-  'docs/README.md',
-  '.agents/README.md',
-  '.agents/AGENTS.md',
-  '.agents/conventions/documentation.md',
-  '.agents/skills/kg-check/SKILL.md',
   '.github/PULL_REQUEST_TEMPLATE.md',
-  'docs/design-system/README.md',
-  'docs/design-system/tokens.md',
-  'docs/design-system/components.md',
-  'docs/design-system/table.md',
-  'docs/design-system/controls.md',
-  'docs/design-system/dependencies.md',
+  'web/src/components/ui/THIRD_PARTY_LICENSES.md',
 ]
 
 export function routePaths(text) {
@@ -257,9 +243,21 @@ function main() {
       return cache.get(path)
     },
   }
-  if (!fileSet.has(registryPath)) throw new Error(`缺少${staged ? '暂存的' : ''} ${registryPath}`)
-  const registry = JSON.parse(snapshot.read(registryPath))
-  const errors = validateRegistry(registry, snapshot)
+  const errors = []
+  let registry
+  if (fileSet.has(registryPath)) {
+    try {
+      registry = JSON.parse(snapshot.read(registryPath))
+      errors.push(...validateRegistry(registry, snapshot))
+    } catch (error) {
+      errors.push(`${registryPath}: ${error.message}`)
+    }
+  } else {
+    console.log(
+      `NOT_RUN：功能登记/路由API覆盖未验证（${staged ? '暂存区' : '工作区'}缺少 ${registryPath}）。`,
+    )
+  }
+  const registryValid = fileSet.has(registryPath) && errors.length === 0
   const docs = files.filter(
     (path) =>
       path.endsWith('.md') &&
@@ -278,7 +276,7 @@ function main() {
             ...git(['ls-files', '--others', '--exclude-standard', '-z']).split('\0'),
           ]),
         ].filter(Boolean)
-    const impact = changeImpact(registry.features, changed)
+    const impact = changeImpact(registryValid ? registry.features : [], changed)
     for (const feature of impact.affected) {
       console.log(
         `${feature.id} ${feature.title}: ${feature.paths.length} 个实现文件；${feature.touchedDocs.length ? '相关文档已变更，需人工核对语义' : 'REVIEW_REQUIRED 请更新相关文档或在PR/交付说明具体无需更新依据'}`,
@@ -295,9 +293,12 @@ function main() {
     errors.forEach((error) => console.error(`ERROR ${error}`))
     process.exitCode = 1
   } else {
-    console.log(
-      `文档结构检查通过：${registry.features.length} 项功能，${routePaths(snapshot.read('web/src/router/index.ts')).size} 条页面/重定向，${docs.length} 份维护文档（${staged ? '暂存区' : '工作区'}）。`,
-    )
+    console.log(`文档链接检查通过：${docs.length} 份维护文档（${staged ? '暂存区' : '工作区'}）。`)
+    if (registryValid) {
+      console.log(
+        `功能登记/路由API覆盖检查通过：${registry.features.length} 项功能，${routePaths(snapshot.read('web/src/router/index.ts')).size} 条页面/重定向。`,
+      )
+    }
   }
 }
 

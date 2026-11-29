@@ -1,6 +1,6 @@
 # UI 第三方许可
 
-组件来源与hash见 [dependencies.md](../../../../docs/design-system/dependencies.md)。以下许可证按上游完整文本保留，不替代项目自身MIT许可。type-fest@4.41.0在本任务中明确选择MIT许可分支；同时完整保留上游MIT及CC0文本，不代表允许CC0-only包。
+组件上游快照保存在[原语目录](primitives/)下各组件的 `upstream.registry` 中，依赖版本见[前端依赖清单](../../../package.json)与[锁文件](../../../../pnpm-lock.yaml)。以下许可证按上游完整文本保留，不替代项目自身MIT许可。type-fest@4.41.0在本任务中明确选择MIT许可分支；同时完整保留上游MIT及CC0文本，不代表允许CC0-only包。
 
 ## shadcn-vue 原语源码
 

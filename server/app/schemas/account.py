@@ -1,7 +1,7 @@
 """账号体系传输契约（账号、会话令牌、用户管理、审计日志）。
 
 与前端 `web/src/api/auth.ts` 一一对应，契约说明见
-`docs/frontend-redesign-plan.zh-CN.md` 第 3 节。
+`docs/adr/0002-account-auth.md`；当前接口契约以 OpenAPI 为准。
 
 两条硬规则在这里落地：
 

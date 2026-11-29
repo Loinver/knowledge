@@ -7,7 +7,7 @@ import { getRefreshToken } from '@/api/tokens'
  *
  * 类型全部来自后端 OpenAPI 生成的 `schema.d.ts`（禁止手写接口类型），
  * 后端实现见 `server/app/api/v1/auth.py` 与 `accounts.py`，
- * 契约说明见 `docs/frontend-redesign-plan.zh-CN.md` 第 3 节。
+ * 设计决策见 `docs/adr/0002-account-auth.md`，当前契约以 OpenAPI 为准。
  */
 
 type Schemas = components['schemas']

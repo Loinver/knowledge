@@ -53,7 +53,7 @@ FastAPI 自动生成 OpenAPI → CI 用 `openapi-typescript` 生成 `web/src/api
 - 类型编辑使用请求体 `if_match`，编辑修订字段的要求以schema为准；域、本体与映射使用请求体 `if_match` / `if_edit_match` 或端点规定的 `If-Edit-Match`。
 - 规则、条款、枚举、模板的相关更新使用 `If-Match`；部分删除、改名、发布及布局端点没有强制客户端编辑令牌。
 - 匹配失败使用 `KG.REVISION_CONFLICT` 等实际错误码与参数；前端刷新上下文后让用户重新确认，不自动重放覆盖。
-- 新增或实质修改写接口应明确冲突策略并测试，不能把可选令牌描述为完整防并发覆盖。已有差异见[功能台账](../../docs/product/feature-catalog.md)与[限制](../../docs/product/limitations.md)，本次文档修订不改变接口兼容性。
+- 新增或实质修改写接口应明确冲突策略并测试，不能把可选令牌描述为完整防并发覆盖。现状摘要见[架构与契约](../../docs/development/architecture.md#接口与契约)，具体差异以实际端点、schema与测试为准；本次文档修订不改变接口兼容性。
 
 ## 4. 版本冻结
 

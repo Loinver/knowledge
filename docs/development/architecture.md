@@ -22,19 +22,19 @@ flowchart LR
 
 ## 目录与责任
 
-| 位置                                  | 责任                             | 维护时关注                                                   |
-| ------------------------------------- | -------------------------------- | ------------------------------------------------------------ |
-| `web/src/views/<area>/`               | 业务页面、专用组件和交互状态     | 对象身份、迟到响应、权限及四态                               |
-| `web/src/layout/`、`router/`          | 导航、页面归属、会话路由         | 新增路由同步功能登记与导航说明                               |
-| `web/src/api/`                        | API调用与生成类型                | 不绕过统一客户端，不手改schema                               |
-| `web/src/components/`、`styles/`      | 共享原语、业务组合、主题token    | 验证真实消费页面，参阅[设计系统](../design-system/README.md) |
-| `server/app/api/v1/`                  | HTTP参数、授权和路由事务边界     | 请求与响应契约、异常提交审计                                 |
-| `server/app/domain/`                  | 发布、抽取、知识处理等领域逻辑   | 冻结版本、并发、失败回滚与证据                               |
-| `server/app/models/`、`schemas/`      | 持久化与传输结构                 | 数据迁移和类型兼容                                           |
-| `server/app/connectors/`              | 只读外部数据访问                 | 驱动、只读边界、限时及资源释放                               |
-| `server/app/semantics/`               | RDF/SHACL/推理实现               | 能执行的范围及NOT_RUN                                        |
-| `server/app/api/knowledge_runtime.py` | 应用生命周期与持久化任务处理     | 启停、取消、失败保留旧索引                                   |
-| `docs/`                               | 产品、使用、运维、开发及历史决策 | 持续维护入口见[文档中心](../README.md)                       |
+| 位置                                  | 责任                           | 维护时关注                                                                                                  |
+| ------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `web/src/views/<area>/`               | 业务页面、专用组件和交互状态   | 对象身份、迟到响应、权限及四态                                                                              |
+| `web/src/layout/`、`router/`          | 导航、页面归属、会话路由       | 新增路由核对入口与相关文档                                                                                  |
+| `web/src/api/`                        | API调用与生成类型              | 不绕过统一客户端，不手改schema                                                                              |
+| `web/src/components/`、`styles/`      | 共享原语、业务组合、主题token  | 验证真实消费页面，使用[设计令牌](../../web/src/styles/tokens.css)与[组件源码](../../web/src/components/ui/) |
+| `server/app/api/v1/`                  | HTTP参数、授权和路由事务边界   | 请求与响应契约、异常提交审计                                                                                |
+| `server/app/domain/`                  | 发布、抽取、知识处理等领域逻辑 | 冻结版本、并发、失败回滚与证据                                                                              |
+| `server/app/models/`、`schemas/`      | 持久化与传输结构               | 数据迁移和类型兼容                                                                                          |
+| `server/app/connectors/`              | 只读外部数据访问               | 驱动、只读边界、限时及资源释放                                                                              |
+| `server/app/semantics/`               | RDF/SHACL/推理实现             | 能执行的范围及NOT_RUN                                                                                       |
+| `server/app/api/knowledge_runtime.py` | 应用生命周期与持久化任务处理   | 启停、取消、失败保留旧索引                                                                                  |
+| `docs/`                               | 文档入口、运维、开发及历史决策 | 持续维护入口见[文档中心](../README.md)                                                                      |
 
 标准符合性按[GB/T 48000.3—2026 能力映射](ontology-standard-mapping.md)核对；该页说明哪些条款直接实现、哪些只有通用机制，两者不能当作认证结论。
 
@@ -63,18 +63,18 @@ make check-api
 
 先读[根规则](../../AGENTS.md)和[贡献指南](../../CONTRIBUTING.md)。现有已授权但未提交改动不属于新任务可随意回滚的基线。
 
-| 命令                               | 验证范围                                            |
-| ---------------------------------- | --------------------------------------------------- |
-| `make lint`                        | ESLint、vue-tsc、Prettier、Ruff、Mypy、架构边界测试 |
-| `make test`                        | 前端Node测试与后端pytest                            |
-| `make test-e2e`                    | 隔离API/Vite与Chromium主套件                        |
-| `make test-e2e-ai`                 | 本地模型协议夹具，不验证真实模型效果                |
-| `make test-e2e-modeling`           | 本体候选确认与草稿应用的专用浏览器套件              |
-| `make test-e2e-governance`         | 治理与角色专用浏览器套件                            |
-| `make check-api`                   | OpenAPI生成类型是否漂移                             |
-| `node scripts/check-i18n-keys.mjs` | 双语key集合是否一致                                 |
-| `pnpm run check:docs`              | 文档链接、登记路径、路由/API模块覆盖等结构检查      |
-| `pnpm run check:docs:staged`       | 对暂存代码给出功能与文档影响报告                    |
+| 命令                               | 验证范围                                                 |
+| ---------------------------------- | -------------------------------------------------------- |
+| `make lint`                        | ESLint、vue-tsc、Prettier、Ruff、Mypy、架构边界测试      |
+| `make test`                        | 前端Node测试与后端pytest                                 |
+| `make test-e2e`                    | 隔离API/Vite与Chromium主套件                             |
+| `make test-e2e-ai`                 | 本地模型协议夹具，不验证真实模型效果                     |
+| `make test-e2e-modeling`           | 本体候选确认与草稿应用的专用浏览器套件                   |
+| `make test-e2e-governance`         | 治理与角色专用浏览器套件                                 |
+| `make check-api`                   | OpenAPI生成类型是否漂移                                  |
+| `node scripts/check-i18n-keys.mjs` | 双语key集合是否一致                                      |
+| `pnpm run check:docs`              | 文档链接与锚点；功能登记存在时验证登记路径和路由/API覆盖 |
+| `pnpm run check:docs:staged`       | 检查暂存文档并提示实现影响；无登记时功能覆盖为NOT_RUN    |
 
 CI当前执行web/server检查，以及main、ai、governance三个E2E入口；modeling专用套件存在本地命令，但没有单独进入当前CI矩阵。不能把本地执行等同远程CI通过。
 
@@ -82,6 +82,6 @@ CI当前执行web/server检查，以及main、ai、governance三个E2E入口；m
 
 ## 交付与变更
 
-新增或调整功能时，先定位[功能台账](../product/feature-catalog.md)的稳定编号和[机读登记](../product/features.json)，补充源码、测试、入口和用户指南关系。更新操作行为、限制、配置或权限后，记录验证日期和对应代码范围。新功能编号不复用已删除编号；停用功能保留历史说明。
+新增或调整功能时，从[前端路由](../../web/src/router/index.ts)、[API模块](../../server/app/api/v1/)及直接实现和测试定位范围，并按[文档同步规范](../../.agents/conventions/documentation.md)更新相关现存资料。当前没有功能台账或机读登记，不能声称已通过自动功能覆盖检查；交付说明功能名称、源码、入口、测试和文档的对应关系。更新操作行为、限制、配置或权限后，记录验证日期和对应代码范围；停用功能说明去向。
 
-README是导航与启动摘要，操作知识保存在指南，规则只在 `.agents/conventions/` 定义。PR必须说明文档影响，不能以修改任意Markdown替代相关文档同步。
+README是导航与启动摘要，现存运维与开发资料由文档中心索引，规则只在 `.agents/conventions/` 定义。PR必须说明文档影响，不能以修改任意Markdown替代相关文档同步。

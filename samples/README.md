@@ -1,6 +1,6 @@
 # samples · 样例源库
 
-用于端到端验证与 CI 的虚构业务数据。核验日期：2026-11-26；当前随仓 SQLite 含17张表，不是早期六表快照。操作入口见[快速入门](../docs/user-guide/quickstart.md)。
+用于端到端验证与 CI 的虚构业务数据。核验日期：2026-11-26；当前随仓 SQLite 含17张表，不是早期六表快照。应用启动见[安装与部署](../docs/operations/deployment.md)，源库重建要求见下文。
 
 ## 要求（缺一不可）
 
@@ -36,4 +36,4 @@ M3 的 8 步贯通测试跑在这份数据上：建类型 → 装配本体 → �
 
 当前表：`enterprise`、`hr_employee`、`ct_contract`、`ct_contract_project`、`ct_contract_party`、`pm_project`、`pm_project_member`、`org_department`、`org_position`、`org_employment`、`org_executive_role`、`eq_shareholder`、`eq_equity_holding`、`person_relation`、`crm_customer`、`crm_supplier`、`crm_trade_transaction`。
 
-样例包含异常与冲突记录，用于校验和失败处理，不保证零隔离。源库与平台元数据库必须分开。`seed.sql` 包含 DROP；需要重建时按[快速入门](../docs/user-guide/quickstart.md)创建新临时文件，不能对已有业务库或元数据库执行。后端读取路径必须指向后端机器可访问的文件。
+样例包含异常与冲突记录，用于校验和失败处理，不保证零隔离。源库与平台元数据库必须分开。`seed.sql` 包含 DROP；需要重建时，只能对新建的临时 SQLite 文件执行，不能对已有业务库或元数据库执行。后端读取路径必须指向后端机器可访问的文件；环境区别见[安装与部署](../docs/operations/deployment.md#元数据库与源库不同)。

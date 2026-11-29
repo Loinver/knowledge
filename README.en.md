@@ -4,9 +4,9 @@ A self-hosted workspace for enterprise semantic modeling, read-only data extract
 
 Chinese is the default UI language; English is supported. MIT licensed. Suitable for business pilots and integration evaluation; production capacity and operational readiness require deployment-specific acceptance.
 
-[中文](README.md) · [Documentation](docs/README.md) · [Feature catalog](docs/product/feature-catalog.md) · [Getting started](docs/user-guide/quickstart.md)
+[中文](README.md) · [Documentation](docs/README.md) · [Deployment](docs/operations/deployment.md) · [Architecture](docs/development/architecture.md)
 
-Reviewed on 2026-11-26 against `9222236` plus the uncommitted A-style UI workspace. This is not a released version. See the [verification record](docs/maintenance/verification-2026-11-26.md).
+Documentation links were updated on 2026-11-29 against `0076737` and this cleanup. This review covers files and references only, not renewed business acceptance or a release.
 
 ## Capabilities and workflow
 
@@ -19,7 +19,7 @@ Reviewed on 2026-11-26 against `9222236` plus the uncommitted A-style UI workspa
 - Governance rules and four-state validation: PASS, VIOLATION, NA and NOT_RUN. A check that did not run is never a pass.
 - Global ADMIN/EDITOR/VIEWER roles, account management, business audit records and model configuration.
 
-See the [product overview](docs/product/overview.md), [module guides](docs/README.md) and [limitations](docs/product/limitations.md). Detailed guides currently use Chinese.
+See the boundaries below and the [documentation hub](docs/README.md) for available operations and development guides. Detailed guides currently use Chinese.
 
 ## Run locally
 
@@ -39,7 +39,7 @@ The default development metadata database is `server/knowledge.db`. Configuratio
 
 ## Environments and boundaries
 
-- Development, preview and E2E use separate databases and credentials. Default E2E uses temporary data and ports 5199/8123. Isolated prototypes are not business features.
+- Development and E2E use separate databases and credentials. Default E2E uses temporary data and ports 5199/8123. Additional isolated environments use their own databases and accounts.
 - No per-base ACL, multi-tenancy, SSO, MFA, billing or SLA commitment. Rule-to-standard references do not constitute certification.
 - PDF, Word and OCR are unsupported. Model quality and external service compatibility have not been verified in this review.
 - PostgreSQL/MySQL source connectors exist, but their required drivers are not fully declared in the default installation. The `production` pg8000 dependency serves the metadata database, not these source connectors.
@@ -55,7 +55,7 @@ web/       Application UI and frontend tests
 server/    APIs, domain services, models, migrations and backend tests
 samples/   Fictional source database and seed SQL
 scripts/   Initialization, schema generation and checks
-docs/      Product, user, operations, development and historical records
+docs/      Documentation index, operations, development and historical decisions
 .agents/   Engineering conventions and completion checks
 ```
 
@@ -78,6 +78,8 @@ Install the browser before first use: `pnpm exec playwright install chromium`. L
 
 ## Documentation and contribution
 
-Start with the [documentation hub](docs/README.md), [architecture guide](docs/development/architecture.md), [troubleshooting](docs/operations/troubleshooting.md) and [CONTRIBUTING](CONTRIBUTING.md). Historical milestones retain their original dates and are indexed in the [document inventory](docs/maintenance/document-inventory.md).
+Start with the [documentation hub](docs/README.md), [architecture guide](docs/development/architecture.md), [troubleshooting](docs/operations/troubleshooting.md) and [CONTRIBUTING](CONTRIBUTING.md). Historical decisions retain their original dates in the [ADR directory](docs/adr/).
 
 Changes to features, permissions, states, workflows or configuration must assess and update related documents under the [single documentation policy](.agents/conventions/documentation.md). A concrete explanation is required when no documentation update is needed; editing an unrelated Markdown file is not sufficient.
+
+The current tree has no feature catalog or machine-readable registry. Documentation checks validate local links and explicitly report feature/route/API coverage as NOT_RUN when the registry is absent.

@@ -1,7 +1,8 @@
 ## Summary
 
-Describe the changed behavior and why. Reference stable feature IDs from
-[the feature catalog](../docs/product/feature-catalog.md) and any linked issue.
+Describe the changed behavior and why. Identify affected features, routes,
+source paths and any linked issue. Use the [documentation hub](../docs/README.md)
+to locate existing references; the current tree has no feature registry.
 
 ## Type of change
 
@@ -40,7 +41,7 @@ coverage.
 
 Follow the [documentation policy](../.agents/conventions/documentation.md).
 
-- Affected feature IDs and behavior:
+- Affected features, source paths and behavior (stable IDs if a registry exists):
 - Updated user/product/operations/development documents:
 - If no update is needed, concrete reason:
 - `pnpm run check:docs` / `pnpm run check:docs:staged` results and any remaining manual review:

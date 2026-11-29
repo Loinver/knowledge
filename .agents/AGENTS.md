@@ -16,7 +16,7 @@ server/         后端 FastAPI（venv 在 server/.venv）
   app/models/   SQLAlchemy ORM      app/schemas/  Pydantic 模型
   app/connectors/ 只读数据源连接器   app/core/ 配置、错误码、加密、日志
 samples/        只读样例源库（M2 交付）
-docs/           产品、用户、运维、开发文档与历史 ADR
+docs/           文档入口、运维、开发文档与历史 ADR
 .agents/        工程约定（本目录）
 ```
 

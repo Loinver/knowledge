@@ -48,4 +48,4 @@ pnpm run commit   # 交互式提交（禁止手写 git commit -m）
 - [ ] 新模块位于复用范围相符的目录，前后端依赖方向符合 `application-architecture.md`。
 - [ ] `git status` 中无 `demo/`、`.workbuddy/`、`node_modules/`、`.venv/`、`dist/`。
 - [ ] 提交信息由 git-cz 生成，类型与 scope 正确。
-- [ ] 按文档同步规范核对功能编号与受影响指南；运行 `pnpm run check:docs`，提交前运行 `pnpm run check:docs:staged`，交付说明文档更新或具体无需更新依据。纯文档修改执行相应结构、格式与内容验证，不重复全量业务测试。
+- [ ] 按文档同步规范核对受影响功能、源码与现存文档；功能登记存在时核对编号，缺失时记录人工覆盖范围和 `NOT_RUN` 项。运行 `pnpm run check:docs`，提交前运行 `pnpm run check:docs:staged`，交付说明文档更新或具体无需更新依据。纯文档修改执行相应结构、格式与内容验证，不重复全量业务测试。

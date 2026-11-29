@@ -38,8 +38,8 @@
 
 `KG_LLM_BASE_URL`、`KG_LLM_API_KEY`、`KG_LLM_MODEL`、`KG_LLM_TIMEOUT_SECONDS` 以及 `KG_EMBEDDING_BASE_URL`、`KG_EMBEDDING_API_KEY`、`KG_EMBEDDING_MODEL`、`KG_EMBEDDING_VERSION`、`KG_EMBEDDING_TIMEOUT_SECONDS` 是保留解析的旧字段，不能用它们代替管理界面的模型配置。迁移时不要把密钥复制进文档。
 
-API Key 后端加密保存，界面只表示是否存在。更换服务 origin 时需明确替换或清除密钥；更换向量模型或版本后需检查向量过期并重处理文档。操作步骤见[知识库与系统指南](../user-guide/knowledge-system.md)。
+API Key 后端加密保存，界面只表示是否存在。更换服务 origin 时需明确替换或清除密钥；更换向量模型或版本后需检查向量过期并重处理文档。模型或索引异常的检查路径见[故障排查](troubleshooting.md)。
 
 ## 固定限制与配置的区别
 
-知识文档额度、解析格式、SQL 连接与查询超时、图谱展示边界由各模块代码定义，并非都暴露为环境变量。限制清单见[产品限制](../product/limitations.md)与模块功能台账；新增配置必须同步这里、部署指南和相关操作说明。
+知识文档额度、解析格式、SQL 连接与查询超时、图谱展示边界由各模块代码定义，并非都暴露为环境变量。已说明的采用边界见[项目介绍](../../README.md#环境与能力边界)，具体限制需核对对应模块实现；新增配置必须同步这里、部署指南和相关现存资料。

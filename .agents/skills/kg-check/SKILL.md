@@ -19,7 +19,7 @@ description: 知识中台仓库的交付自检：依据改动与风险选择静�
 6. **主流程**：交互、跨层流程或验收依赖浏览器证据时，运行相关 Playwright 场景；涉及全链路或现有定向证据不足时跑 `make test-e2e`。优先用已有浏览器环境，缺依赖时按当前权限与授权补齐，不自动安装全局工具。
 7. **新依赖**：跑 `pnpm run check:licenses:web` 或 `pnpm run check:licenses:server`，并按 `.agents/conventions/security-and-license.md` 在 PR 描述中写明许可。
 8. **人工核对**：逐条过根 `AGENTS.md`「完工自检」，重点是后端不返回中文句子、未执行校验返回 `NOT_RUN`、`git status` 中没有 `demo/`、`.workbuddy/`、`node_modules/`、`.venv/`、`dist/`。
-9. **文档影响**：按 [文档同步规范](../../conventions/documentation.md)核对功能编号、实现和指南，运行 `pnpm run check:docs`；提交前运行 `pnpm run check:docs:staged`。交付写明文档更新或具体无需更新依据。纯文档任务执行相关结构、格式和内容核验，不重复全量业务测试；检查脚本变化补定向行为测试。
+9. **文档影响**：按 [文档同步规范](../../conventions/documentation.md)核对受影响功能、实现和现存文档；功能登记存在时核对编号，缺失时说明人工核对范围及 `NOT_RUN` 项。运行 `pnpm run check:docs`；提交前运行 `pnpm run check:docs:staged`。交付写明文档更新或具体无需更新依据。纯文档任务执行相关结构、格式和内容核验，不重复全量业务测试；检查脚本变化补定向行为测试。
 10. **提交**：仅在用户要求提交时执行 `pnpm run commit`；提交信息由 git-cz 生成，不手写提交绕过项目流程，也不在普通自检时自动暂存或提交。
 
 ## 汇报

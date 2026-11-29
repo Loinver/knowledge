@@ -36,12 +36,14 @@ make start        # 构建前端 + 单端口 :4000
 ## AI Agent 技能包
 
 仓库内 `.agents/skills/kg-check/SKILL.md` 是交付前的完工自检 Skill。
-Codex 等工具直接识别 `.agents/skills/`，Claude Code 通过 `.claude/skills/` 下的软链加载同一份文件。
+Codex 使用 `.agents/skills/` 项目入口；其他客户端的技能发现方式以各自实际配置为准。
 
 ## 功能与文档同步
 
-按[文档同步规范](.agents/conventions/documentation.md)定位[功能编号](docs/product/feature-catalog.md)，核对用户行为、权限、状态、配置与限制是否变化。PR说明同步了哪些文档，或给出具体无需更新依据。
+按[文档同步规范](.agents/conventions/documentation.md)，从实际路由、API、实现和测试定位受影响功能，并在[文档中心](docs/README.md)找到现存资料。核对用户行为、权限、状态、配置与限制是否变化。当前没有功能台账或机读登记，PR以功能名称和源码路径说明范围，不编造功能编号；说明同步了哪些文档，或给出具体无需更新依据。
 
 运行 `pnpm run check:docs`；选择暂存内容后运行 `pnpm run check:docs:staged`。提交钩子读取暂存区并执行结构检查及影响提示，未暂存的文档不能替代待提交文档。脚本变更还应运行 `pnpm run test:docs`。语义是否准确仍由开发者与审查者核对；纯文档任务按相应结构、格式与内容验证范围执行。
+
+当前检查覆盖本地链接与锚点；没有功能登记时，登记完整性、路由/API覆盖与按功能映射的影响检查明确标为 `NOT_RUN`，由实现者记录人工核对范围。恢复有效登记后继续执行相应自动检查。
 
 首次管理员初始化和各环境区别见[部署指南](docs/operations/deployment.md)；接口、目录和测试入口见[开发指南](docs/development/architecture.md)。
