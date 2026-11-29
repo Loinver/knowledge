@@ -306,6 +306,7 @@
     "autoLayout": "自动布局",
     "runValidation": "校验",
     "validationTitle": "资产层校验",
+    "validationBindingMismatch": "校验报告与当前对象或版本不一致（当前查看：{viewed}；实际校验：{validated}）。请重新加载本体后再次校验。",
     "validationSummary": "通过 {pass} · 违反 {violation} · 不适用 {na} · 未执行 {notRun}",
     "moreProps": "… 还有 {count} 项",
     "fitView": "适应窗口",
@@ -498,6 +499,14 @@
     "memberExists": "成员存在",
     "versionsAvailable": "版本可用",
     "dependenciesComplete": "依赖完整",
+    "publishIssues": {
+      "empty": "业务域没有成员，请添加已发布资源后再发布。",
+      "missing": "成员资源 #{resource} 不存在，请重新选择。",
+      "unpublished": "成员资源 #{resource} 尚未发布，请先发布该资源。",
+      "revisionMissing": "成员资源 #{resource} 缺少可用的已发布版本。",
+      "dependency": "资源 #{resource} 的冻结依赖不可用，请检查关联端点、继承和资源版本后重试。",
+      "cycle": "跨域引用形成循环，请调整成员引用。"
+    },
     "noCircularRef": "无循环引用",
     "memberNo": "成员 #{n}",
     "removeMemberConfirm": "确认将该成员移出业务域？"

@@ -560,6 +560,66 @@ def test_relation_usages_carry_domains_and_revisions(
     assert "relations" not in usages
 
 
+def test_atomic_relation_rename_failure_can_retry_with_original_revision(
+    session, ns, employee_type, department_type
+) -> None:
+    relation = _make_relation(session, ns, employee_type, department_type, "worksFor")
+    _make_relation(session, ns, employee_type, department_type, "takenName")
+    original_label = relation.label_i18n
+    original_revision = relation.edit_revision
+    for invalid_name in ("takenName", "invalid-name"):
+        with pytest.raises(KGError):
+            update_relation_type(
+                session,
+                relation,
+                RelationTypeUpdate(
+                    name=invalid_name,
+                    label_i18n={"zh-CN": "不得部分保存"},
+                    if_match=0,
+                    edit_revision=original_revision,
+                ),
+            )
+        session.rollback()
+        assert relation.name == "worksFor"
+        assert relation.label_i18n == original_label
+        assert relation.edit_revision == original_revision
+    update_relation_type(
+        session,
+        relation,
+        RelationTypeUpdate(
+            name="belongsTo",
+            label_i18n={"zh-CN": "归属"},
+            if_match=0,
+            edit_revision=original_revision,
+        ),
+    )
+    session.commit()
+    assert relation.name == "belongsTo"
+    assert relation.iri == "https://example.org/kg#belongsTo"
+    assert relation.label_i18n == {"zh-CN": "归属"}
+    assert relation.edit_revision == original_revision + 1
+
+
+def test_relation_semantic_failure_rolls_back_rename(
+    session, ns, employee_type, department_type
+) -> None:
+    relation = _make_relation(session, ns, employee_type, department_type, "worksFor")
+    with pytest.raises(KGError):
+        update_relation_type(
+            session,
+            relation,
+            RelationTypeUpdate(
+                name="belongsTo",
+                domain_spec=EndpointSpec(type_id=999999),
+                if_match=0,
+                edit_revision=0,
+            ),
+        )
+    session.rollback()
+    assert relation.name == "worksFor"
+    assert relation.edit_revision == 0
+
+
 def test_relation_usages_endpoint_returns_the_shared_payload(
     session, ns, employee_type, department_type
 ):

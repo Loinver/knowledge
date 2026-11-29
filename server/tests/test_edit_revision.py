@@ -497,9 +497,14 @@ def test_aggregate_legacy_api_remains_compatible(
     assert (
         client.delete(f"{url}/{member_path}/{member.json()['id']}").status_code == 200
     )
+    # Publication requires a non-empty domain; legacy callers still omit edit tokens.
+    restored = client.post(
+        f"{url}/{member_path}", json={"resource_id": published_resource_id}
+    )
+    assert restored.status_code == 201
     published = client.post(f"{url}/publish")
     assert published.status_code == 200
-    assert published.json() == {"revision": 1, "edit_revision": 5}
+    assert published.json() == {"revision": 1, "edit_revision": 6}
 
 
 def test_canvas_layout_does_not_consume_ontology_edit_token(client: TestClient) -> None:

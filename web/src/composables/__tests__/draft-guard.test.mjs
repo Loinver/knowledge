@@ -22,7 +22,7 @@ const renderer = createRenderer({
 
 async function guard(
   t,
-  { initiallyOpen = false, initiallyReady, initialValue = { name: '' } } = {},
+  { initiallyOpen = false, initiallyReady, initialValue = { name: '' }, dynamic = false } = {},
 ) {
   const built = await compile('composables/useDraftGuard.ts')
   const open = ref(initiallyOpen)
@@ -62,7 +62,7 @@ async function guard(
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/', component: page },
+      { path: dynamic ? '/entities/:id' : '/', component: page },
       { path: '/other', component: { render: () => null } },
     ],
   })
@@ -76,7 +76,7 @@ async function guard(
         messages: { 'en-US': { ui: { unsaved: 'Discard unsaved changes?' } } },
       }),
     )
-  await router.push('/')
+  await router.push(dynamic ? '/entities/1' : '/')
   app.mount({})
   await settle()
   t.after(() => {
@@ -165,5 +165,20 @@ test('active route and reload guards protect edits and allow confirmed navigatio
   ctx.accept(true)
   await ctx.router.push('/other')
   assert.equal(ctx.router.currentRoute.value.path, '/other')
+  assert.equal(ctx.dialogs.length, 2)
+})
+
+test('same-record parameter navigation protects drafts without blocking query-only navigation', async (t) => {
+  const ctx = await guard(t, { initiallyOpen: true, dynamic: true })
+  ctx.value.value.name = 'unsaved entity'
+  await ctx.router.push('/entities/1?tab=properties')
+  assert.equal(ctx.dialogs.length, 0)
+  await ctx.router.push('/entities/2')
+  assert.equal(ctx.router.currentRoute.value.fullPath, '/entities/1?tab=properties')
+  assert.equal(ctx.value.value.name, 'unsaved entity')
+  assert.equal(ctx.dialogs.length, 1)
+  ctx.accept(true)
+  await ctx.router.push('/entities/2')
+  assert.equal(ctx.router.currentRoute.value.path, '/entities/2')
   assert.equal(ctx.dialogs.length, 2)
 })

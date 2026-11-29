@@ -98,6 +98,7 @@ class AttributeDefOut(BaseModel):
 class RelationTypeUpdate(BaseModel):
     """更新关系类型（草稿态）。带 if_match 修订号。"""
 
+    name: str | None = None
     label_i18n: dict[str, str] | None = None
     definition_i18n: dict[str, str] | None = None
     synonyms: SynonymsUpdate = None

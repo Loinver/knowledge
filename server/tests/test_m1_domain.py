@@ -137,6 +137,56 @@ def test_publish_check_passes_with_published(session, published_type):
     assert check.can_publish is True
 
 
+def test_empty_domain_stays_draft_until_members_are_available(session) -> None:
+    domain = _make_domain(session)
+    session.commit()
+    check = check_publish(session, domain)
+    assert not check.can_publish and not check.member_exists
+    assert check.issue_details[0].code == "empty"
+    with pytest.raises(KGError):
+        publish_domain(session, domain)
+    session.rollback()
+    assert domain.current_revision == 0
+    assert domain.status.value == "DRAFT"
+
+
+def test_domain_checks_published_relation_frozen_dependencies(session, ns) -> None:
+    from app.domain.relation_service import create_relation_type
+    from app.schemas.relation import EndpointSpec, RelationTypeCreate
+
+    endpoints = [
+        create_entity_type(
+            session,
+            EntityTypeCreate(name=name, namespace_id=ns.id, label_i18n={"zh-CN": name}),
+        )
+        for name in ("Person", "Company")
+    ]
+    relation = create_relation_type(
+        session,
+        RelationTypeCreate(
+            name="worksFor",
+            namespace_id=ns.id,
+            label_i18n={"zh-CN": "任职"},
+            domain_spec=EndpointSpec(type_id=endpoints[0].id),
+            range_spec=EndpointSpec(type_id=endpoints[1].id),
+        ),
+    )
+    publish_resource(session, relation)
+    domain = _make_domain(session)
+    add_member(session, domain.id, DomainMemberAdd(resource_id=relation.id))
+    session.commit()
+    check = check_publish(session, domain)
+    assert check.versions_available and not check.dependencies_complete
+    assert not check.can_publish
+    assert check.issue_details[0].code == "dependency"
+    assert check.issue_details[0].resource_id in [r.id for r in endpoints]
+    for resource in endpoints:
+        publish_resource(session, resource)
+    session.commit()
+    assert check_publish(session, domain).can_publish
+    assert publish_domain(session, domain) == 1
+
+
 def test_publish_domain(session, published_type):
     domain = _make_domain(session)
     add_member(session, domain.id, DomainMemberAdd(resource_id=published_type.id))

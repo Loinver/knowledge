@@ -3,6 +3,20 @@ import { test } from 'node:test'
 
 import { deferred, mount, settle } from '../../../../../../testing/view-harness.mjs'
 
+const report = (id, options) => ({
+  report_id: id,
+  scope: 'ontology',
+  target_id: 1,
+  target_revision: options.revision ?? 7,
+  summary: { pass: 0, violation: 0, na: 0, not_run: 1 },
+  binding: {
+    target: options.target,
+    working_draft_id: options.target === 'WORKING' ? 'ontology:1:working' : null,
+    edit_revision: options.target === 'WORKING' ? 8 : null,
+    published_revision: options.revision ?? 7,
+  },
+})
+
 async function designer(t, validate) {
   const ontology = {
     id: 1,
@@ -48,7 +62,7 @@ test('Designer validates WORKING explicitly and selected historical revision as 
   const calls = []
   const ctx = await designer(t, async (id, options) => {
     calls.push({ id, options })
-    return { report_id: 1, summary: { pass: 0, violation: 0, na: 0, not_run: 1 } }
+    return report(1, options)
   })
   await ctx.vm.runValidation()
   assert.deepEqual(calls[0], { id: 1, options: { target: 'WORKING' } })
@@ -69,11 +83,11 @@ test('late historical validation cannot replace a different selected revision or
   const first = ctx.vm.runValidation()
   await ctx.vm.changeRevision(3)
   const second = ctx.vm.runValidation()
-  old.resolve({ report_id: 2 })
+  old.resolve(report(2, { target: 'PUBLISHED', revision: 2 }))
   await first
   assert.equal(ctx.vm.validating, true)
   assert.equal(ctx.vm.validationReport, null)
-  current.resolve({ report_id: 3 })
+  current.resolve(report(3, { target: 'PUBLISHED', revision: 3 }))
   await second
   assert.equal(ctx.vm.validationReport.report_id, 3)
   assert.equal(ctx.vm.validating, false)

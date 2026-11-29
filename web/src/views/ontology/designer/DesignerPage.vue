@@ -1694,6 +1694,8 @@ async function runValidation() {
   const id = ontologyId.value
   if (id === null || !context || !canValidate.value || validating.value || loading.value) return
   const editRevision = detail.value?.edit_revision
+  const workingDraftId = detail.value?.working_draft_id
+  const publishedRevision = detail.value?.current_revision
   const viewedRevision = frozenRevision.value
   const generation = ++validationGeneration
   const stillCurrent = () =>
@@ -1714,6 +1716,28 @@ async function runValidation() {
         : { target: 'PUBLISHED', revision: viewedRevision },
     )
     if (!stillCurrent()) return
+    const binding = report.binding
+    const matchesView =
+      report.scope === 'ontology' &&
+      report.target_id === id &&
+      binding &&
+      (viewedRevision === null
+        ? binding.target === 'WORKING' &&
+          binding.working_draft_id === workingDraftId &&
+          binding.edit_revision === editRevision &&
+          binding.published_revision === publishedRevision
+        : binding.target === 'PUBLISHED' &&
+          binding.published_revision === viewedRevision &&
+          report.target_revision === viewedRevision)
+    if (!matchesView) {
+      validationError.value = t('designer.validationBindingMismatch', {
+        viewed: viewedRevision ?? editRevision,
+        validated:
+          (binding?.target === 'WORKING' ? binding.edit_revision : binding?.published_revision) ??
+          t('common.noneValue'),
+      })
+      return
+    }
     const results = await validationApi.getResults(report.report_id)
     if (!stillCurrent()) return
     validationReport.value = report

@@ -141,7 +141,7 @@ async function compile(api) {
             builder.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path: value }) => ({
               contents:
                 value === 'vue-router'
-                  ? `export const useRoute = () => ({query: {}, params: {}}); export const useRouter = () => ({replace(){}}); export const onBeforeRouteLeave = () => {}`
+                  ? `export const useRoute = () => ({query: {}, params: {}}); export const useRouter = () => ({replace(){}}); export const onBeforeRouteLeave = () => {}; export const onBeforeRouteUpdate = () => {}`
                   : `export const enumDictionariesApi = globalThis[${JSON.stringify(key)}]`,
             }))
             builder.onResolve({ filter: /^@\// }, ({ path: value, kind, resolveDir }) =>

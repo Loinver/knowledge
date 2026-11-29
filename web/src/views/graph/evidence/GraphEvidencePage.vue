@@ -217,6 +217,7 @@ async function search() {
       kbReturn: kbReturn.value,
       returnEntity: route.query.returnEntity,
       graph: route.query.graph,
+      evidence: undefined,
       ...(mode.value === 'entity'
         ? { iri: iri.value, subject: undefined, predicate: undefined, object: undefined }
         : {
@@ -233,9 +234,13 @@ async function search() {
 // ===== 证据冻结链（G-26）：事实 → 来源行 → 运行 → 冻结版本 =====
 const chainItem = ref<EvidenceItem | null>(null)
 watch(
-  [data, mode, routeIdentity],
+  [data, mode, routeIdentity, () => route.query.evidence],
   () => {
-    chainItem.value = null
+    const selected = Number(route.query.evidence)
+    chainItem.value =
+      mode.value === appliedMode.value && Number.isSafeInteger(selected)
+        ? (data.value?.evidences.find((item) => item.id === selected) ?? null)
+        : null
   },
   { flush: 'sync' },
 )

@@ -7,10 +7,12 @@ SUCCESS/PARTIAL 后按来源表记录增量字段最大值，供下次增量运�
 
 from __future__ import annotations
 
+import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from weakref import WeakKeyDictionary, WeakSet
 
 from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
@@ -31,10 +33,6 @@ from app.models.extraction import ExtractionRun, ExtractionTask, GraphRevision
 _POLL_SECONDS = 2.0
 _MAX_WORKERS = 2
 
-_executor = ThreadPoolExecutor(
-    max_workers=_MAX_WORKERS, thread_name_prefix="kg-extraction"
-)
-
 
 @dataclass
 class _TaskControl:
@@ -43,15 +41,111 @@ class _TaskControl:
     finished: bool = False
 
 
+@dataclass
+class _EngineRuntime:
+    engine: Engine
+    stopping: threading.Event = field(default_factory=threading.Event)
+    executor: ThreadPoolExecutor = field(
+        default_factory=lambda: ThreadPoolExecutor(
+            max_workers=_MAX_WORKERS, thread_name_prefix="kg-extraction"
+        )
+    )
+    scheduler: threading.Thread | None = None
+
+    def start(self) -> None:
+        if self.scheduler is not None or self.stopping.is_set():
+            return
+        scheduler = threading.Thread(
+            target=self._loop, name="kg-task-scheduler", daemon=True
+        )
+        scheduler.start()
+        # 启动失败不能留下不可 join 的线程，退出时仍需释放 executor。
+        self.scheduler = scheduler
+
+    def _loop(self) -> None:
+        while not self.stopping.is_set():
+            try:
+                _dispatch_due_tasks(self.engine)
+            except Exception:
+                logging.getLogger(__name__).warning(
+                    "task scheduler dispatch failed", exc_info=True
+                )
+            self.stopping.wait(_POLL_SECONDS)
+
+
 _controls: dict[tuple[Engine, int], _TaskControl] = {}
 _runtime_lock = threading.Lock()
-# 任务归属引擎：随创建会话注册（生产为全局单引擎；测试为各库内存/文件引擎）。
-_engines: set[Engine] = set()
+# 每个元库独立持有调度线程和线程池；关闭应用不会关坏其他 fixture 引擎。
+_runtimes: dict[Engine, _EngineRuntime] = {}
+# 关闭后禁止领域懒启动复活；只有下一次显式应用 startup 才重新启用。
+_stopped_engines: WeakSet[Engine] = WeakSet()
 # 运行中任务的实时进度（进程内）：SQLite 下跨连接写进度会与工作事务抢锁，
 # 因此进度驻留内存，任务结束前的最终计数以 run.counts 落库为准。
 _progress_memory: dict[tuple[Engine, int], dict] = {}
-_scheduler_started = threading.Event()
-_scheduler_lock = threading.Lock()
+_lifecycle_locks: WeakKeyDictionary[Engine, threading.Lock] = WeakKeyDictionary()
+
+
+def _engine_lifecycle_lock(engine: Engine) -> threading.Lock:
+    # 同一引擎的启停串行化；等待 worker 时不阻挡其他引擎停止接单和取消。
+    with _runtime_lock:
+        lock = _lifecycle_locks.get(engine)
+        if lock is None:
+            lock = threading.Lock()
+            _lifecycle_locks[engine] = lock
+        return lock
+
+
+def _register_engine(engine: Engine) -> _EngineRuntime | None:
+    with _runtime_lock:
+        if engine in _stopped_engines:
+            return None
+        runtime = _runtimes.get(engine)
+        if runtime is None:
+            runtime = _EngineRuntime(engine)
+            _runtimes[engine] = runtime
+        return runtime
+
+
+def start_engine(engine: Engine) -> None:
+    """注册当前元库并扫描持久 PENDING；重复启动不创建额外线程。"""
+    with _engine_lifecycle_lock(engine):
+        with _runtime_lock:
+            _stopped_engines.discard(engine)
+        runtime = _register_engine(engine)
+        assert runtime is not None
+        with _runtime_lock:
+            runtime.start()
+
+
+def stop_engine(engine: Engine) -> None:
+    """停止本引擎调度、协作取消并等待自身 worker，再释放运行资源。
+
+    未开始的排队任务保留 PENDING；没有本进程控制对象的 RUNNING 不重置。
+    等候阶段可能阻塞，异步应用边界应在线程中调用，完成后才能 dispose。
+    """
+    with _engine_lifecycle_lock(engine):
+        with _runtime_lock:
+            _stopped_engines.add(engine)
+            runtime = _runtimes.get(engine)
+            if runtime is None:
+                return
+            runtime.stopping.set()
+            controls = [
+                control for (bind, _), control in _controls.items() if bind is engine
+            ]
+        for control in controls:
+            with control.lock:
+                if not control.finished:
+                    control.cancel.set()
+        if runtime.scheduler is not None:
+            runtime.scheduler.join()
+        runtime.executor.shutdown(wait=True, cancel_futures=True)
+        with _runtime_lock:
+            _runtimes.pop(engine, None)
+            for key in [key for key in _controls if key[0] is engine]:
+                _controls.pop(key, None)
+            for key in [key for key in _progress_memory if key[0] is engine]:
+                _progress_memory.pop(key, None)
 
 
 def create_task(
@@ -87,7 +181,7 @@ def create_task(
     session.flush()
     bind = session.get_bind()
     assert isinstance(bind, Engine)
-    _engines.add(bind)
+    _register_engine(bind)
     # 提交后由调度线程统一分发（含立即执行的任务，轮询间隔见 _POLL_SECONDS）；
     # 在创建事务提交前直接投递会读不到未提交行。
     _ensure_scheduler()
@@ -152,50 +246,41 @@ def cancel_task(session: Session, task_id: int) -> ExtractionTask:
 def _submit(task_id: int, engine: Engine) -> None:
     key = (engine, task_id)
     with _runtime_lock:
-        if key in _controls:
+        runtime = _runtimes.get(engine)
+        if runtime is None or runtime.stopping.is_set() or key in _controls:
             return
         control = _TaskControl(threading.Event())
         _controls[key] = control
-    try:
-        _executor.submit(_run_task, task_id, control.cancel, engine)
-    except Exception:
-        with _runtime_lock:
+        try:
+            runtime.executor.submit(_run_task, task_id, control.cancel, engine)
+        except Exception:
             _controls.pop(key, None)
-        raise
+            raise
 
 
 def _ensure_scheduler() -> None:
-    """调度线程懒启动：进程内单例，轮询到期任务。"""
-    if _scheduler_started.is_set():
-        return
-    with _scheduler_lock:
-        if _scheduler_started.is_set():
-            return
-
-        def _loop() -> None:
-            while True:
-                try:
-                    _dispatch_due_tasks()
-                except Exception:  # 调度器不退出，单次失败只记录
-                    import logging
-
-                    logging.getLogger(__name__).warning(
-                        "task scheduler dispatch failed", exc_info=True
-                    )
-                threading.Event().wait(_POLL_SECONDS)
-
-        threading.Thread(target=_loop, name="kg-task-scheduler", daemon=True).start()
-        _scheduler_started.set()
+    """保留领域调用的懒启动入口；应用启动直接注册自己的引擎。"""
+    # 创建任务仍持有调用方事务，不能在这里等候关闭线程/worker。
+    with _runtime_lock:
+        for runtime in _runtimes.values():
+            runtime.start()
 
 
-def _dispatch_due_tasks() -> None:
+def _dispatch_due_tasks(engine: Engine | None = None) -> None:
     """把到期 PENDING 任务提交线程池。
 
     调度语义：run_after 为空视为立即执行；非空则到期后执行。
     已提交（RUNNING）任务不再出现在 PENDING 集合，不会重复分发。
     """
     now = datetime.now(UTC)
-    for engine in list(_engines):
+    with _runtime_lock:
+        runtimes = [
+            runtime
+            for bind, runtime in _runtimes.items()
+            if (engine is None or bind is engine) and not runtime.stopping.is_set()
+        ]
+    for runtime in runtimes:
+        engine = runtime.engine
         try:
             with sessionmaker(bind=engine, expire_on_commit=False)() as session:
                 due = list(
@@ -261,6 +346,8 @@ def _run_task(task_id: int, cancel_flag: threading.Event, engine: Engine) -> Non
         control = _controls.setdefault(key, _TaskControl(cancel_flag))
     claimed = False
     try:
+        if cancel_flag.is_set():
+            return
         with bound_scope(factory) as session:
             claimed = (
                 session.scalar(

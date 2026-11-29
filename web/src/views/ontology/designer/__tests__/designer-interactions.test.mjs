@@ -13,6 +13,7 @@ const resource = (id, name = `Type${id}`) => ({
   status: 'PUBLISHED',
   current_revision: 1,
   edit_revision: 3,
+  working_draft_id: `ontology:${id}:working`,
 })
 const snapshot = (id, kind = 'ENTITY', name = `Frozen${id}`) => ({
   resource_id: id,
@@ -85,9 +86,22 @@ async function setup(t, extra = {}) {
       '@/api/ontology-history': { ontologyHistoryApi: history },
       '@/api/validation': {
         validationApi: {
-          validateOntology: async () => {
+          validateOntology: async (id, options) => {
             writes.push(['validation'])
-            return { report_id: 1 }
+            return {
+              report_id: 1,
+              scope: 'ontology',
+              target_id: id,
+              target_revision: 1,
+              binding: {
+                target: options.target,
+                working_draft_id: `ontology:${id}:working`,
+                edit_revision: 3,
+                published_revision: options.revision ?? 1,
+                ...extra.binding,
+              },
+              ...extra.report,
+            }
           },
           getResults: async () =>
             ['PASS', 'VIOLATION', 'NA', 'NOT_RUN'].map((state, i) => ({
@@ -97,7 +111,7 @@ async function setup(t, extra = {}) {
         },
       },
     },
-    'auth,canEdit,nodes,edges,positions,pan,zoom,layoutDirty,savedPositions,saveError,selectedKey,inspectorOpen,legendOpen,legendButton,selectNode,focusSelection,closeInspector,measureCanvas,canvasEl,dragging,panning,onWheel,onNodeDown,onNodeMove,onNodeUp,onBackgroundDown,onPointerCancel,onCanvasKey,cancelLayout,autoLayout,persist,addToCanvas,publish,removeFromCanvas,runValidation,validationResults,selectOntology,changeRevision,frozenRevision,historyError,inspectedProperties,showDiscard,answerDiscard,ontologyId,typeDetail,typeDetailLoading,selectedRules,savedRules,openRules,closeRules,showRules',
+    'auth,canEdit,nodes,edges,positions,pan,zoom,layoutDirty,savedPositions,saveError,selectedKey,inspectorOpen,legendOpen,legendButton,selectNode,focusSelection,closeInspector,measureCanvas,canvasEl,dragging,panning,onWheel,onNodeDown,onNodeMove,onNodeUp,onBackgroundDown,onPointerCancel,onCanvasKey,cancelLayout,autoLayout,persist,addToCanvas,publish,removeFromCanvas,runValidation,validationResults,validationReport,validationError,validating,selectOntology,changeRevision,frozenRevision,historyError,inspectedProperties,showDiscard,answerDiscard,ontologyId,typeDetail,typeDetailLoading,selectedRules,savedRules,openRules,closeRules,showRules',
   )
   const stop = ctx.stop
   let stopped = false
@@ -549,4 +563,35 @@ test('designer rule cancellation restores saved selection and all four validatio
     vm.validationResults.map((item) => item.state),
     ['PASS', 'VIOLATION', 'NA', 'NOT_RUN'],
   )
+})
+
+for (const mismatch of [
+  { binding: { edit_revision: 4 } },
+  { binding: { working_draft_id: 'ontology:2:working' } },
+  { binding: { target: 'PUBLISHED' } },
+  { report: { target_id: 2 } },
+  { report: { binding: null } },
+]) {
+  test(`designer rejects a validation report outside its visible working version: ${JSON.stringify(mismatch)}`, async (t) => {
+    const { vm } = await setup(t, mismatch)
+    await vm.runValidation()
+    assert.equal(vm.validationReport, null)
+    assert.deepEqual(vm.validationResults, [])
+    assert.ok(vm.validationError)
+    assert.equal(vm.validating, false)
+  })
+}
+
+test('designer accepts matching frozen validation and rejects another published revision', async (t) => {
+  const binding = { published_revision: 2 }
+  const { vm } = await setup(t, { binding })
+  await vm.changeRevision(1)
+  await vm.runValidation()
+  assert.equal(vm.validationReport, null)
+  assert.ok(vm.validationError)
+  binding.published_revision = 1
+  await vm.runValidation()
+  assert.equal(vm.validationReport.binding.published_revision, 1)
+  assert.equal(vm.validationError, '')
+  assert.equal(vm.validationResults.length, 4)
 })

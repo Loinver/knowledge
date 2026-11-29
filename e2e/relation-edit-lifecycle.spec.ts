@@ -106,13 +106,13 @@ test('closing a saving relation editor completes the submitted rename on the ori
     await drawer.locator('.ui-overlay-close').click()
     expect(confirmedClose).toBe(true)
     await expect(drawer).toBeHidden()
-    const renamed = page.waitForResponse(
+    const savedResponse = page.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname === `/api/v1/relations/${original.id}/rename` &&
-        response.request().method() === 'PATCH',
+        new URL(response.url()).pathname === `/api/v1/relations/${original.id}` &&
+        response.request().method() === 'PUT',
     )
     pendingWrite.release()
-    expect((await renamed).ok()).toBe(true)
+    expect((await savedResponse).ok()).toBe(true)
     await settleApi(page, evidence)
     const saved = await getData<Relation>(identity.api, `/relations/${original.id}`)
     expect(saved.name).toBe(submittedName)
@@ -121,6 +121,65 @@ test('closing a saving relation editor completes the submitted rename on the ori
   } finally {
     pendingWrite.release()
   }
+})
+
+test('F03 failed rename saves no partial fields and a corrected name retries with the same edit revision', async ({
+  signedIn: page,
+  identity,
+  entityCatalog,
+  evidence,
+}) => {
+  const suffix = randomUUID().replaceAll('-', '').slice(0, 10)
+  const create = async (name: string) =>
+    responseData<Relation>(
+      await identity.api.post('/api/v1/relations', {
+        data: {
+          name,
+          namespace_id: entityCatalog.namespace.id,
+          label_i18n: { 'zh-CN': '原始关系标签' },
+          domain_spec: { type_id: entityCatalog.published.id },
+          range_spec: { type_id: entityCatalog.published.id },
+        },
+      }),
+    )
+  const original = await create(`original${suffix}`)
+  const duplicate = await create(`duplicate${suffix}`)
+  await page.goto(`/ontology/relation-types?q=${original.name}&view=table`)
+  await page
+    .locator('tr')
+    .filter({ hasText: original.name })
+    .getByRole('button', { name: '编辑', exact: true })
+    .click()
+  const drawer = page.locator('.ui-sheet:visible')
+  const name = drawer.locator('.ui-field').filter({ hasText: '机读名' }).locator('input')
+  const label = drawer.locator('.ui-field').filter({ hasText: '中文标签' }).locator('input')
+  await expect(name).toHaveValue(original.name)
+  await name.fill(duplicate.name)
+  await label.fill('完整保存后才生效')
+  evidence.allowedFailures.push({
+    path: `/api/v1/relations/${original.id}`,
+    method: 'PUT',
+    status: 422,
+  })
+  const rejected = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === `/api/v1/relations/${original.id}` &&
+      response.request().method() === 'PUT',
+  )
+  await drawer.getByRole('button', { name: '保存', exact: true }).click()
+  expect((await rejected).status()).toBe(422)
+  await expect(label).toHaveValue('完整保存后才生效')
+  const unchanged = await getData<Relation>(identity.api, `/relations/${original.id}`)
+  expect(unchanged.name).toBe(original.name)
+  expect(unchanged.label_i18n).toEqual(original.label_i18n)
+  expect(unchanged.edit_revision).toBe(original.edit_revision)
+  await name.fill(`corrected${suffix}`)
+  await drawer.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(drawer).toBeHidden()
+  const saved = await getData<Relation>(identity.api, `/relations/${original.id}`)
+  expect(saved.name).toBe(`corrected${suffix}`)
+  expect(saved.label_i18n['zh-CN']).toBe('完整保存后才生效')
+  expect(saved.edit_revision).toBe(original.edit_revision + 1)
 })
 
 test('late relation edit reads preserve the selected draft and save only its resource', async ({

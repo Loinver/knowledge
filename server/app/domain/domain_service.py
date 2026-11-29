@@ -7,12 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
+from app.domain.ontology_dependencies import freeze_dependency_versions
 from app.models.domain import BusinessDomain, DomainMember, DomainRevision
 from app.models.enums import ResourceStatus
 from app.models.resource import ModelResource, ResourceRevision
 from app.schemas.domain import (
     DomainCreate,
     DomainMemberAdd,
+    DomainPublishIssue,
     DomainUpdate,
     PublishCheckResult,
 )
@@ -294,23 +296,65 @@ def check_publish(session: Session, domain: BusinessDomain) -> PublishCheckResul
     """发布前四项检查：成员存在/版本可用/依赖完整/循环引用。"""
     members = list_members(session, domain.id)
     issues: list[str] = []
-
-    member_exists = True
+    details: list[DomainPublishIssue] = []
+    pins: dict[str, int] = {}
+    member_exists = bool(members)
     versions_available = True
+    if not members:
+        issues.append("domain_members_empty")
+        details.append(DomainPublishIssue(code="empty"))
     for m in members:
         res = session.get(ModelResource, m.resource_id)
         if res is None:
             member_exists = False
             issues.append(f"member {m.resource_id} not found")
+            details.append(
+                DomainPublishIssue(code="missing", resource_id=m.resource_id)
+            )
         elif res.status != ResourceStatus.PUBLISHED:
             versions_available = False
             issues.append(f"member {m.resource_id} not published")
+            details.append(
+                DomainPublishIssue(code="unpublished", resource_id=m.resource_id)
+            )
+        elif (
+            res.current_revision < 1
+            or session.scalar(
+                select(ResourceRevision.id).where(
+                    ResourceRevision.resource_id == res.id,
+                    ResourceRevision.revision == res.current_revision,
+                )
+            )
+            is None
+        ):
+            versions_available = False
+            issues.append(f"member {m.resource_id} revision missing")
+            details.append(
+                DomainPublishIssue(code="revisionMissing", resource_id=m.resource_id)
+            )
+        else:
+            pins[str(res.id)] = res.current_revision
 
     dependencies_complete = member_exists and versions_available
+    if dependencies_complete:
+        try:
+            freeze_dependency_versions(session, pins, pins)
+        except KGError as error:
+            dependencies_complete = False
+            params = error.params or {}
+            resource_id = params.get("target_id", params.get("resource_id"))
+            issues.append(str(params.get("reason", error.code)))
+            details.append(
+                DomainPublishIssue(
+                    code="dependency",
+                    resource_id=resource_id if isinstance(resource_id, int) else None,
+                )
+            )
 
     no_circular_ref = not _has_circular_ref(session, domain.id, domain.id, set())
     if not no_circular_ref:
         issues.append("circular cross-domain reference detected")
+        details.append(DomainPublishIssue(code="cycle"))
 
     can_publish = (
         member_exists
@@ -325,6 +369,7 @@ def check_publish(session: Session, domain: BusinessDomain) -> PublishCheckResul
         no_circular_ref=no_circular_ref,
         can_publish=can_publish,
         issues=issues,
+        issue_details=details,
     )
 
 

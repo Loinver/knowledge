@@ -118,7 +118,7 @@ async function compile(api, notices) {
               resolveDir: web,
               contents:
                 value === 'vue-router'
-                  ? `import {h} from 'vue'; export const RouterLink = {props:['to'], setup(p,{slots}) {return()=>h('a', {'data-to':p.to}, slots.default?.())}}; export const onBeforeRouteLeave = () => {}`
+                  ? `import {h} from 'vue'; export const RouterLink = {props:['to'], setup(p,{slots}) {return()=>h('a', {'data-to':p.to}, slots.default?.())}}; export const onBeforeRouteLeave = () => {}; export const onBeforeRouteUpdate = () => {}`
                   : value === '@/components/ui'
                     ? `export * from ${JSON.stringify(path.join(web, 'src/components/ui/index.ts'))}; export const useMessage = () => Object.fromEntries(['success','error','warning','info'].map(kind=>[kind, text=>globalThis[${JSON.stringify(key)}].notices.push({kind,text})]));`
                     : `export const datasourcesApi = globalThis[${JSON.stringify(key)}].api`,

@@ -63,7 +63,10 @@ export const authApi = {
       .patch<AuthUser>('/users/me/profile', payload, { _sessionGeneration: generation })
       .then((r) => r.data),
 
-  changePassword: (payload: PasswordChange) => http.put('/users/me/password', payload),
+  changePassword: (payload: PasswordChange, generation?: string) =>
+    http
+      .put<TokenPair>('/users/me/password', payload, { _sessionGeneration: generation })
+      .then((r) => r.data),
 
   users: (query: UserListQuery) =>
     http.get<UserPage>('/users', { params: query }).then((r) => r.data),

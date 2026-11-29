@@ -6144,6 +6144,16 @@ export interface components {
       /** Parent Id */
       parent_id?: number | null
     }
+    /** DomainPublishIssue */
+    DomainPublishIssue: {
+      /**
+       * Code
+       * @enum {string}
+       */
+      code: 'empty' | 'missing' | 'unpublished' | 'revisionMissing' | 'dependency' | 'cycle'
+      /** Resource Id */
+      resource_id?: number | null
+    }
     /** DomainUpdate */
     DomainUpdate: {
       /** Label I18N */
@@ -9025,6 +9035,8 @@ export interface components {
       can_publish: boolean
       /** Issues */
       issues?: string[]
+      /** Issue Details */
+      issue_details?: components['schemas']['DomainPublishIssue'][]
     }
     /** PublishRequest */
     PublishRequest: {
@@ -9327,6 +9339,8 @@ export interface components {
      * @description 更新关系类型（草稿态）。带 if_match 修订号。
      */
     RelationTypeUpdate: {
+      /** Name */
+      name?: string | null
       /** Label I18N */
       label_i18n?: {
         [key: string]: string
@@ -17286,7 +17300,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['ApiResponse_NoneType_']
+          'application/json': components['schemas']['ApiResponse_TokenPair_']
         }
       }
       /** @description Validation Error */

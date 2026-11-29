@@ -17,30 +17,12 @@ from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
 from app.domain.source_service import datasource_engine, get_datasource
 
-_WRITE_KEYWORDS = (
-    "insert",
-    "update",
-    "delete",
-    "drop",
-    "alter",
-    "create",
-    "truncate",
-    "grant",
-    "revoke",
-)
-
 
 def _assert_readonly_query(table: str, schema: str) -> None:
-    """表名/schema 不得含写语句关键字或分号（防注入与写操作）。"""
-    raw = f"{schema} {table}".lower()
+    """拒绝语句分隔符；标识符由目录白名单和连接器引用保护。"""
+    raw = f"{schema} {table}"
     if ";" in raw:
         raise KGError(ErrorCode.INVALID_REQUEST, {"reason": "semicolon_forbidden"})
-    for kw in _WRITE_KEYWORDS:
-        if kw in raw:
-            raise KGError(
-                ErrorCode.INVALID_REQUEST,
-                {"reason": "write_keyword_forbidden", "keyword": kw},
-            )
 
 
 def _validate_table_exists(

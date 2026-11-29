@@ -23,6 +23,7 @@ from app.schemas.account import (
     PasswordResetIssued,
     ProfileUpdate,
     RoleOut,
+    TokenPair,
     UserCreate,
     UserOut,
     UserPage,
@@ -58,23 +59,24 @@ def update_my_profile(
     return UserOut.model_validate(user)
 
 
-@router.put("/users/me/password", response_model=ApiResponse[None])
+@router.put("/users/me/password", response_model=ApiResponse[TokenPair])
 def change_my_password(
     payload: PasswordChange,
     request: Request,
     token: str = Depends(access_token),
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
-) -> None:
+) -> TokenPair:
     """改密。旧口令错误同样留痕，因此异常路径也提交一次。"""
     try:
-        account_service.change_password(
+        tokens = account_service.change_password(
             session, user, payload, token, client_ip(request)
         )
     except KGError:
         session.commit()
         raise
     session.commit()
+    return tokens
 
 
 # --- 用户管理（仅管理员） -------------------------------------------------

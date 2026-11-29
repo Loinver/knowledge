@@ -181,6 +181,28 @@ def _revoke_tokens(
         record.revoked_at = now
 
 
+def _lock_session_user(session: Session, user_id: str) -> User:
+    """凭据变更统一按 User → AuthToken 加锁，持锁至调用方提交。
+
+    同值 UPDATE 在 PostgreSQL 取得行锁，在 SQLite 串行化写事务；显式保留
+    updated_at，避免仅续期就修改资料时间。RETURNING 必须刷新已有身份映射，
+    不能在锁后继续使用认证依赖预先加载的旧口令或状态。
+    """
+    with session.no_autoflush:
+        user = session.scalar(
+            update(User)
+            .where(User.id == user_id)
+            .values(updated_at=User.updated_at)
+            .returning(User)
+            .execution_options(populate_existing=True)
+        )
+    if user is None:
+        raise KGError(ErrorCode.TOKEN_EXPIRED, {"reason": "user_missing"})
+    if user.status != UserStatus.ACTIVE:
+        raise KGError(ErrorCode.USER_DISABLED, {"username": user.username})
+    return user
+
+
 # ---------------------------------------------------------------------------
 # 审计
 # ---------------------------------------------------------------------------
@@ -475,11 +497,7 @@ def resolve_session(session: Session, raw_access_token: str) -> User:
 def refresh_session(session: Session, raw_refresh_token: str) -> TokenPair:
     """刷新访问令牌，并轮转刷新令牌：旧的立即失效，用过的不能再用。"""
     record = _load_token(session, raw_refresh_token, AuthTokenKind.REFRESH)
-    user = session.get(User, record.user_id)
-    if user is None:
-        raise KGError(ErrorCode.TOKEN_EXPIRED, {"reason": "user_missing"})
-    if user.status != UserStatus.ACTIVE:
-        raise KGError(ErrorCode.USER_DISABLED, {"username": user.username})
+    user = _lock_session_user(session, record.user_id)
     now = _now()
     consumed_id = session.scalar(
         update(AuthToken)
@@ -612,7 +630,21 @@ def reset_password(
     if user is None or user.status != UserStatus.ACTIVE:
         raise KGError(ErrorCode.RESET_TOKEN_INVALID)
     _validate_password(new_password)
-    record.used_at = _now()
+    now = _now()
+    consumed_id = session.scalar(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.id == record.id,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.expires_at > now,
+        )
+        .values(used_at=now)
+        .returning(PasswordResetToken.id)
+        .execution_options(synchronize_session="fetch")
+    )
+    # 读取有效令牌不等于取得消费权；消费、改密及审计由同一事务提交。
+    if consumed_id is None:
+        raise KGError(ErrorCode.RESET_TOKEN_INVALID)
     user.password_hash = hash_password(new_password)
     _revoke_tokens(session, user.id)
     record_audit(
@@ -657,8 +689,9 @@ def change_password(
     payload: PasswordChange,
     raw_access_token: str,
     ip: str | None,
-) -> None:
-    """改密。需要旧口令；当前会话保留，其他会话全部失效。"""
+) -> TokenPair:
+    """改密并轮转当前会话凭据；其他会话全部失效。"""
+    user = _lock_session_user(session, user.id)
     if not verify_password(payload.old_password, user.password_hash):
         record_audit(
             session,
@@ -680,6 +713,7 @@ def change_password(
         actor_id=user.id,
         ip=ip,
     )
+    return issue_session(session, user)
 
 
 # ---------------------------------------------------------------------------

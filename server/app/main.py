@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -55,15 +56,30 @@ from app.api.v1.validation import router as validation_router
 from app.core.config import get_settings
 from app.core.db import Base, get_engine
 from app.domain.ai_model_service import ensure_default_rows
+from app.domain.extraction_task_service import start_engine, stop_engine
 from app.schemas.response import ApiResponse
 
 API_PREFIX = "/api/v1"
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 
+async def _stop_extraction_engine(engine: Engine) -> None:
+    """关闭协程被取消时仍等候线程收尾，避免提前释放其数据库连接。"""
+    stopping = asyncio.create_task(asyncio.to_thread(stop_engine, engine))
+    cancelled = False
+    while not stopping.done():
+        try:
+            await asyncio.shield(stopping)
+        except asyncio.CancelledError:
+            cancelled = True
+    stopping.result()
+    if cancelled:
+        raise asyncio.CancelledError
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """开发态按配置建表，并在正常退出或启动失败时释放数据库连接。"""
+    """按配置建表、恢复待执行抽取；退出时先等候 worker 再释放连接。"""
     engine = get_engine()
     runtime = KnowledgeRuntime(sessionmaker(bind=engine, expire_on_commit=False))
     try:
@@ -73,6 +89,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                 with sessionmaker(bind=engine, expire_on_commit=False)() as session:
                     ensure_default_rows(session)
                     session.commit()
+        start_engine(engine)
         if get_settings().knowledge_workers_enabled:
             await runtime.start()
         yield
@@ -80,7 +97,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         try:
             await runtime.stop()
         finally:
-            engine.dispose()
+            try:
+                await _stop_extraction_engine(engine)
+            finally:
+                engine.dispose()
 
 
 app = FastAPI(

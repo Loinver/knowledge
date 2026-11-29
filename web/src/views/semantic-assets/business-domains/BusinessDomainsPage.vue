@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 
 import type { DomainBrief, DomainDetail, DomainMember, PublishCheckResult } from '@/api/domains'
 import { domainsApi } from '@/api/domains'
@@ -40,9 +41,23 @@ const auth = useAuthStore()
 const canWrite = computed(() => ['ADMIN', 'EDITOR'].includes(auth.user?.role ?? ''))
 const { t, locale } = useI18n()
 const { toMessage } = useApiError()
+const route = useRoute()
+const router = useRouter()
+const statusFilter = computed<DomainBrief['status'] | null>({
+  get: () => {
+    const status = route.query.status
+    return status === 'DRAFT' || status === 'PUBLISHED' || status === 'ARCHIVED' ? status : null
+  },
+  set: (status) => {
+    void router.replace({ query: { ...route.query, status: status ?? undefined } })
+  },
+})
 
 const loading = ref(true)
 const items = ref<DomainBrief[]>([])
+const filteredItems = computed(() =>
+  items.value.filter((item) => !statusFilter.value || item.status === statusFilter.value),
+)
 const typeList = ref<EntityTypeBrief[]>([])
 const relationList = ref<RelationTypeBrief[]>([])
 const selected = ref<DomainBrief | null>(null)
@@ -373,14 +388,19 @@ const domainTree = computed<TreeOption[]>(() => {
     else byParent.set(parent, [domain])
   }
   const build = (parentId: number | null): TreeOption[] =>
-    (byParent.get(parentId) ?? []).map((domain) => {
+    (byParent.get(parentId) ?? []).flatMap((domain) => {
       const children = build(domain.id)
-      return {
-        key: domain.id,
-        label: pickLabel(domain.label_i18n, domain.name),
-        children: children.length ? children : undefined,
-        suffix: () => t(`resourceStatus.${domain.status}`),
-      }
+      const matches = !statusFilter.value || domain.status === statusFilter.value
+      if (!matches && !children.length) return []
+      return [
+        {
+          key: domain.id,
+          label: pickLabel(domain.label_i18n, domain.name),
+          disabled: !matches,
+          children: children.length ? children : undefined,
+          suffix: () => t(`resourceStatus.${domain.status}`),
+        },
+      ]
     })
   return build(null)
 })
@@ -389,7 +409,7 @@ const treeSelectedKeys = computed(() => (selected.value ? [selected.value.id] : 
 
 function onTreeSelect(keys: Array<string | number>) {
   const id = Number(keys[0])
-  const domain = items.value.find((item) => item.id === id)
+  const domain = filteredItems.value.find((item) => item.id === id)
   if (domain) void select(domain)
 }
 
@@ -570,6 +590,21 @@ onBeforeUnmount(() => {
 
 const createVisible = useDraftGuard(showCreate, () => formData.value)
 const basicVisible = useDraftGuard(showBasicEditor, () => basicForm.value)
+onBeforeRouteUpdate((to) => {
+  const status = to.query.status
+  if (
+    (status === 'DRAFT' || status === 'PUBLISHED' || status === 'ARCHIVED') &&
+    selected.value &&
+    selected.value.status !== status &&
+    showBasicEditor.value
+  ) {
+    basicVisible.value = false
+    return !showBasicEditor.value
+  }
+})
+watch(filteredItems, (visible) => {
+  if (selected.value && !visible.some((item) => item.id === selected.value?.id)) void select(null)
+})
 </script>
 
 <template>
@@ -590,17 +625,29 @@ const basicVisible = useDraftGuard(showBasicEditor, () => basicForm.value)
     <UiAlert v-if="notice" type="success" role="status">{{ notice }}</UiAlert>
     <UiSpin :show="loading">
       <div class="split">
-        <!-- 左：域列表。业务域当前是平铺的（无父子），所以用列表而非树 -->
+        <!-- 左：域树，筛选时保留必要的父级上下文 -->
         <aside class="list-card">
           <header class="list-head">
             <span>{{ t('domain.list') }}</span>
             <span class="mono count">{{
               loading || listError
                 ? t('common.noneValue')
-                : new Intl.NumberFormat(locale).format(items.length)
+                : new Intl.NumberFormat(locale).format(filteredItems.length)
             }}</span>
           </header>
-          <div v-if="items.length" class="list-body">
+          <UiSelect
+            v-model:value="statusFilter"
+            clearable
+            :aria-label="t('common.status')"
+            :placeholder="t('common.status')"
+            :options="
+              ['DRAFT', 'PUBLISHED', 'ARCHIVED'].map((status) => ({
+                value: status,
+                label: t(`resourceStatus.${status}`),
+              }))
+            "
+          />
+          <div v-if="domainTree.length" class="list-body">
             <!-- 域树：父域 → 子域，状态作为后缀显示 -->
             <UiTree
               block-line
@@ -668,7 +715,14 @@ const basicVisible = useDraftGuard(showBasicEditor, () => basicForm.value)
                 {{ t(`domain.${c.key}`) }}
               </li>
             </ul>
-            <ul v-if="checkResult.issues?.length" class="issue-list">
+            <ul v-if="checkResult.issue_details?.length" class="issue-list">
+              <li v-for="(issue, index) in checkResult.issue_details" :key="index">
+                {{
+                  t(`domain.publishIssues.${issue.code}`, { resource: issue.resource_id ?? '—' })
+                }}
+              </li>
+            </ul>
+            <ul v-else-if="checkResult.issues?.length" class="issue-list">
               <li v-for="issue in checkResult.issues" :key="issue">{{ issue }}</li>
             </ul>
           </div>

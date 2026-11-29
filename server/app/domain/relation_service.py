@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
-from app.domain.iri_service import build_resource_iri
+from app.domain.iri_service import build_resource_iri, rename_resource
 from app.domain.status_service import lock_resource_edit, publish_resource
 from app.domain.type_service import set_data_props
 from app.iri import build_property_iri, is_valid_property_name
@@ -395,9 +395,18 @@ def update_relation_type(
                     "requested": payload.enable_attributes,
                 },
             )
-    resource = lock_resource_edit(
-        session, resource, payload.if_match, payload.edit_revision
-    )
+    if payload.name is not None and payload.name != resource.name:
+        resource = rename_resource(
+            session,
+            resource.id,
+            payload.name,
+            if_match=payload.if_match,
+            edit_revision=0 if payload.edit_revision is None else payload.edit_revision,
+        )
+    else:
+        resource = lock_resource_edit(
+            session, resource, payload.if_match, payload.edit_revision
+        )
 
     if payload.attribute_defs is not None:
         assoc_id = get_relation_meta(session, resource)["assoc_resource_id"]

@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import re
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
-from app.iri import build_iri, is_valid_name, is_valid_namespace
+from app.domain.status_service import lock_resource_edit
+from app.iri import (
+    build_iri,
+    build_property_iri,
+    is_valid_name,
+    is_valid_namespace,
+    is_valid_property_name,
+)
+from app.models.enums import ResourceKind
 from app.models.resource import ModelResource, Namespace, ResourceRef
 from app.schemas.common import ImpactItem
 
@@ -82,7 +90,14 @@ def scan_rename_impact(session: Session, resource_id: int) -> list[ImpactItem]:
     return [ImpactItem(source_id=r.source_id, role=r.role, ref_id=r.id) for r in refs]
 
 
-def rename_resource(session: Session, resource_id: int, new_name: str) -> ModelResource:
+def rename_resource(
+    session: Session,
+    resource_id: int,
+    new_name: str,
+    *,
+    if_match: int | None = None,
+    edit_revision: int | None = None,
+) -> ModelResource:
     """草稿态资源改名：重建自身 IRI 与子资源 IRI，同步 IRI 引用面。
 
     边界（遵循版本冻结硬规则）：
@@ -95,7 +110,6 @@ def rename_resource(session: Session, resource_id: int, new_name: str) -> ModelR
     """
     from app.models.enums import ResourceStatus
 
-    validate_name(new_name)
     resource = session.get(ModelResource, resource_id)
     if resource is None:
         raise KGError(ErrorCode.RESOURCE_NOT_FOUND, {"resource_id": resource_id})
@@ -107,21 +121,40 @@ def rename_resource(session: Session, resource_id: int, new_name: str) -> ModelR
                 "current_status": resource.status.value,
             },
         )
+    if resource.kind == ResourceKind.OBJECT_PROP:
+        if not is_valid_property_name(new_name):
+            raise KGError(ErrorCode.INVALID_NAME, {"name": new_name})
+    else:
+        validate_name(new_name)
     old_iri = resource.iri
     namespace = session.get(Namespace, resource.namespace_id)
     if namespace is None:
         raise KGError(
             ErrorCode.RESOURCE_NOT_FOUND, {"namespace_id": resource.namespace_id}
         )
-    new_iri = build_resource_iri(namespace, new_name)
+    new_iri = (
+        build_property_iri(namespace.iri, new_name)
+        if resource.kind == ResourceKind.OBJECT_PROP
+        else build_resource_iri(namespace, new_name)
+    )
     # IRI 唯一性：新 IRI 不能已存在
-    exists = session.scalar(select(ModelResource).where(ModelResource.iri == new_iri))
+    exists = session.scalar(
+        select(ModelResource).where(
+            (ModelResource.iri == new_iri) | (ModelResource.name == new_name)
+        )
+    )
     if exists is not None and exists.id != resource.id:
         raise KGError(
             ErrorCode.VALIDATION_VIOLATION,
             {"reason": "iri_already_exists", "iri": new_iri},
         )
 
+    resource = lock_resource_edit(
+        session,
+        resource,
+        resource.current_revision if if_match is None else if_match,
+        resource.edit_revision if edit_revision is None else edit_revision,
+    )
     resource.name = new_name
     resource.iri = new_iri
 
@@ -140,15 +173,17 @@ def rename_resource(session: Session, resource_id: int, new_name: str) -> ModelR
         if len(parts) == 2:
             child.name = f"{new_name}.{parts[1]}"
             child.iri = f"{new_iri}/{parts[1]}"
+            child.edit_revision += 1
 
     # Rule.target_iri 按 IRI 命中，同步到新 IRI
     from app.models.governance import Rule
 
-    rules = (
-        session.execute(select(Rule).where(Rule.target_iri == old_iri)).scalars().all()
+    session.execute(
+        update(Rule)
+        .where(Rule.target_iri == old_iri)
+        .values(target_iri=new_iri, revision=Rule.revision + 1)
+        .execution_options(synchronize_session="fetch")
     )
-    for rule in rules:
-        rule.target_iri = new_iri
 
     session.flush()
     return resource

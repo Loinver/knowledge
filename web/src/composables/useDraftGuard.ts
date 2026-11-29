@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 
 /** Keep the raw open ref for successful saves; bind this model to user close actions. */
 export function useDraftGuard(
@@ -32,6 +32,13 @@ export function useDraftGuard(
     },
   })
   onBeforeRouteLeave(() => confirm())
+  onBeforeRouteUpdate((to, from) => {
+    const keys = new Set([...Object.keys(to.params), ...Object.keys(from.params)])
+    const changesObject = [...keys].some(
+      (key) => JSON.stringify(to.params[key]) !== JSON.stringify(from.params[key]),
+    )
+    return !changesObject || confirm()
+  })
   const beforeUnload = (event: BeforeUnloadEvent) => {
     if (!dirty.value) return
     event.preventDefault()

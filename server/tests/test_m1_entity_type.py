@@ -285,3 +285,48 @@ def test_rename_rejected_for_published_resource(session, ns):
         rename_resource(session, res.id, "Dept")
     assert exc.value.code == ErrorCode.VALIDATION_VIOLATION
     assert "rename_requires_draft" in str(exc.value.params)
+
+
+def test_rename_invalidates_rule_and_resource_edit_tokens(session, ns) -> None:
+    from app.domain.iri_service import rename_resource
+    from app.domain.rule_service import create_rule, update_rule
+    from app.schemas.governance import RuleCreate
+
+    resource = _make_type(session, ns)
+    payload = RuleCreate(
+        identifier="EmployeeRule",
+        name_i18n={"zh-CN": "人员规则"},
+        category="quality",
+        source_kind="ENTERPRISE",
+        source_reference="EXAMPLE-POLICY",
+        target_iri=resource.iri,
+        severity="VIOLATION",
+        language="DATA",
+        expression='{"op":"unique_attr","attr":"code"}',
+        execution="MANUAL",
+    )
+    rule = create_rule(session, payload)
+    session.commit()
+    old_rule_revision = rule.revision
+    old_edit_revision = resource.edit_revision
+    rename_resource(session, resource.id, "Staff")
+    session.commit()
+    assert resource.edit_revision == old_edit_revision + 1
+    assert rule.target_iri == resource.iri
+    assert rule.revision == old_rule_revision + 1
+    with pytest.raises(KGError) as caught:
+        update_rule(session, rule.id, payload, old_rule_revision)
+    assert caught.value.code == ErrorCode.REVISION_CONFLICT
+    session.rollback()
+    assert rule.target_iri == resource.iri
+    with pytest.raises(KGError) as caught:
+        update_entity_type(
+            session,
+            resource,
+            EntityTypeUpdate(
+                if_match=0,
+                edit_revision=old_edit_revision,
+                label_i18n={"zh-CN": "旧编辑"},
+            ),
+        )
+    assert caught.value.code == ErrorCode.REVISION_CONFLICT

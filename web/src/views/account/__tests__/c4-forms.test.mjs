@@ -94,6 +94,36 @@ test('password fields validate mismatch and preserve input on failure; duplicate
   await first
   assert.equal(view.vm.model.old_password, 'new-session-input')
   assert.equal(view.notices.length, 0)
+  assert.equal(view.session.tokens, undefined)
+})
+
+test('successful password change replaces the credential pair before success feedback', async (t) => {
+  const tokens = {
+    access_token: 'rotated-access',
+    refresh_token: 'rotated-refresh',
+    expires_in: 60,
+  }
+  const view = await mountC4(
+    t,
+    'views/account/SecurityPage.vue',
+    {
+      changePassword: async (_payload, generation) => {
+        assert.equal(generation, 'c4-session')
+        return tokens
+      },
+    },
+    'model,submit,error,saving,auth',
+  )
+  Object.assign(view.vm.model, {
+    old_password: 'old-password',
+    new_password: 'LongEnough1',
+    confirm: 'LongEnough1',
+  })
+  await view.vm.submit()
+  assert.deepEqual(view.session.tokens, tokens)
+  assert.deepEqual(view.vm.model, { old_password: '', new_password: '', confirm: '' })
+  assert.equal(view.notices.length, 1)
+  assert.equal(view.notices[0].kind, 'success')
 })
 
 test('login actual fields block invalid requests and retain credentials after rejected login', async (t) => {

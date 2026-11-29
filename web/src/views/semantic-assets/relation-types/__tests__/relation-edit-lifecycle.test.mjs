@@ -217,16 +217,15 @@ test('draft guard retains declined changes and allows confirmed switching to cre
   assert.equal(confirmations.length, 4)
 })
 
-test('old completion finishes its captured rename without resetting a newer pending save', async (t) => {
+test('old atomic save keeps its captured name without resetting a newer pending save', async (t) => {
   const firstWrite = deferred()
   const secondWrite = deferred()
-  const renames = []
+  const writes = []
   const ctx = await mountEditor({
     get: async (id) => relation(id),
-    update: (id) => (id === 1 ? firstWrite.promise : secondWrite.promise),
-    rename: async (id, name) => {
-      renames.push({ id, name })
-      return { ...relation(id), name }
+    update: (id, payload) => {
+      writes.push({ id, name: payload.name })
+      return id === 1 ? firstWrite.promise : secondWrite.promise
     },
   })
   t.after(ctx.stop)
@@ -242,7 +241,10 @@ test('old completion finishes its captured rename without resetting a newer pend
   firstWrite.resolve(relation(1))
   await first
   assert.equal(ctx.vm.editing, true)
-  assert.deepEqual(renames, [{ id: 1, name: 'Renamed1' }])
+  assert.deepEqual(writes, [
+    { id: 1, name: 'Renamed1' },
+    { id: 2, name: 'Relation2' },
+  ])
   assert.equal(ctx.vm.showEdit, true)
   secondWrite.resolve(relation(2))
   await second
@@ -250,19 +252,14 @@ test('old completion finishes its captured rename without resetting a newer pend
   assert.equal(ctx.vm.showEdit, false)
 })
 
-test('closing during update still renames the captured relation without changing the next draft', async (t) => {
+test('closing during atomic update does not change the next draft', async (t) => {
   const update = deferred()
-  const rename = deferred()
   const calls = []
   const ctx = await mountEditor({
     get: async (id) => relation(id),
     update: (id, payload) => {
       calls.push({ operation: 'update', id, payload })
       return update.promise
-    },
-    rename: (id, name) => {
-      calls.push({ operation: 'rename', id, name })
-      return rename.promise
     },
   })
   t.after(ctx.stop)
@@ -279,13 +276,9 @@ test('closing during update still renames the captured relation without changing
   await settle()
   assert.deepEqual(
     calls.map(({ operation, id }) => [operation, id]),
-    [
-      ['update', 1],
-      ['rename', 1],
-    ],
+    [['update', 1]],
   )
-  assert.equal(calls[1].name, 'RenamedA')
-  rename.resolve({ ...relation(1), name: 'RenamedA' })
+  assert.equal(calls[0].payload.name, 'RenamedA')
   await savingA
 
   assert.equal(ctx.vm.showEdit, true)
@@ -334,19 +327,16 @@ test('unmount aborts detail reads and ignores pending validation and write compl
   }
 })
 
-test('current save preserves conflict drafts and renames with the submitted snapshot', async (t) => {
+test('current save preserves conflict drafts and atomically sends the submitted name', async (t) => {
   const update = deferred()
-  const renames = []
+  const writes = []
   let fail = true
   const ctx = await mountEditor({
     get: async (id) => relation(id),
-    update: async () => {
+    update: async (id, payload) => {
       if (fail) throw { code: 'KG.REVISION_CONFLICT' }
+      writes.push({ id, name: payload.name })
       return update.promise
-    },
-    rename: async (id, name) => {
-      renames.push({ id, name })
-      return { ...relation(id), name }
     },
   })
   t.after(ctx.stop)
@@ -363,7 +353,7 @@ test('current save preserves conflict drafts and renames with the submitted snap
   ctx.vm.formData.name = 'LaterName'
   update.resolve(relation(1))
   await saving
-  assert.deepEqual(renames, [{ id: 1, name: 'SubmittedName' }])
+  assert.deepEqual(writes, [{ id: 1, name: 'SubmittedName' }])
   assert.equal(ctx.vm.showEdit, false)
   assert.equal(ctx.vm.editing, false)
 })

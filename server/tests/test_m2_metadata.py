@@ -264,6 +264,75 @@ def test_find_table_references_with_mapping(session, source_db):
     assert refs[0]["role"] == "entity"
 
 
+@pytest.mark.parametrize("mode", ["FK", "JUNCTION", "ASSOCIATIVE"])
+def test_table_references_include_relation_sources_endpoints_and_hops(
+    session: Session, mode: str
+) -> None:
+    from app.models.domain import Ontology
+    from app.models.enums import ResourceStatus
+    from app.schemas.mapping import RelMapCreate
+
+    onto = Ontology(name="ReferenceOnto", iri="https://example.org/ReferenceOnto")
+    session.add(onto)
+    session.flush()
+    mapping = Mapping(
+        name="ReferenceMapping",
+        ontology_id=onto.id,
+        status=ResourceStatus.DRAFT,
+        current_revision=2,
+    )
+    session.add(mapping)
+    session.flush()
+    relation = RelMapCreate.model_validate(
+        {
+            "relation_type": "employs",
+            "mode": mode,
+            "table": "employment",
+            "fk_field": "person_id",
+            "source": {
+                "field": "company_id",
+                "ref_table": "enterprise",
+                "ref_field": "id",
+            },
+            "target": {
+                "field": "person_id",
+                "ref_table": "person",
+                "ref_field": "id",
+                "via": {"table": "participants", "field": "participant_id"},
+                "candidates": [{"field": "contractor_id", "ref_table": "contractors"}],
+            },
+        }
+    ).model_dump(by_alias=True, mode="json")
+    mapping_id = mapping.id
+    for revision in (1, 2):
+        session.add(
+            MappingRevision(
+                mapping_id=mapping_id,
+                revision=revision,
+                onto_version=1,
+                entity_maps=[{"table": "enterprise"}],
+                rel_maps=[relation, relation],
+            )
+        )
+    session.commit()
+    session.expire_all()
+    for table in ("employment", "enterprise", "person", "participants", "contractors"):
+        refs = find_table_references(session, table)
+        relation_refs = [ref for ref in refs if ref["role"] == "relation"]
+        assert relation_refs == [
+            {
+                "mapping_id": mapping_id,
+                "mapping_name": "ReferenceMapping",
+                "role": "relation",
+            }
+        ]
+    assert {ref["role"] for ref in find_table_references(session, "enterprise")} == {
+        "entity",
+        "relation",
+    }
+    assert find_table_references(session, "not_referenced") == []
+
+
 def test_build_diff_pure_function():
     """diff 纯函数：空 prev 时全部 added。"""
     prev = {"schemas": [{"schema": "main", "tables": []}]}

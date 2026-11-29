@@ -307,6 +307,7 @@
     "runValidation": "Validate",
     "validationTitle": "Asset-layer validation",
     "validationSummary": "Pass {pass} · Violation {violation} · N/A {na} · Not run {notRun}",
+    "validationBindingMismatch": "The report does not match the current object or version (viewed: {viewed}; validated: {validated}). Reload the ontology and validate again.",
     "moreProps": "… {count} more",
     "fitView": "Fit view",
     "resourcePool": "Resources",
@@ -498,6 +499,14 @@
     "memberExists": "Members Exist",
     "versionsAvailable": "Versions Available",
     "dependenciesComplete": "Dependencies Complete",
+    "publishIssues": {
+      "empty": "This domain has no members. Add published resources before publishing.",
+      "missing": "Member resource #{resource} is missing. Select it again.",
+      "unpublished": "Publish member resource #{resource} first.",
+      "revisionMissing": "Member resource #{resource} has no available published revision.",
+      "dependency": "A frozen dependency of resource #{resource} is unavailable. Check endpoints, inheritance and resource revisions before retrying.",
+      "cycle": "Cross-domain references form a cycle. Adjust the member references."
+    },
     "noCircularRef": "No Circular Reference",
     "memberNo": "Member #{n}",
     "removeMemberConfirm": "Remove this member from the domain?"

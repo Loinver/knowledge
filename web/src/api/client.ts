@@ -133,6 +133,9 @@ async function refreshTokens(failedAccess: string | null | undefined): Promise<T
         },
         { _sessionGeneration: generation },
       )
+      // A password change may have rotated this session while refresh was in flight.
+      const current = getTokenPair(generation)
+      if (current && current.refresh_token !== previous.refresh_token) return current
       if (!storeTokens(response.data, generation)) throw sessionChanged()
       return response.data
     } catch (error) {

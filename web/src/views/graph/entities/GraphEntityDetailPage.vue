@@ -117,7 +117,7 @@ watch([activeTab, data], ([tab]) => {
 })
 onBeforeUnmount(() => fusionController?.abort())
 
-/** 「查看证据链」跳到证据页并按三元组定位，与证据页 triple 模式共用查询参数。 */
+/** 属性证据按实体定位；只有关系事实使用三元组查询。 */
 function openChain(item: EvidenceItem) {
   void router.push({
     name: 'graph-evidence',
@@ -126,10 +126,11 @@ function openChain(item: EvidenceItem) {
       kbReturn: kbReturn.value,
       graph: data.value?.detail.entity.graph_revision_id,
       returnEntity: route.params.id,
-      iri: undefined,
-      subject: item.subject,
-      predicate: item.predicate,
-      object: item.object,
+      evidence: item.id,
+      iri: item.evidence_type === 'ENTITY' ? item.subject : undefined,
+      subject: item.evidence_type === 'ENTITY' ? undefined : item.subject,
+      predicate: item.evidence_type === 'ENTITY' ? undefined : item.predicate,
+      object: item.evidence_type === 'ENTITY' ? undefined : item.object,
     },
   })
 }

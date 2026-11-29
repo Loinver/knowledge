@@ -35,6 +35,36 @@ function failure(config, status = 401) {
   }
 }
 
+test('late refresh cannot replace credentials issued by a password change in the same session', async (t) => {
+  const ctx = await setup(t)
+  const started = deferred()
+  const release = deferred()
+  ctx.http.defaults.adapter = async (config) => {
+    if (config.url === '/auth/refresh') {
+      started.resolve()
+      await release.promise
+      return success(config, {
+        access_token: 'stale-access',
+        refresh_token: 'stale-refresh',
+        expires_in: 60,
+      })
+    }
+    if (config.headers.Authorization === `Bearer ${newTokens.access_token}`)
+      return success(config, { ok: true })
+    return failure(config)
+  }
+  const request = ctx.http.get('/business')
+  await started.promise
+  const generation = ctx.getSessionGeneration()
+  ctx.storeTokens(newTokens, generation)
+  release.resolve()
+  assert.deepEqual((await request).data, { ok: true })
+  assert.equal(ctx.getSessionGeneration(), generation)
+  assert.equal(ctx.getAccessToken(), newTokens.access_token)
+  assert.equal(ctx.getRefreshToken(), newTokens.refresh_token)
+  assert.equal(ctx.redirects, 0)
+})
+
 async function setup(t) {
   const storage = new Map()
   globalThis.localStorage = {

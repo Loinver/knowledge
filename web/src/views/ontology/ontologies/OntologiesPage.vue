@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import type { Ontology } from '@/api/ontology'
 import { ontologyApi } from '@/api/ontology'
@@ -44,6 +44,7 @@ const canWrite = computed(() => ['ADMIN', 'EDITOR'].includes(auth.user?.role ?? 
 const { t, locale } = useI18n()
 const { toMessage } = useApiError()
 const router = useRouter()
+const route = useRoute()
 let listGeneration = 0
 let alive = true
 onBeforeUnmount(() => {
@@ -57,7 +58,15 @@ const items = ref<Ontology[]>([])
 const searchQuery = ref('')
 const appliedQuery = ref('')
 const page = ref(1)
-const statusFilter = ref<Ontology['status'] | null>(null)
+const statusFilter = computed<Ontology['status'] | null>({
+  get: () => {
+    const status = route.query.status
+    return status === 'DRAFT' || status === 'PUBLISHED' || status === 'ARCHIVED' ? status : null
+  },
+  set: (status) => {
+    void router.replace({ query: { ...route.query, status: status ?? undefined } })
+  },
+})
 const visibleItems = computed(() =>
   statusFilter.value
     ? items.value.filter((item) => item.status === statusFilter.value)

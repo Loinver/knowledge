@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, RouterLink } from 'vue-router'
 
 import { authApi } from '@/api/auth'
-import { getSessionGeneration } from '@/api/tokens'
+import { getSessionGeneration, storeTokens } from '@/api/tokens'
 import PageHeader from '@/components/PageHeader.vue'
 import type { FormInst, FormRules } from '@/components/ui'
 import {
@@ -91,21 +91,21 @@ async function submit() {
     saving.value
   )
     return
-  const changed = await mutation.run(async () => {
-    await authApi.changePassword({
-      old_password: model.value.old_password,
-      new_password: model.value.new_password,
-    })
-    return true
-  })
+  const tokens = await mutation.run(() =>
+    authApi.changePassword(
+      { old_password: model.value.old_password, new_password: model.value.new_password },
+      generation,
+    ),
+  )
   if (
-    !changed ||
+    !tokens ||
     !alive ||
     version !== formVersion ||
     generation !== getSessionGeneration() ||
     auth.user?.id !== userId
   )
     return
+  if (!storeTokens(tokens, generation)) return
   model.value = { old_password: '', new_password: '', confirm: '' }
   formRef.value?.restoreValidation()
   message.success(t('account.passwordChanged'))

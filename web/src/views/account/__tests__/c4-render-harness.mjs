@@ -121,11 +121,11 @@ async function compile(entryName, api, notices, expose, session) {
               resolveDir: web,
               contents:
                 value === 'vue-router'
-                  ? `import {h} from 'vue'; export const RouterLink = {props:['to'], setup(p,{slots}) {return()=>h('a', {}, slots.default?.())}}; export const onBeforeRouteLeave = () => {}; export const useRoute = () => globalThis[${JSON.stringify(key)}].session.route; export const useRouter = () => ({replace: async target=>{globalThis[${JSON.stringify(key)}].session.redirects.push(target)},push:async()=>{}})`
+                  ? `import {h} from 'vue'; export const RouterLink = {props:['to'], setup(p,{slots}) {return()=>h('a', {}, slots.default?.())}}; export const onBeforeRouteLeave = () => {}; export const onBeforeRouteUpdate = () => {}; export const useRoute = () => globalThis[${JSON.stringify(key)}].session.route; export const useRouter = () => ({replace: async target=>{globalThis[${JSON.stringify(key)}].session.redirects.push(target)},push:async()=>{}})`
                   : value === '@/components/ui'
                     ? `export * from ${JSON.stringify(path.join(web, 'src/components/ui/index.ts'))}; export const useMessage = () => Object.fromEntries(['success','error','warning','info'].map(kind=>[kind, text=>globalThis[${JSON.stringify(key)}].notices.push({kind,text})]));`
                     : value === '@/api/tokens'
-                      ? `export const getSessionGeneration = () => globalThis[${JSON.stringify(key)}].session.generation; export const getAccessToken = () => 'fixture'; export const hasSession = () => true; export const subscribeTokens = () => () => {}; export const clearTokens = () => {}; export const storeTokens = () => true;`
+                      ? `export const getSessionGeneration = () => globalThis[${JSON.stringify(key)}].session.generation; export const getAccessToken = () => 'fixture'; export const hasSession = () => true; export const subscribeTokens = () => () => {}; export const clearTokens = () => {}; export const storeTokens = (tokens, generation) => { const session = globalThis[${JSON.stringify(key)}].session; if (generation && generation !== session.generation) return false; session.tokens = tokens; return true; };`
                       : `export const ${value === '@/api/auth' ? 'authApi' : 'aiModelsApi'} = globalThis[${JSON.stringify(key)}].api`,
             }))
             builder.onResolve({ filter: /^@\// }, ({ path: value, kind, resolveDir }) =>

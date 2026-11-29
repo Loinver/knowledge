@@ -791,6 +791,7 @@ async function handleEdit() {
     return
   }
   const payload: RelationTypeUpdate = {
+    name: f.name.trim(),
     ...semanticPayload(f),
     domain_spec: {
       ...detail.domain_spec,
@@ -825,12 +826,7 @@ async function handleEdit() {
   editValidating.value = false
   editing.value = true
   try {
-    let updated = await relationsApi.update(detail.id, payload)
-    // 草稿态改机读名：重建 IRI 并同步规则引用面（与实体类型详情页对齐）
-    const nextName = f.name.trim()
-    if (detail.status === 'DRAFT' && nextName && nextName !== detail.name) {
-      updated = await relationsApi.rename(detail.id, nextName)
-    }
+    const updated = await relationsApi.update(detail.id, payload)
     if (!isCurrentEdit(session)) return
     details.value = { ...details.value, [updated.id]: updated }
     showEdit.value = false

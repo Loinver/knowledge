@@ -115,12 +115,39 @@ def test_preview_unknown_table_rejected(session, source_db):
     assert exc.value.code == ErrorCode.RESOURCE_NOT_FOUND
 
 
-def test_preview_rejects_write_keywords_in_tablename(session, source_db):
-    """表名含写关键字时拒绝。"""
+def test_preview_rejects_statement_separator_in_tablename(session, source_db):
+    """表名中插入语句分隔符时拒绝。"""
     ds = _setup(session, source_db)
     with pytest.raises(KGError) as exc:
         preview_table(session, ds.id, "enterprise; DROP TABLE x", "main")
     assert exc.value.code == ErrorCode.INVALID_REQUEST
+
+
+@pytest.mark.parametrize(
+    "table", ["updates", "created_records", "drop_history", "delete"]
+)
+def test_preview_accepts_catalog_identifiers_containing_keywords(
+    session: Session, source_db: str, table: str
+) -> None:
+    engine = create_engine(f"sqlite:///{source_db}")
+    with engine.begin() as connection:
+        connection.execute(text(f'CREATE TABLE "{table}" (id INTEGER PRIMARY KEY)'))
+        connection.execute(text(f'INSERT INTO "{table}" (id) VALUES (7)'))
+    engine.dispose()
+    ds = _setup(session, source_db)
+    result = preview_table(session, ds.id, table)
+    assert result["rows"] == [{"id": 7}]
+    assert preview_table(session, ds.id, "enterprise")["total_returned"] == 2
+
+
+def test_preview_rejects_non_catalog_sql_expression(
+    session: Session, source_db: str
+) -> None:
+    ds = _setup(session, source_db)
+    with pytest.raises(KGError) as exc:
+        preview_table(session, ds.id, 'enterprise" UNION SELECT 1 --')
+    assert exc.value.code == ErrorCode.RESOURCE_NOT_FOUND
+    assert preview_table(session, ds.id, "enterprise")["total_returned"] == 2
 
 
 def test_preview_offset_too_large(session, source_db):

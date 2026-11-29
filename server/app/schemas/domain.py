@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.enums import ResourceStatus
@@ -68,6 +70,13 @@ class DomainBrief(BaseModel):
     parent_id: int | None = None
 
 
+class DomainPublishIssue(BaseModel):
+    code: Literal[
+        "empty", "missing", "unpublished", "revisionMissing", "dependency", "cycle"
+    ]
+    resource_id: int | None = None
+
+
 class PublishCheckResult(BaseModel):
     """发布前检查结果。"""
 
@@ -77,3 +86,4 @@ class PublishCheckResult(BaseModel):
     no_circular_ref: bool
     can_publish: bool
     issues: list[str] = Field(default_factory=list)
+    issue_details: list[DomainPublishIssue] = Field(default_factory=list)

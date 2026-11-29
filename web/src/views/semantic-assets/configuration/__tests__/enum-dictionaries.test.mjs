@@ -113,7 +113,7 @@ async function compileView(name, state, ssr = false, transform = (source) => sou
             bundler.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path: module }) => ({
               contents:
                 module === 'vue-router'
-                  ? `export const RouterLink = {render: () => null}; export const useRoute = () => { const route = globalThis[${JSON.stringify(key)}].route; if (!route) return {query: {}, params: {}, fullPath: '/'}; route.query ??= {}; return route }; export const useRouter = () => ({push: () => {}, replace: () => {}}); export const onBeforeRouteLeave = () => {}`
+                  ? `export const RouterLink = {render: () => null}; export const useRoute = () => { const route = globalThis[${JSON.stringify(key)}].route; if (!route) return {query: {}, params: {}, fullPath: '/'}; route.query ??= {}; return route }; export const useRouter = () => ({push: () => {}, replace: () => {}}); export const onBeforeRouteLeave = () => {}; export const onBeforeRouteUpdate = () => {}`
                   : module.endsWith('entity-types')
                     ? `export const entityTypesApi = globalThis[${JSON.stringify(key)}].api.entityTypes`
                     : module.endsWith('templates')

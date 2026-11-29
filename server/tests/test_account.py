@@ -15,7 +15,7 @@ import sys
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event
 from typing import Any
 
 import pytest
@@ -35,7 +35,7 @@ from app.models.enums import (
     UserRole,
     UserStatus,
 )
-from app.schemas.account import TokenPair
+from app.schemas.account import PasswordChange, TokenPair
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, inspect, select, text
@@ -536,6 +536,9 @@ def test_change_password_keeps_current_session_and_kills_others(
         headers=auth_header(current["access_token"]),
     )
     assert changed.status_code == 200, changed.text
+    renewed = changed.json()
+    assert renewed["access_token"] != current["access_token"]
+    assert renewed["refresh_token"] != current["refresh_token"]
 
     # 当前会话保留，其他会话失效
     assert (
@@ -550,6 +553,35 @@ def test_change_password_keeps_current_session_and_kills_others(
         ).status_code
         == 401
     )
+    for old in (stale, current):
+        assert (
+            client.post(
+                f"{API}/auth/refresh", json={"refresh_token": old["refresh_token"]}
+            ).status_code
+            == 401
+        )
+    assert (
+        client.get(
+            f"{API}/auth/me", headers=auth_header(renewed["access_token"])
+        ).status_code
+        == 200
+    )
+    refreshed = client.post(
+        f"{API}/auth/refresh", json={"refresh_token": renewed["refresh_token"]}
+    )
+    assert refreshed.status_code == 200
+    assert (
+        client.get(
+            f"{API}/auth/me", headers=auth_header(refreshed.json()["access_token"])
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"{API}/auth/refresh", json={"refresh_token": renewed["refresh_token"]}
+        ).status_code
+        == 401
+    )
 
     # 旧口令失效，新口令可用
     assert (
@@ -559,6 +591,208 @@ def test_change_password_keeps_current_session_and_kills_others(
         == 401
     )
     assert login(client, "root", "brand-new-1")["access_token"]
+
+
+def test_change_password_rolls_back_rotation_and_password_together(
+    sessions: sessionmaker[Session], client: TestClient, admin: User
+) -> None:
+    current = login(client, "root", ADMIN_PASSWORD)
+    with sessions() as session:
+        user = session.get(User, admin.id)
+        assert user is not None
+        replacement = account_service.change_password(
+            session,
+            user,
+            PasswordChange(old_password=ADMIN_PASSWORD, new_password="brand-new-1"),
+            current["access_token"],
+            None,
+        )
+        session.flush()
+        session.rollback()
+    with sessions() as session:
+        user = session.get(User, admin.id)
+        assert user is not None
+        assert account_service.verify_password(ADMIN_PASSWORD, user.password_hash)
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(AuditLog)
+                .where(AuditLog.action == AuditAction.PASSWORD_CHANGED)
+            )
+            == 0
+        )
+    assert (
+        client.get(
+            f"{API}/auth/me", headers=auth_header(replacement.access_token)
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            f"{API}/auth/refresh", json={"refresh_token": current["refresh_token"]}
+        ).status_code
+        == 200
+    )
+
+
+def test_rejected_password_change_keeps_refresh_available(
+    client: TestClient, admin: User
+) -> None:
+    for payload in (
+        {"old_password": "wrong-password", "new_password": "brand-new-1"},
+        {"old_password": ADMIN_PASSWORD, "new_password": "short"},
+    ):
+        tokens = login(client, "root", ADMIN_PASSWORD)
+        response = client.put(
+            f"{API}/users/me/password",
+            json=payload,
+            headers=auth_header(tokens["access_token"]),
+        )
+        assert response.status_code == 400
+        assert (
+            client.post(
+                f"{API}/auth/refresh", json={"refresh_token": tokens["refresh_token"]}
+            ).status_code
+            == 200
+        )
+
+
+def test_preloaded_old_password_cannot_overwrite_a_committed_password(
+    sessions: sessionmaker[Session], admin: User
+) -> None:
+    with sessions() as seed:
+        first = account_service.issue_session(seed, admin)
+        second = account_service.issue_session(seed, admin)
+        seed.commit()
+    with sessions() as first_session, sessions() as stale_session:
+        user = first_session.get(User, admin.id)
+        stale_user = stale_session.get(User, admin.id)
+        assert user is not None and stale_user is not None
+        account_service.change_password(
+            first_session,
+            user,
+            PasswordChange(
+                old_password=ADMIN_PASSWORD, new_password="first-new-password"
+            ),
+            first.access_token,
+            None,
+        )
+        first_session.commit()
+        with pytest.raises(KGError) as error:
+            account_service.change_password(
+                stale_session,
+                stale_user,
+                PasswordChange(
+                    old_password=ADMIN_PASSWORD, new_password="second-new-password"
+                ),
+                second.access_token,
+                None,
+            )
+        assert error.value.code == ErrorCode.OLD_PASSWORD_INVALID
+        stale_session.rollback()
+    with sessions() as session:
+        saved = session.get(User, admin.id)
+        assert saved is not None
+        assert account_service.verify_password(
+            "first-new-password", saved.password_hash
+        )
+        assert not account_service.verify_password(
+            "second-new-password", saved.password_hash
+        )
+
+
+@pytest.mark.parametrize("first_operation", ["refresh", "change"])
+def test_password_change_and_refresh_serialize_both_lock_orders(
+    sessions: sessionmaker[Session],
+    admin: User,
+    monkeypatch: pytest.MonkeyPatch,
+    first_operation: str,
+) -> None:
+    with sessions() as seed:
+        current = account_service.issue_session(seed, admin)
+        other = account_service.issue_session(seed, admin)
+        seed.commit()
+    acquired, contender, release = Event(), Event(), Event()
+    original_lock = account_service._lock_session_user
+
+    def ordered_lock(session: Session, user_id: str) -> User:
+        is_first = session.info["operation"] == first_operation
+        if not is_first:
+            contender.set()
+        user = original_lock(session, user_id)
+        if is_first:
+            acquired.set()
+            assert release.wait(timeout=5)
+        return user
+
+    def execute(operation: str) -> TokenPair | KGError:
+        with sessions() as session:
+            session.info["operation"] = operation
+            try:
+                if operation == "refresh":
+                    result = account_service.refresh_session(
+                        session, other.refresh_token
+                    )
+                else:
+                    user = session.get(User, admin.id)
+                    assert user is not None
+                    result = account_service.change_password(
+                        session,
+                        user,
+                        PasswordChange(
+                            old_password=ADMIN_PASSWORD, new_password="changed-password"
+                        ),
+                        current.access_token,
+                        None,
+                    )
+                session.commit()
+                return result
+            except KGError as error:
+                session.rollback()
+                return error
+
+    with monkeypatch.context() as patch:
+        patch.setattr(account_service, "_lock_session_user", ordered_lock)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(execute, first_operation)
+            try:
+                assert acquired.wait(timeout=5)
+                second_operation = (
+                    "change" if first_operation == "refresh" else "refresh"
+                )
+                second = pool.submit(execute, second_operation)
+                assert contender.wait(timeout=5)
+            finally:
+                release.set()
+            results = {
+                first_operation: first.result(timeout=10),
+                second_operation: second.result(timeout=10),
+            }
+    changed = results["change"]
+    assert isinstance(changed, TokenPair)
+    with sessions() as session:
+        user = account_service.resolve_session(session, changed.access_token)
+        assert user.id == admin.id
+        active = list(
+            session.scalars(select(AuthToken).where(AuthToken.revoked_at.is_(None)))
+        )
+        assert {record.token_hash for record in active} == {
+            account_service._hash_token(current.access_token),
+            account_service._hash_token(changed.access_token),
+            account_service._hash_token(changed.refresh_token),
+        }
+        refresh_result = results["refresh"]
+        if first_operation == "change":
+            assert isinstance(refresh_result, KGError)
+            assert refresh_result.code == ErrorCode.TOKEN_EXPIRED
+        else:
+            assert isinstance(refresh_result, TokenPair)
+            with pytest.raises(KGError):
+                account_service.resolve_session(session, refresh_result.access_token)
+        assert isinstance(
+            account_service.refresh_session(session, changed.refresh_token), TokenPair
+        )
+        session.rollback()
 
 
 def test_profile_update_only_touches_sent_fields(
@@ -646,6 +880,91 @@ def test_reset_password_consumes_token_and_revokes_sessions(
             select(AuditLog).where(AuditLog.action == AuditAction.PASSWORD_RESET)
         )
     assert entry is not None and entry.result == AuditResult.OK
+
+
+def test_reset_is_consumed_once_across_independent_connections(
+    sessions: sessionmaker[Session], admin: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with sessions() as session:
+        token = account_service._issue_reset_token(session, admin)
+        session.commit()
+
+    checked = Barrier(2)
+    connections: list[object] = []
+    validate = account_service._validate_password
+
+    def validate_then_wait(password: str) -> None:
+        validate(password)
+        checked.wait(timeout=5)
+
+    def reset(index: int) -> tuple[int, ErrorCode | None]:
+        with sessions() as session:
+            connections.append(session.connection().connection.driver_connection)
+            try:
+                account_service.reset_password(
+                    session, token, f"winner-password-{index}", None
+                )
+                session.commit()
+                return index, None
+            except KGError as error:
+                session.rollback()
+                return index, error.code
+
+    with monkeypatch.context() as patch:
+        patch.setattr(account_service, "_validate_password", validate_then_wait)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(reset, (1, 2)))
+
+    assert len(connections) == 2 and connections[0] is not connections[1]
+    winners = [index for index, error in outcomes if error is None]
+    assert len(winners) == 1
+    assert [error for _, error in outcomes if error] == [ErrorCode.RESET_TOKEN_INVALID]
+    with sessions() as session:
+        user = session.get(User, admin.id)
+        assert user is not None
+        assert account_service.verify_password(
+            f"winner-password-{winners[0]}", user.password_hash
+        )
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(AuditLog)
+                .where(AuditLog.action == AuditAction.PASSWORD_RESET)
+            )
+            == 1
+        )
+
+
+def test_reset_consumption_password_and_revocation_rollback_together(
+    sessions: sessionmaker[Session], admin: User
+) -> None:
+    with sessions() as session:
+        token = account_service._issue_reset_token(session, admin)
+        live = account_service.issue_session(session, admin)
+        session.commit()
+
+    with sessions() as session:
+        account_service.reset_password(session, token, "discarded-password", None)
+        session.flush()
+        session.rollback()
+
+    with sessions() as session:
+        user = account_service.resolve_session(session, live.access_token)
+        assert account_service.verify_password(ADMIN_PASSWORD, user.password_hash)
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(AuditLog)
+                .where(AuditLog.action == AuditAction.PASSWORD_RESET)
+            )
+            == 0
+        )
+        account_service.reset_password(session, token, "committed-password", None)
+        session.commit()
+        assert account_service.verify_password("committed-password", user.password_hash)
+        with pytest.raises(KGError) as caught:
+            account_service.resolve_session(session, live.access_token)
+        assert caught.value.code == ErrorCode.TOKEN_EXPIRED
 
 
 def test_reset_is_unavailable_when_tokens_are_not_exposed(

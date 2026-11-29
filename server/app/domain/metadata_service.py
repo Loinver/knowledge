@@ -276,20 +276,27 @@ def find_table_references(session: Session, table_name: str) -> list[dict]:
                     )
                     seen.add(key)
         for rm in rev.rel_maps or []:
+            tables = {rm.get("table")}
             for side in ("source", "target"):
                 spec = rm.get(side)
-                if isinstance(spec, dict) and spec.get("table") == table_name:
-                    key = (rev.mapping_id, "relation")
-                    if key not in seen:
-                        m = mappings.get(rev.mapping_id)
-                        refs.append(
-                            {
-                                "mapping_id": rev.mapping_id,
-                                "mapping_name": m.name
-                                if m
-                                else f"mapping-{rev.mapping_id}",
-                                "role": "relation",
-                            }
-                        )
-                        seen.add(key)
+                if not isinstance(spec, dict):
+                    continue
+                tables.update((spec.get("ref_table"), spec.get("table")))
+                for candidate in spec.get("candidates") or []:
+                    if isinstance(candidate, dict):
+                        tables.add(candidate.get("ref_table"))
+                via = spec.get("via")
+                if isinstance(via, dict):
+                    tables.add(via.get("table"))
+            key = (rev.mapping_id, "relation")
+            if table_name in tables and key not in seen:
+                m = mappings.get(rev.mapping_id)
+                refs.append(
+                    {
+                        "mapping_id": rev.mapping_id,
+                        "mapping_name": m.name if m else f"mapping-{rev.mapping_id}",
+                        "role": "relation",
+                    }
+                )
+                seen.add(key)
     return refs

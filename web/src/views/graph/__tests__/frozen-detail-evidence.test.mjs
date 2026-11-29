@@ -150,6 +150,49 @@ test('detail resolves all fact predicates from its frozen pin and keeps evidence
   assert.equal(ctx.router.currentRoute.value.query.kbReturn, kbSearch)
 })
 
+test('entity attribute evidence navigates by entity and selects its original evidence row', async (t) => {
+  const ctx = await setup(t, 'GraphEntityDetail')
+  ctx.router.addRoute({
+    path: '/evidence',
+    name: 'graph-evidence',
+    component: { render: () => null },
+  })
+  ctx.vm.openChain({
+    ...evidenceItem,
+    id: 27,
+    evidence_type: 'ENTITY',
+    subject: 'A',
+    predicate: '_entity_attrs',
+  })
+  await settle()
+  assert.equal(ctx.router.currentRoute.value.query.iri, 'A')
+  assert.equal(ctx.router.currentRoute.value.query.predicate, undefined)
+  assert.equal(ctx.router.currentRoute.value.query.graph, '1')
+  assert.equal(ctx.router.currentRoute.value.query.evidence, '27')
+
+  const selected = {
+    ...evidenceItem,
+    id: 27,
+    evidence_type: 'ENTITY',
+    subject: 'A',
+    predicate: '_entity_attrs',
+  }
+  const evidence = await setup(
+    t,
+    'GraphEvidence',
+    {
+      entityEvidence: async () => ({ ...trace(1), evidences: [selected] }),
+      factEvidence: async () => assert.fail('attributes must not use triple evidence'),
+    },
+    undefined,
+    '/?iri=A&graph=1&evidence=27',
+  )
+  assert.equal(evidence.vm.chainItem.id, 27)
+  await evidence.router.push('/?iri=A&graph=1&evidence=999')
+  await settle()
+  assert.equal(evidence.vm.chainItem, null)
+})
+
 test('detail A-B-A navigation ignores late catalogs even when the old A has the same pin', async (t) => {
   const first = deferred()
   const second = deferred()
