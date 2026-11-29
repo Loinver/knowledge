@@ -203,6 +203,29 @@ const stateTagType = (state: string) => {
       :identity="report.data.value ? `#${report.data.value.report_id}` : undefined"
       :description="t('studio.validationScope')"
     >
+      <template #context>
+        <div v-if="report.data.value" class="report-binding">
+          <span
+            >{{ t('studio.identity') }} <code>{{ `#${report.data.value.target_id}` }}</code></span
+          >
+          <span
+            >{{ t('common.revision') }} <code>{{ report.data.value.target_revision }}</code></span
+          >
+          <span v-if="report.data.value.binding">{{
+            t(
+              report.data.value.binding.target === 'WORKING'
+                ? 'designerUi.workingContent'
+                : 'designerUi.frozenContent',
+            )
+          }}</span>
+          <code v-if="report.data.value.binding?.working_draft_id">{{
+            report.data.value.binding.working_draft_id
+          }}</code>
+          <span v-if="report.data.value.binding?.edit_revision"
+            >{{ t('common.revision') }} {{ report.data.value.binding.edit_revision }}</span
+          >
+        </div>
+      </template>
       <template #actions>
         <UiButton type="primary" :loading="running" :disabled="!canRun" @click="runValidation">
           {{ t(scope === 'GRAPH' ? 'report.runValidation' : 'designer.runValidation') }}
@@ -270,58 +293,37 @@ const stateTagType = (state: string) => {
     <UiAlert v-if="resultsError" type="error" :title="resultsError">
       <UiButton @click="reportId ? loadResults() : runValidation()">{{ t('ui.retry') }}</UiButton>
     </UiAlert>
-    <div class="report-readouts" :aria-label="t('report.summary')">
-      <button
-        v-for="entry in readouts"
-        :key="entry.state"
-        type="button"
-        :class="`readout--${entry.state.toLowerCase()}`"
-        :aria-pressed="stateFilter === entry.state"
-        @click="stateFilter = stateFilter === entry.state ? null : entry.state"
-      >
-        <span class="state-code"
-          ><svg
-            v-if="entry.state === 'NOT_RUN'"
-            viewBox="0 0 16 16"
-            width="12"
-            height="12"
-            aria-hidden="true"
-          >
-            <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" />
-            <path d="M8 4v4l3 2" fill="none" stroke="currentColor" /></svg
-          >{{ entry.state }}</span
-        >
-        <strong>{{ entry.count ?? '—' }}</strong>
-        <span>{{ t(`report.states.${entry.state}`) }}</span>
-      </button>
-    </div>
-    <div v-if="report.data.value" class="report-binding">
-      <span
-        >{{ t('studio.identity') }} <code>{{ `#${report.data.value.target_id}` }}</code></span
-      >
-      <span
-        >{{ t('common.revision') }} <code>{{ report.data.value.target_revision }}</code></span
-      >
-      <span v-if="report.data.value.binding">{{
-        t(
-          report.data.value.binding.target === 'WORKING'
-            ? 'designerUi.workingContent'
-            : 'designerUi.frozenContent',
-        )
-      }}</span>
-      <code v-if="report.data.value.binding?.working_draft_id">{{
-        report.data.value.binding.working_draft_id
-      }}</code>
-      <span v-if="report.data.value.binding?.edit_revision"
-        >{{ t('common.revision') }} {{ report.data.value.binding.edit_revision }}</span
-      >
-    </div>
     <UiSpin
       :show="loadingResults || running || report.loading.value"
       :aria-busy="loadingResults || running"
     >
       <div class="report-workspace">
         <section class="results-table">
+          <div class="report-readouts" :aria-label="t('report.summary')">
+            <button
+              v-for="entry in readouts"
+              :key="entry.state"
+              type="button"
+              :class="`readout--${entry.state.toLowerCase()}`"
+              :aria-pressed="stateFilter === entry.state"
+              @click="stateFilter = stateFilter === entry.state ? null : entry.state"
+            >
+              <span class="state-code"
+                ><svg
+                  v-if="entry.state === 'NOT_RUN'"
+                  viewBox="0 0 16 16"
+                  width="12"
+                  height="12"
+                  aria-hidden="true"
+                >
+                  <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" />
+                  <path d="M8 4v4l3 2" fill="none" stroke="currentColor" /></svg
+                >{{ entry.state }}</span
+              >
+              <strong>{{ entry.count ?? '—' }}</strong>
+              <span>{{ t(`report.states.${entry.state}`) }}</span>
+            </button>
+          </div>
           <header class="results-head">
             <h2>{{ t(scope === 'GRAPH' ? 'report.title' : 'report.results') }}</h2>
             <UiSelect
@@ -424,23 +426,27 @@ const stateTagType = (state: string) => {
 <style scoped>
 .reports-page {
   display: grid;
-  gap: 16px;
+  gap: 20px;
   min-width: 0;
+}
+.reports-page > :deep(.page-header) {
+  margin-bottom: 0;
 }
 .validation-controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: 12px;
   padding: 12px 16px;
-  background: var(--surface-muted);
+  background: var(--surface-panel);
   border: 1px solid var(--border-muted);
   border-radius: var(--radius-panel);
 }
 .target-field {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -454,36 +460,34 @@ const stateTagType = (state: string) => {
   width: 110px;
 }
 .report-readouts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  border-bottom: 1px solid var(--border-muted);
   background: var(--bg-panel);
   overflow: hidden;
 }
 .report-readouts button {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   padding: 10px 16px;
   text-align: left;
   color: var(--text-secondary);
   background: transparent;
   border: 0;
-  border-right: 1px solid var(--border);
+  border-bottom: 2px solid transparent;
   cursor: pointer;
   font: inherit;
 }
-.report-readouts button:last-child {
-  border-right: 0;
-}
 .report-readouts button[aria-pressed='true'] {
-  background: var(--bg-inset);
-  box-shadow: inset 0 -2px var(--state);
+  background: var(--action-soft);
+  border-bottom-color: var(--action-primary);
 }
 .report-readouts strong {
-  grid-row: span 2;
-  font: 600 20px var(--font-mono, monospace);
+  order: 1;
+  font: 600 13px var(--font-mono);
   color: var(--state);
 }
 .state-code {
@@ -509,9 +513,7 @@ const stateTagType = (state: string) => {
   display: flex;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 10px 16px;
-  background: var(--bg-inset);
-  border-left: 2px solid var(--accent);
+  padding: 0;
   color: var(--text-secondary);
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -525,7 +527,7 @@ const stateTagType = (state: string) => {
 .report-inspector {
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   background: var(--bg-panel);
   overflow: hidden;
 }
@@ -540,7 +542,7 @@ const stateTagType = (state: string) => {
 }
 h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-h2);
   color: var(--text-primary);
 }
 .state-filter {
@@ -559,7 +561,7 @@ h2 {
   z-index: 1;
 }
 .selected {
-  background: var(--bg-inset);
+  background: var(--action-soft);
 }
 .report-inspector {
   position: sticky;
@@ -610,9 +612,13 @@ h2 {
   .report-workspace {
     grid-template-columns: minmax(0, 1fr);
   }
+  .report-inspector {
+    position: static;
+  }
 }
 @media (max-width: 600px) {
   .report-readouts {
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .target-field {

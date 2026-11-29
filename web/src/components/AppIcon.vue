@@ -1,32 +1,57 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import {
+  BookOpen,
+  Boxes,
+  Braces,
+  ChevronRight,
+  Database,
+  GitBranch,
+  Globe,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Moon,
+  Network,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sun,
+  UserRound,
+  X,
+} from '@lucide/vue'
+import { type Component, computed } from 'vue'
 
-import { type IconName, iconPaths } from '@/components/icons'
+import type { IconName } from '@/components/icons'
 
-/**
- * 轻量线性图标。
- *
- * 项目不引入图标依赖（依赖许可红线 + 体积），统一内联 SVG：
- * 24x24 视框、`stroke: currentColor`、无填充，随文字颜色与暗色主题自适应。
- */
+/** Preserve the icon-name contract while using the design's Lucide vocabulary. */
 const props = withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 18 })
-
-const path = computed(() => iconPaths[props.name])
+const icons: Record<IconName, Component> = {
+  close: X,
+  dashboard: LayoutDashboard,
+  ontology: Boxes,
+  modeling: GitBranch,
+  book: BookOpen,
+  datasource: Database,
+  extraction: Braces,
+  graph: Network,
+  governance: ShieldCheck,
+  system: SlidersHorizontal,
+  account: UserRound,
+  logout: LogOut,
+  menu: Menu,
+  sun: Sun,
+  moon: Moon,
+  globe: Globe,
+  chevron: ChevronRight,
+}
+const icon = computed(() => icons[props.name])
 </script>
 
 <template>
-  <svg
-    :width="props.size"
-    :height="props.size"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.6"
-    stroke-linecap="round"
-    stroke-linejoin="round"
+  <component
+    :is="icon"
+    :size="props.size"
+    :stroke-width="1.7"
     aria-hidden="true"
     focusable="false"
-  >
-    <path :d="path" />
-  </svg>
+  />
 </template>

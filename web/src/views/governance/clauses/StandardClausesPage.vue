@@ -594,18 +594,15 @@ const columns = computed(() => [
 <style scoped>
 .clauses-page {
   display: grid;
-  gap: var(--space-4);
+  gap: 20px;
 }
-.clauses-page :deep(.ui-card),
 .terminology {
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-medium);
+  border-radius: var(--radius-panel);
 }
 .section-title {
-  font-size: 15px;
-  border-left: 3px solid var(--pri);
-  padding-left: 12px;
+  font-size: var(--font-h2);
   margin: 20px 0 16px;
 }
 .form-grid {

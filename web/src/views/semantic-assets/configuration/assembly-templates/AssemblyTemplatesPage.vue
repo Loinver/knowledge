@@ -1073,13 +1073,12 @@ onBeforeUnmount(() => {
 <style scoped>
 .templates-page {
   display: grid;
-  gap: 16px;
+  gap: 20px;
 }
-.templates-page :deep(.ui-card),
 .instance-preview {
   background: var(--bg-surface);
   border-color: var(--border);
-  border-radius: var(--radius-medium);
+  border-radius: var(--radius-panel);
 }
 .instance-preview {
   display: grid;

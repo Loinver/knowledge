@@ -8,8 +8,17 @@ import { menuConfig, menuLeaves, menuTrail, visibleMenu } from '../menuConfig.ts
 import { routeIdentity } from '../routeIdentity.ts'
 import { searchIndex } from '../searchIndex.ts'
 
-const manifest = JSON.parse(
-  await readFile(path.join(root, 'docs/frontend-migration-map-2026-11-21.json'), 'utf8'),
+// Inspect the maintained route entry instead of a removed historical migration report.
+const routeSource = await readFile(path.join(root, 'web/src/router/index.ts'), 'utf8')
+const pageSources = new Map(
+  [
+    ...routeSource.matchAll(
+      /name:\s*'([^']+)',\s*component:\s*\(\)\s*=>\s*import\('(@\/views\/[^']+)'\)/g,
+    ),
+    ...routeSource.matchAll(
+      /authRoute\(\s*'[^']+',\s*'([^']+)',\s*\(\)\s*=>\s*import\('(@\/views\/[^']+)'\)/g,
+    ),
+  ].map((match) => [match[1], match[2].replace('@/', 'web/src/')]),
 )
 const locales = await Promise.all(
   ['zh-CN', 'en-US'].map(async (locale) =>
@@ -27,16 +36,18 @@ const built = await compile(
 )
 const { router, pinia, useAuthStore } = built.mod
 
-test('all 41 existing URLs resolve to their original identity and actual migrated page', async () => {
+test('all 41 URLs resolve to a navigation identity and an actual business page', async () => {
   const routes = router.getRoutes().filter((route) => route.name)
   assert.equal(routes.length, 41)
-  assert.deepEqual(routes.map((r) => r.name).sort(), manifest.routes.map((r) => r.name).sort())
+  assert.deepEqual(routes.map((r) => r.name).sort(), Object.keys(routeIdentity).sort())
+  assert.equal(pageSources.size, 41)
   for (const route of routes) {
-    const row = manifest.routes.find((item) => item.name === route.name)
-    const source = await readFile(path.join(root, row.to), 'utf8')
-    assert.match(row.to, /Page\.vue$/)
+    const pageSource = pageSources.get(route.name)
+    assert.ok(pageSource, `page source for ${String(route.name)}`)
+    const source = await readFile(path.join(root, pageSource), 'utf8')
+    assert.match(pageSource, /Page\.vue$/)
     assert.match(source, /<template>/)
-    assert.ok(source.length > 500, `actual page implementation: ${row.to}`)
+    assert.ok(source.length > 500, `actual page implementation: ${pageSource}`)
     assert.equal(route.meta.title, routeIdentity[route.name].title)
     for (const messages of locales)
       assert.equal(typeof translate(messages)(route.meta.title), 'string', route.name)

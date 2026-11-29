@@ -1828,14 +1828,6 @@ onBeforeUnmount(() => {
          if focus moved from the canvas to the toolbar while the pointer is held. -->
       <!-- 顶栏：本体选择 + 布局 + 发布 -->
       <header class="studio-identity">
-        <UiButton
-          variant="ghost"
-          size="small"
-          :aria-expanded="poolOpen && !focusMode"
-          aria-controls="designer-resources"
-          @click="toggleResources"
-          >{{ t('designer.resourcePool') }}</UiButton
-        >
         <div class="studio-object">
           <h1 :title="detail?.iri">
             {{ detail ? pickLabel(detail.label_i18n, detail.name) : t('designerUi.title') }}
@@ -1865,6 +1857,14 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="studio-actions">
+          <UiButton
+            variant="ghost"
+            size="small"
+            :aria-expanded="poolOpen && !focusMode"
+            aria-controls="designer-resources"
+            @click="toggleResources"
+            >{{ t('designer.resourcePool') }}</UiButton
+          >
           <UiButton
             size="small"
             :disabled="!canValidate"
@@ -2670,9 +2670,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   flex: none;
   margin: 0;
-  padding: 10px 16px;
-  background: var(--surface-panel);
-  border-bottom: 1px solid var(--border-default);
+  padding: 0;
 }
 .studio-object {
   flex: 1;
@@ -2680,7 +2678,9 @@ onBeforeUnmount(() => {
 }
 .studio-object h1 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--font-h1);
+  font-weight: 650;
+  line-height: var(--line-height-heading);
   overflow-wrap: anywhere;
 }
 .object-meta {
@@ -2695,7 +2695,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
 }
 .identity-context {
   display: flex;
@@ -2753,13 +2753,19 @@ onBeforeUnmount(() => {
   height: 100%;
   min-height: 0;
   min-width: 0;
-  background: var(--surface-panel);
+  box-sizing: border-box;
+  padding: var(--page-gutter-block) var(--page-gutter);
+  gap: var(--space-4);
+  background: var(--surface-background);
   overflow: hidden;
+  container-type: inline-size;
+  container-name: designer-workspace;
 }
 .designer.focus-mode {
   position: fixed;
   inset: 0;
   z-index: calc(var(--z-navigation) + 1);
+  padding: var(--space-4);
 }
 
 .toolbar {
@@ -2805,18 +2811,21 @@ onBeforeUnmount(() => {
   z-index: 2;
   top: 16px;
   left: 16px;
-  right: 16px;
+  max-width: calc(100% - 32px);
+  flex-wrap: nowrap;
+  overflow-x: auto;
   padding: 0;
   border: 0;
   background: transparent;
-  pointer-events: none;
+  pointer-events: auto;
 }
 .view-toolbar > :deep(button),
 .canvas-mode {
   pointer-events: auto;
   background: var(--surface-panel);
   border: 1px solid var(--border-muted);
-  box-shadow: var(--shadow-low);
+  box-shadow: none;
+  flex-shrink: 0;
 }
 .canvas-mode {
   padding: 6px 10px;
@@ -2825,8 +2834,8 @@ onBeforeUnmount(() => {
 }
 .canvas-status {
   justify-content: space-between;
-  border-top: 1px solid var(--border-default);
-  border-bottom: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
 }
 
 .onto-select {
@@ -2855,7 +2864,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   min-width: 0;
-  gap: 0;
+  gap: var(--space-4);
   padding: 0;
   background: var(--surface-background);
 }
@@ -2866,19 +2875,18 @@ onBeforeUnmount(() => {
   flex-direction: column;
   flex: none;
   background: var(--surface-panel);
-  border: 0;
-  border-radius: 0;
+  min-height: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
   overflow: hidden;
 }
 
 .pool {
-  width: 220px;
-  border-right: 1px solid var(--border-muted);
+  width: 224px;
 }
 
 .inspector {
-  width: var(--inspector-width, 300px);
-  border-left: 1px solid var(--border-muted);
+  width: 282px;
   overflow: auto;
 }
 
@@ -2886,7 +2894,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 12px 14px;
+  padding: var(--space-3) var(--space-4);
   color: var(--foreground-secondary);
   font-size: var(--font-caption);
   border-bottom: 1px solid var(--border-muted);
@@ -3037,6 +3045,9 @@ onBeforeUnmount(() => {
   position: relative;
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
   overflow: hidden;
   cursor: grab;
   background-color: var(--canvas);
@@ -3532,40 +3543,14 @@ onBeforeUnmount(() => {
   background: var(--dot);
   border-radius: 50%;
 }
-@media (max-width: 1023px) {
+@container designer-workspace (max-width: 960px) {
   .inspector {
     position: absolute;
     inset: 0 0 0 auto;
     z-index: 4;
     box-shadow: var(--shadow-raised);
-    max-width: min(360px, 90%);
+    max-width: 90%;
   }
-}
-@media (max-width: 767px) {
-  .studio-identity {
-    padding: 8px 12px;
-  }
-  .studio-identity :deep(.header-actions) {
-    gap: 6px;
-  }
-  .object-bar {
-    gap: 6px;
-    padding-inline: 12px;
-  }
-  .object-bar > span:nth-child(2) {
-    display: none;
-  }
-  .body {
-    padding: 6px;
-  }
-  .view-toolbar {
-    padding-inline: 12px;
-  }
-  .canvas-status {
-    gap: var(--space-1);
-  }
-}
-@media (max-width: 1023px) {
   .pool {
     position: absolute;
     inset: 0 auto 0 0;
@@ -3573,17 +3558,36 @@ onBeforeUnmount(() => {
     box-shadow: var(--shadow-raised);
     max-width: 90%;
   }
-  .onto-select {
-    width: 180px;
+}
+@media (max-width: 1279px) {
+  .designer {
+    padding: 20px;
   }
-  .toolbar h1 {
-    font-size: var(--font-h3);
+}
+@media (max-width: 767px) {
+  .designer {
+    padding: var(--space-4);
+    gap: var(--space-3);
   }
-  .object-bar {
-    gap: 6px;
+  .studio-object {
+    flex-basis: 100%;
+  }
+  .studio-actions {
+    flex-wrap: nowrap;
+    width: 100%;
+    overflow-x: auto;
+    padding-block: var(--space-1);
+  }
+  .studio-actions > :deep(button) {
+    flex-shrink: 0;
+  }
+  .view-toolbar {
+    top: 12px;
+    left: 12px;
+    max-width: calc(100% - 24px);
   }
   .canvas-status {
-    font-size: var(--font-caption);
+    gap: var(--space-1);
   }
 }
 @media (max-height: 720px) {

@@ -899,6 +899,9 @@ const renameVisible = useDraftGuard(
         </p>
       </template>
       <template #actions>
+        <RouterLink :to="{ name: 'entity-types', query: route.query }">{{
+          t('ui.backList')
+        }}</RouterLink>
         <UiPopconfirm v-if="data?.status === 'PUBLISHED'" @positive-click="startRevision">
           <template #trigger
             ><UiButton :disabled="busy || !canWrite">{{
@@ -924,11 +927,6 @@ const renameVisible = useDraftGuard(
         </UiButton>
       </template>
     </PageHeader>
-    <div class="object-context">
-      <RouterLink :to="{ name: 'entity-types', query: route.query }">{{
-        t('ui.backList')
-      }}</RouterLink>
-    </div>
     <UiAlert v-if="!canWrite" type="info" class="feedback">{{ t('ui.readonly') }}</UiAlert>
     <UiAlert v-else-if="data?.status === 'PUBLISHED'" type="info" class="feedback">{{
       t('ui.frozen')

@@ -248,7 +248,10 @@ for (const viewport of DESKTOP_VIEWPORTS) {
           await expect
             .poll(() => new URL(page.url()).pathname)
             .toBe(new URL(path, 'http://local').pathname)
-          if (entry.title) {
+          if (entry.id === 'W01') {
+            await expect(page.locator('.dashboard .page-header h1')).toBeVisible()
+            await expect(page).toHaveTitle('工作台 · 知识中台')
+          } else if (entry.title) {
             await expect(
               page.getByRole('heading', {
                 level: 1,

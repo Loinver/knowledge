@@ -235,14 +235,11 @@ onBeforeUnmount(() => controller.abort())
 <style scoped>
 .export-page {
   display: grid;
-  gap: 16px;
+  gap: 20px;
   min-width: 0;
 }
 .exchange-tabs {
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-medium);
-  padding: 12px 20px 20px;
+  min-width: 0;
 }
 .exchange-tabs :deep(.ui-tab-pane) {
   display: grid;

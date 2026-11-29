@@ -136,7 +136,7 @@ export async function loginThroughUI(page: Page, credentials: Credentials): Prom
   await page.getByPlaceholder('请输入密码', { exact: true }).fill(credentials.password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible()
+  await expect(page.locator('.dashboard .page-header h1')).toBeVisible()
 }
 
 export function matchesApi(request: Request, target: ApiTarget): boolean {

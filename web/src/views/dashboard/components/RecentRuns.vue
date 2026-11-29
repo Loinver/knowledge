@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 
 import { extractionApi } from '@/api/extraction'
+import AppIcon from '@/components/AppIcon.vue'
 import { UiAlert, UiButton, UiTag } from '@/components/ui'
 import { useAsyncData } from '@/composables/useAsyncData'
 
@@ -20,7 +21,7 @@ const date = (value: string) =>
 <template>
   <section class="recent-runs panel" :aria-busy="loading">
     <header class="panel-heading">
-      <h2>{{ t('workbenchDashboard.recentRuns') }}</h2>
+      <h2>{{ t('workbenchDashboard.activity') }}</h2>
       <RouterLink :to="{ name: 'extraction-runs' }">{{
         t('dashboard.goExtractionRuns')
       }}</RouterLink>
@@ -36,10 +37,12 @@ const date = (value: string) =>
         :to="{ name: 'extraction-runs', query: { run: run.id } }"
         class="dashboard-run-row"
       >
-        <span
+        <span class="run-marker"><AppIcon name="extraction" :size="15" /></span>
+        <span class="run-copy"
           ><strong>{{ t('extractionUi.runTitle', { id: run.id }) }}</strong
-          ><small>{{ t('runs.mappingRevision') }} · {{ run.mapping_revision_id }}</small></span
-        >
+          ><small>{{ t('runs.mappingRevision') }} · {{ run.mapping_revision_id }}</small>
+          <time :datetime="run.started_at">{{ date(run.started_at) }}</time>
+        </span>
         <UiTag
           :type="
             !run.finished_at
@@ -52,7 +55,6 @@ const date = (value: string) =>
           "
           >{{ run.finished_at ? t(`runs.statuses.${run.status}`) : t('runs.unfinished') }}</UiTag
         >
-        <time :datetime="run.started_at">{{ date(run.started_at) }}</time>
       </RouterLink>
     </div>
     <p v-else class="inline-state">{{ t('runs.empty') }}</p>

@@ -462,29 +462,30 @@ function resetSearch() {
     </PageHeader>
     <UiAlert v-if="!canWrite" type="info" class="alert">{{ t('ui.readonly') }}</UiAlert>
 
-    <div class="ledger-readouts" :aria-label="t('common.status')">
-      <button
-        v-for="entry in statusCounts"
-        :key="entry.status"
-        type="button"
-        :aria-pressed="statusFilter === entry.status"
-        :style="{ '--state-color': STATUS_VAR[entry.status] }"
-        @click="statusFilter = statusFilter === entry.status ? null : entry.status"
-      >
-        <span>{{ t(`resourceStatus.${entry.status}`) }}</span
-        ><strong>{{
-          loading || error ? t('common.noneValue') : numbers.format(entry.count)
-        }}</strong>
-      </button>
-      <p>{{ t('studio.freezeBoundary') }}</p>
-    </div>
-
     <UiAlert v-if="error" type="error" role="alert" class="feedback"
       >{{ error }} <UiButton @click="loadList">{{ t('ui.retry') }}</UiButton></UiAlert
     >
     <UiAlert v-if="notice" type="success" role="status" class="feedback">{{ notice }}</UiAlert>
 
     <ListPanel>
+      <template #header>
+        <div class="ledger-readouts" :aria-label="t('common.status')">
+          <button
+            v-for="entry in statusCounts"
+            :key="entry.status"
+            type="button"
+            :aria-pressed="statusFilter === entry.status"
+            :style="{ '--state-color': STATUS_VAR[entry.status] }"
+            @click="statusFilter = statusFilter === entry.status ? null : entry.status"
+          >
+            <span>{{ t(`resourceStatus.${entry.status}`) }}</span
+            ><strong>{{
+              loading || error ? t('common.noneValue') : numbers.format(entry.count)
+            }}</strong>
+          </button>
+          <p>{{ t('studio.freezeBoundary') }}</p>
+        </div>
+      </template>
       <template #search>
         <SearchPanel
           v-model:query="searchQuery"
@@ -652,7 +653,12 @@ function resetSearch() {
 <style scoped>
 .page {
   min-width: 0;
-  padding-bottom: var(--space-5);
+  display: grid;
+  gap: 20px;
+}
+.page > :deep(.page-header),
+.page > .feedback {
+  margin-bottom: 0;
 }
 
 .feedback {
@@ -674,13 +680,12 @@ function resetSearch() {
 .ledger-readouts {
   display: flex;
   gap: 0;
+  flex-wrap: wrap;
   align-items: stretch;
-  margin-bottom: 16px;
+  margin: 0;
   border: 0;
-  border-bottom: 1px solid var(--border-muted);
   border-radius: 0;
   background: var(--bg-panel);
-  overflow: hidden;
 }
 .ledger-readouts button {
   display: flex;
@@ -688,7 +693,8 @@ function resetSearch() {
   align-items: center;
   padding: 10px 16px;
   border: 0;
-  border-right: 1px solid var(--border);
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
@@ -699,8 +705,9 @@ function resetSearch() {
   font: 600 13px var(--font-mono, monospace);
 }
 .ledger-readouts button[aria-pressed='true'] {
-  background: var(--bg-inset);
-  box-shadow: inset 0 -2px var(--state-color);
+  background: var(--action-soft);
+  border-bottom-color: var(--action-primary);
+  color: var(--action-primary);
 }
 .ledger-readouts p {
   margin: 0;
@@ -728,8 +735,9 @@ function resetSearch() {
 
 :deep(.cell-name) {
   display: flex;
-  gap: 8px;
-  align-items: baseline;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
 }
 
 :deep(.cell-primary) {

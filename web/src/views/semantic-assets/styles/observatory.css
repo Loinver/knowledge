@@ -1,14 +1,25 @@
 .asset-page {
   min-width: 0;
   display: grid;
-  gap: 16px;
-  padding-bottom: 24px;
+  gap: 20px;
+  padding-bottom: 0;
 }
 .asset-page > :deep(.page-header) {
   margin-bottom: 0;
 }
 .asset-page :deep(.page-header .asset-identity) {
-  margin-top: 12px;
+  margin-top: 0;
+}
+.asset-page > .feedback,
+.asset-page > .alert,
+.asset-page > .list-error {
+  margin: 0;
+}
+.asset-page .revision-context {
+  margin: 8px 0 0;
+  color: var(--foreground-muted);
+  font-size: var(--font-caption);
+  line-height: 1.5;
 }
 .ledger-workspace {
   display: grid;
@@ -105,7 +116,7 @@
   overflow: hidden;
 }
 .ledger-surface {
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
 }
 .ledger-surface > .toolbar,
 .ledger-surface > .filters {
@@ -125,7 +136,7 @@
 }
 .ledger-caption h2 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-h2);
   font-weight: 600;
 }
 .ledger-caption span {
@@ -136,20 +147,23 @@
 .asset-page .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
-  gap: 12px;
-  margin-top: 12px;
+  gap: 16px;
+  margin: 0;
+  padding: 0 16px 16px;
 }
 .asset-page .type-card,
 .asset-page .rel-card {
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   box-shadow: none;
   min-width: 0;
 }
 .asset-page .type-card:hover,
 .asset-page .rel-card:hover {
-  border-color: var(--accent);
+  border-color: var(--action-primary);
+  box-shadow: none;
+  transform: none;
 }
 .inspection-workspace {
   display: grid;
@@ -159,14 +173,17 @@
 }
 .inspection-rail {
   order: 2;
-  padding: 20px;
+  padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--bg-inset);
+  border-radius: var(--radius-panel);
+  background: var(--surface-panel);
 }
 .inspection-rail h2 {
-  font-size: 13px;
-  margin: 0 0 12px;
+  font-size: var(--font-h2);
+  margin: 20px 0 12px;
+}
+.inspection-rail h2:first-child {
+  margin-top: 0;
 }
 .inspection-rail dl {
   display: grid;
@@ -189,9 +206,9 @@
 }
 .inspection-main {
   order: 1;
-  padding: 0 20px 20px;
+  padding: 0 16px 16px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   background: var(--bg-panel);
 }
 .asset-page .section {
@@ -200,7 +217,8 @@
   border-top: 1px solid var(--border);
 }
 .asset-page .section-title {
-  font-size: 13px;
+  font-size: var(--font-h2);
+  color: var(--foreground-primary);
 }
 .asset-page .object-context {
   margin: 0;
@@ -221,7 +239,7 @@
 .endpoint-path > div {
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   background: var(--bg-panel);
   overflow-wrap: anywhere;
 }
@@ -234,9 +252,9 @@
   margin: 0 18px;
   padding: 14px 8px;
   border-width: 0 0 0 1px;
-  border-color: var(--accent);
+  border-color: var(--action-primary);
   border-radius: 0;
-  color: var(--accent);
+  color: var(--action-primary);
   font-family: var(--font-mono);
   background: transparent;
 }
@@ -249,7 +267,7 @@
 .asset-page .detail {
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   box-shadow: none;
   min-width: 0;
 }
@@ -262,6 +280,10 @@
   display: grid;
   gap: 16px;
   padding: 16px;
+}
+.asset-page .detail-head h3 {
+  margin: 0;
+  font-size: var(--font-h2);
 }
 .asset-page .detail-actions {
   padding-top: 12px;
@@ -297,7 +319,7 @@
   padding: 16px;
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   background: var(--bg-panel);
 }
 .asset-editor .form-section legend {
@@ -314,14 +336,14 @@
   padding: 14px;
   margin-bottom: 16px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   background: var(--bg-inset);
 }
 .asset-editor .entry-row {
   padding: 12px;
   margin-bottom: 8px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   background: var(--bg-inset);
 }
 .asset-editor :deep(.ui-field) {
@@ -333,7 +355,7 @@
 }
 .asset-page button:focus-visible,
 .asset-editor summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 @media (max-width: 1024px) {
@@ -404,7 +426,7 @@
 .asset-catalog .ledger-workspace {
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 20px;
+  gap: 16px;
 }
 .asset-catalog .ledger-workspace.has-selection {
   grid-template-columns: minmax(0, 1fr) var(--inspector-width);
@@ -456,10 +478,10 @@
   padding: 12px 16px;
 }
 .asset-page .detail-head {
-  background: var(--surface-muted);
+  background: var(--surface-panel);
 }
 .asset-page .list-card {
-  background: var(--surface-muted);
+  background: var(--surface-panel);
 }
 @media (max-width: 1279px) {
   .asset-catalog .ledger-workspace {
@@ -489,10 +511,6 @@
     min-height: 40px;
     padding: 8px 12px;
   }
-  .inspection-main,
-  .inspection-rail {
-    order: initial;
-  }
   .asset-catalog :deep(.asset-domain-filter) {
     flex-basis: 100%;
   }
@@ -517,20 +535,15 @@
 .asset-detail-page :deep(.page-header .actions) {
   padding-top: 0;
 }
-.asset-detail-page :deep(.page-header .titles h1) {
-  font-size: 20px;
-}
 .asset-detail-page .detail-object-label {
   margin-top: 10px;
   font-size: 20px;
 }
 .revision-context {
   max-width: 80ch;
-  padding: 8px 12px;
-  border-left: 3px solid var(--action-primary);
-  background: var(--action-soft);
-  color: var(--foreground-secondary);
-  font-size: 13px;
+  padding: 0;
+  color: var(--foreground-muted);
+  font-size: var(--font-caption);
   line-height: 1.6;
 }
 

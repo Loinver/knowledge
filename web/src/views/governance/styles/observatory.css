@@ -1,6 +1,6 @@
 .governance-page {
   display: grid;
-  gap: 24px;
+  gap: 20px;
   min-width: 0;
 }
 .governance-page > :deep(.page-header) {
@@ -25,7 +25,7 @@
 }
 .governance-caption h2 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-h2);
 }
 .governance-caption span {
   font-family: var(--font-mono);
@@ -37,14 +37,6 @@
   margin: 0;
   padding: 12px 20px;
   border-bottom: 1px solid var(--border-muted);
-}
-.governance-page :deep(.ui-data-table-th) {
-  background: var(--surface-muted);
-  font-size: 12px;
-}
-.governance-page :deep(.ui-data-table-td) {
-  padding-top: 10px;
-  padding-bottom: 10px;
 }
 .governance-page :deep(.ui-field) {
   min-width: 0;
@@ -58,7 +50,7 @@
 .governance-editor .editor-identity {
   padding: 14px 16px;
   margin-bottom: 16px;
-  background: var(--bg-inset);
+  background: var(--surface-panel);
   border: 1px solid var(--border-muted);
   border-radius: var(--radius-panel);
 }
@@ -116,20 +108,24 @@
   min-width: 0;
 }
 .exchange-controls {
-  padding: 20px;
-  background: var(--surface-muted);
+  padding: 16px;
+  background: var(--surface-panel);
   border: 1px solid var(--border-muted);
   border-radius: var(--radius-panel);
   min-width: 0;
 }
 .exchange-inspector {
   min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border-muted);
+  border-radius: var(--radius-panel);
+  background: var(--surface-panel);
 }
 .exchange-step-heading {
   display: grid;
   gap: 8px;
   padding-bottom: 16px;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
   border-bottom: 1px solid var(--border-muted);
 }
 .exchange-step-number {
@@ -138,7 +134,7 @@
 }
 .exchange-step-heading h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--font-h2);
 }
 .exchange-step-heading p,
 .exchange-preview-heading span {
@@ -152,7 +148,7 @@
   gap: 12px;
   align-items: baseline;
   justify-content: space-between;
-  padding: 0 0 16px;
+  padding: 0 0 12px;
   margin-bottom: 16px;
   border-bottom: 1px solid var(--border-muted);
 }
@@ -171,15 +167,12 @@
   font-size: var(--font-caption);
 }
 .exchange-controls h2 {
-  font-size: 13px;
+  font-size: var(--font-h2);
   margin: 0 0 16px;
 }
 .exchange-identity {
-  padding: 16px;
-  margin-bottom: 16px;
-  background: var(--bg-inset);
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--border-muted);
 }
 .history-workspace {
   display: grid;
@@ -192,7 +185,7 @@
   padding: 12px;
   background: var(--bg-inset);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
 }
 .history-register h3 {
   margin: 8px 0 12px;
@@ -220,7 +213,7 @@
   white-space: normal;
 }
 .history-register .history-selected {
-  box-shadow: inset 3px 0 var(--accent);
+  box-shadow: inset 2px 0 var(--action-primary);
   background: var(--bg-panel);
 }
 .history-inspector {
@@ -241,7 +234,7 @@
 .restore-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 20px;
+  gap: 16px;
   margin-top: 16px;
 }
 .restore-input,
@@ -251,13 +244,13 @@
 .restore-input {
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   background: var(--bg-inset);
 }
 .restore-preview {
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   background: var(--bg-panel);
 }
 .restore-input :deep(textarea),
@@ -277,7 +270,7 @@
 }
 .governance-page button:focus-visible,
 .governance-editor summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 @media (max-width: 1024px) {

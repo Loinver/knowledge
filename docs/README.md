@@ -13,9 +13,11 @@
 | 样例数据     | [样例源库](../samples/README.md)                                                                                                        | 数据结构、只读要求与安全重建                 |
 | 开发与维护   | [架构](development/architecture.md) → [贡献指南](../CONTRIBUTING.md) → [文档同步规范](../.agents/conventions/documentation.md)          | 代码边界、契约与验证入口                     |
 | 本体语义评估 | [GB/T 48000.3 映射](development/ontology-standard-mapping.md) → [本体工作稿校验与 AI 候选协议](adr/0005-ontology-modeling-proposals.md) | 已记录的标准映射与设计决策                   |
+| 界面维护     | [正式前端界面设计](development/frontend-design.md) → [设计令牌](../web/src/styles/tokens.css) → [组件源码](../web/src/components/ui/)   | 蓝色主题、紧凑布局、导航与验证入口           |
+| 原型评审     | [高保真交互原型](development/knowledge-prototype.md) → [独立运行入口](../web/prototypes/atlas-studio/README.md)                         | 本地模拟页面、设计系统、操作流程与验收范围   |
 | 历史决策     | [ADR 目录](adr/)                                                                                                                        | 后端选型、账户、审计、冻结恢复及本体候选协议 |
 
-当前仓库没有覆盖正式产品的独立台账、完整用户操作指南或维护验收记录目录。上述入口只指向现存资料；源码和历史 ADR 不等同于完整用户指南或当前验收证据。
+当前仓库没有覆盖正式产品的独立台账、完整用户操作指南或维护验收记录目录；正式前端界面设计说明覆盖本轮界面落地，原型指南覆盖独立模拟原型。上述入口只指向现存资料；源码和历史 ADR 不等同于完整用户指南或当前验收证据。
 
 ## 业务主线
 

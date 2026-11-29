@@ -3,11 +3,13 @@
 .integration-page.integration-page {
   min-width: 0;
   color: var(--foreground-primary);
-  gap: var(--space-5);
+  gap: var(--page-section-gap);
+  container-type: inline-size;
+  container-name: integration-workspace;
 }
 .integration-page.integration-page h2 {
   margin: 0;
-  font-size: var(--font-h3);
+  font-size: var(--font-h2);
   font-weight: 600;
 }
 .integration-page.integration-page .ok {
@@ -19,11 +21,11 @@
 .integration-readings {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-5);
+  gap: var(--space-4);
   margin: 0;
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border-muted);
-  background: var(--surface-muted);
+  background: var(--surface-panel);
 }
 .integration-readings > div {
   display: flex;
@@ -74,7 +76,7 @@
 .integration-page.integration-page .state-card,
 .integration-page.integration-page .ui-card {
   background: var(--surface-panel);
-  border-color: var(--border-muted);
+  border-color: var(--border-default);
   border-radius: var(--radius-panel);
   box-shadow: none;
 }
@@ -96,10 +98,12 @@
 }
 .integration-page.integration-page .source-name {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
+  flex-direction: column;
   gap: var(--space-2);
 }
 .integration-page.integration-page .source-name small {
+  margin: 0;
   color: var(--foreground-muted);
   font-family: var(--font-mono);
 }
@@ -107,7 +111,7 @@
   border: 0;
   border-radius: 0;
 }
-.integration-page.integration-page .integration-page.integration-pager {
+.integration-page.integration-page .integration-pager {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -146,7 +150,7 @@
 }
 .integration-page.integration-page .catalog-layout {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr) 240px;
+  grid-template-columns: 208px minmax(0, 1fr) 264px;
   gap: var(--space-4);
   align-items: start;
 }
@@ -154,8 +158,8 @@
   position: sticky;
   top: var(--space-4);
   overflow: auto;
-  max-height: none;
-  padding: var(--space-3);
+  max-height: calc(100dvh - 180px);
+  padding: var(--space-4);
 }
 .integration-page.integration-page .catalog-inspector {
   display: grid;
@@ -186,6 +190,10 @@
 .integration-page.integration-page .table-heading {
   padding: var(--space-3);
   flex-wrap: wrap;
+}
+.integration-page.integration-page .panel-heading h2 {
+  font-size: var(--font-h2);
+  font-weight: 600;
 }
 .integration-page.integration-page .integration-inspector-facts {
   padding: var(--space-4);
@@ -263,7 +271,7 @@
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
   align-items: start;
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 .integration-page.integration-page .preview-stage {
   display: grid;
@@ -311,7 +319,7 @@
   border-radius: 0;
 }
 .integration-page.integration-page .wizard-heading {
-  position: sticky;
+  position: static;
   gap: var(--space-3);
   padding: 0 0 var(--space-4);
   border-bottom: 0;
@@ -370,10 +378,10 @@
 .integration-page.integration-page .mapping-context-bar {
   display: flex;
   align-items: center;
-  gap: var(--space-5);
-  padding: var(--space-4) var(--space-5);
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
   margin-bottom: var(--space-4);
-  border: 1px solid var(--border-muted);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-panel);
   background: var(--surface-panel);
 }
@@ -400,7 +408,7 @@
 }
 .integration-page.integration-page .mapping-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 208px;
+  grid-template-columns: minmax(0, 1fr) 264px;
   align-items: start;
   gap: var(--space-4);
   min-width: 0;
@@ -412,7 +420,7 @@
   display: grid;
   gap: var(--space-4);
   padding: var(--space-4);
-  border: 1px solid var(--border-muted);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-panel);
   background: var(--surface-panel);
   position: sticky;
@@ -432,7 +440,7 @@
   padding: var(--space-4);
 }
 .integration-page.integration-page .mapping-stage .ui-card-title {
-  font-size: var(--font-h3);
+  font-size: var(--font-h2);
 }
 .integration-page.integration-page .editor-card {
   gap: var(--space-3);
@@ -448,7 +456,7 @@
 .integration-page.integration-page .map-selectors {
   gap: var(--space-4);
   padding: var(--space-3);
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-control);
   background: var(--surface-muted);
 }
 .integration-page.integration-page .editor-heading strong {
@@ -499,6 +507,16 @@
 }
 .integration-page.integration-page .flow-node {
   background: var(--surface-panel);
+  min-width: 0;
+  flex: 1;
+  border-color: var(--border-default);
+  border-radius: var(--radius-control);
+}
+.integration-page.integration-page .flow-node strong {
+  white-space: nowrap;
+}
+.integration-page.integration-page .flow-arrow path {
+  stroke: var(--action-primary);
 }
 .integration-page.integration-page .wizard-footer {
   margin-top: var(--space-4);
@@ -510,13 +528,25 @@
   max-width: 100%;
 }
 .integration-page.integration-page .stats-grid {
-  gap: 0;
-  border-bottom: 1px solid var(--border-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
+  background: var(--surface-panel);
 }
 .integration-page.integration-page .stat-card {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 0;
   border: 0;
   border-radius: 0;
-  background: var(--surface-muted);
+  background: transparent;
+}
+.integration-page.integration-page .stat-card strong {
+  font: 600 var(--font-body) var(--font-mono);
 }
 .integration-form-group {
   min-width: 0;
@@ -532,7 +562,7 @@
 }
 .integration-page.integration-page .ai-workspace {
   grid-template-columns: minmax(0, 1fr) minmax(300px, 0.9fr);
-  gap: var(--space-5);
+  gap: var(--space-4);
   border: 0;
   background: var(--surface-background);
   align-items: stretch;
@@ -542,7 +572,7 @@
   min-width: 0;
   border: 1px solid var(--border-muted);
   border-radius: var(--radius-panel);
-  padding: var(--space-5);
+  padding: var(--space-4);
   background: var(--surface-panel);
 }
 .integration-page.integration-page .review-panel {
@@ -580,13 +610,19 @@
   border-color: var(--border-muted);
 }
 .integration-page.integration-page .count-grid {
-  gap: 0;
+  gap: var(--space-3) var(--space-4);
+  padding-block: var(--space-3);
   border-bottom: 1px solid var(--border-muted);
 }
 .integration-page.integration-page .count-grid .count {
+  gap: var(--space-1);
+  padding: 0;
   border: 0;
   border-radius: 0;
-  background: var(--surface-muted);
+  background: transparent;
+}
+.integration-page.integration-page .count strong {
+  font: 600 var(--font-h2) var(--font-mono);
 }
 .integration-page.integration-page .quarantine-section {
   border-top: 1px solid var(--border-muted);
@@ -597,12 +633,12 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
-@media (max-width: 80rem) {
+@container integration-workspace (max-width: 1000px) {
   .integration-page.integration-page .catalog-tree {
     position: static;
   }
   .integration-page.integration-page .catalog-layout {
-    grid-template-columns: 180px minmax(0, 1fr);
+    grid-template-columns: 200px minmax(0, 1fr);
   }
   .integration-page.integration-page .catalog-inspector {
     grid-column: 1 / -1;
@@ -612,7 +648,7 @@
     grid-column: 1 / -1;
   }
 }
-@media (max-width: 64rem) {
+@container integration-workspace (max-width: 780px) {
   .integration-page.integration-page .mapping-workspace,
   .integration-page.integration-page .preview-workspace,
   .integration-page.integration-page .ai-workspace {
@@ -626,7 +662,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 48rem) {
+@container integration-workspace (max-width: 560px) {
   .integration-page.integration-page.sources-page,
   .integration-page.integration-page.data-catalog {
     padding: 0;
@@ -657,7 +693,7 @@
   .integration-page.integration-page .footer-progress {
     flex-wrap: wrap;
   }
-  .integration-page.integration-page .integration-page.integration-pager {
+  .integration-page.integration-page .integration-pager {
     justify-content: flex-start;
     flex-wrap: wrap;
   }

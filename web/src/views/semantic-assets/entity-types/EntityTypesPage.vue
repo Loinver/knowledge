@@ -797,17 +797,13 @@ const createVisible = useDraftGuard(showCreate, () => formData.value)
   text-align: left;
   cursor: pointer;
   background: var(--bg-surface);
-  border: 0;
+  border: 1px solid var(--border-default);
   border-radius: var(--r-lg);
-  box-shadow: var(--elev-1);
-  transition:
-    box-shadow var(--dur-base) var(--ease-out),
-    transform var(--dur-base) var(--ease-out);
+  transition: border-color var(--dur-base) var(--ease-out);
 }
 
 .type-card:hover {
-  box-shadow: var(--glow);
-  transform: translateY(-1px);
+  border-color: var(--action-primary);
 }
 
 .type-head {

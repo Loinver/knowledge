@@ -45,22 +45,28 @@ const { t } = useI18n()
 .asset-identity {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 24px;
+  gap: 8px 16px;
   margin: 0;
   min-width: 0;
 }
 .asset-identity > div {
   min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
 }
 .identity-iri {
-  flex: 1 1 260px;
+  flex: 1 1 100%;
+  order: 1;
 }
 dt {
-  color: var(--text-secondary);
-  font-size: 11px;
-  margin-bottom: 4px;
+  color: var(--foreground-muted);
+  font-size: 12px;
+  margin: 0;
 }
 dd {
+  min-width: 0;
   margin: 0;
   color: var(--text-primary);
   overflow-wrap: anywhere;
@@ -88,6 +94,7 @@ dd {
 }
 .identity-context {
   flex-basis: 100%;
+  order: 2;
 }
 @media (max-width: 640px) {
   .identity-iri {

@@ -425,7 +425,7 @@ dd {
 .pin-result {
   margin: 0;
   padding: 8px;
-  background: var(--action-soft);
+  background: var(--surface-muted);
   color: var(--foreground-secondary);
   border-radius: var(--radius-control);
 }

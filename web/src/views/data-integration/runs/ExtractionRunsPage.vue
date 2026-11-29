@@ -532,7 +532,7 @@ async function download(id: number) {
   border-bottom: 1px solid var(--border-muted);
 }
 .run-inspector-heading h2 {
-  font-size: 16px;
+  font-size: var(--font-h2);
   margin: 0;
 }
 .run-inspector-footer {
@@ -603,7 +603,7 @@ async function download(id: number) {
   border-radius: var(--radius-medium);
 }
 .count strong {
-  font-size: 22px;
+  font: 600 var(--font-h2) var(--font-mono);
 }
 .count span,
 dt,
@@ -612,7 +612,7 @@ dt,
 }
 h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--font-h2);
 }
 dl {
   display: grid;
@@ -635,7 +635,7 @@ pre {
 }
 summary {
   cursor: pointer;
-  color: var(--pri);
+  color: var(--action-primary);
   margin-bottom: 12px;
 }
 </style>

@@ -3031,13 +3031,13 @@ usePageIdentity(() =>
 }
 .wizard-step.active .step-number {
   border-color: transparent;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--action-primary);
+  color: var(--action-foreground);
 }
 .wizard-step.visited .step-number {
   border-color: color-mix(in srgb, var(--border) 80%, var(--accent));
   background: var(--bg-inset);
-  color: var(--s-pass);
+  color: var(--action-primary);
 }
 .ontology-version {
   color: var(--text-secondary);
@@ -3193,10 +3193,10 @@ usePageIdentity(() =>
   font-size: 11px;
 }
 .source-node {
-  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  border-color: var(--border-default);
 }
 .target-node {
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  border-color: var(--border-default);
 }
 .flow-arrow {
   width: 70px;

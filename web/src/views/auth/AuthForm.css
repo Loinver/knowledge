@@ -1,5 +1,6 @@
 .auth-flow {
   min-width: 0;
+  font-size: var(--font-body);
 }
 .auth-flow :deep(.ui-field) {
   margin-bottom: 20px;
@@ -19,7 +20,7 @@
   font-size: 13px;
 }
 .form-links a {
-  color: var(--accent);
+  color: var(--action-primary);
   text-decoration: none;
   line-height: 1.6;
 }
@@ -27,19 +28,23 @@
   text-decoration: underline;
 }
 .form-links a:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 4px;
 }
 .auth-flow :deep(.ui-field-label) {
   color: var(--foreground-primary);
   font-size: var(--font-small);
 }
-.auth-flow :deep(.ui-button) {
+.auth-flow :deep(.ui-button[type='submit']) {
   min-height: 44px;
   margin-top: 8px;
 }
 .auth-flow :deep(.ui-input) {
   min-height: 40px;
+}
+.auth-flow > p[role='status'] {
+  color: var(--foreground-muted);
+  line-height: 1.7;
 }
 @media (max-width: 480px) {
   .form-links a {

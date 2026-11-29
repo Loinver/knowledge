@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, unlink } from 'node:fs/promises'
+import { readFile, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { build } from 'esbuild'
+import { createPinia } from 'pinia'
 import { createRenderer, nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 
@@ -124,9 +125,8 @@ async function mount(t, http, locale = 'en-US', reads = supplemental) {
     get: (url, options) =>
       url === '/dashboard/stats' ? http.get(url, options) : reads(url, options),
   }
-  const outfile = path.join(web, `node_modules/.tmp/${key}.mjs`)
+  const outfile = fileURLToPath(new URL(`.${key}.mjs`, import.meta.url))
   t.after(() => delete globalThis[key])
-  await mkdir(path.dirname(outfile), { recursive: true })
   let component
   try {
     await build({
@@ -183,9 +183,18 @@ async function mount(t, http, locale = 'en-US', reads = supplemental) {
     await unlink(outfile).catch(() => {})
   }
   const messages = JSON.parse(await readFile(path.join(web, `src/locales/${locale}.json`), 'utf8'))
+  if (process.env.KG_DASHBOARD_LOCALE_OVERLAY) {
+    const overlay = JSON.parse(await readFile(process.env.KG_DASHBOARD_LOCALE_OVERLAY, 'utf8'))
+    for (const [key, value] of Object.entries(overlay[locale] ?? {})) {
+      const parts = key.split('.')
+      let target = messages
+      for (const part of parts.slice(0, -1)) target = target[part] ??= {}
+      target[parts.at(-1)] = value
+    }
+  }
   const i18n = createI18n({ legacy: false, locale, messages: { [locale]: messages } })
   const root = node('root')
-  const app = renderer.createApp(component).use(i18n)
+  const app = renderer.createApp(component).use(createPinia()).use(i18n)
   app.mount(root)
   let mounted = true
   const unmount = () => {
@@ -279,7 +288,11 @@ for (const locale of ['zh-CN', 'en-US']) {
     assert.equal(byClass(root, 'metric').length, 0)
     assert.equal(byClass(root, 'empty-ok').length, 0)
     assert.equal(byClass(root, 'result-empty').length, 0)
-    const retry = find(root, (element) => element.type === 'button')[0]
+    const retry = find(
+      root,
+      (element) =>
+        element.type === 'button' && textContent(element) === i18n.global.t('dashboard.retry'),
+    )[0]
     assert.equal(textContent(retry), i18n.global.t('dashboard.retry'))
     assert.equal(i18n.global.te('dashboard.retry'), true)
     retry.props.onClick()
@@ -345,11 +358,19 @@ test('current result uses its frozen run while bounded previews never replace ag
       if (url === '/entity-types') {
         return Promise.resolve({
           data: [
-            { id: 8, name: 'Published', status: 'PUBLISHED', label_i18n: { 'en-US': 'Published' } },
+            {
+              id: 8,
+              name: 'Published',
+              status: 'PUBLISHED',
+              current_revision: 3,
+              label_i18n: { 'en-US': 'Published' },
+            },
             {
               id: 9,
               name: 'WorkingCopy',
               status: 'DRAFT',
+              current_revision: 2,
+              updated_at: '2026-11-26T08:00:00Z',
               label_i18n: { 'en-US': 'Working copy' },
             },
           ],
@@ -380,6 +401,25 @@ test('current result uses its frozen run while bounded previews never replace ag
   const runLink = find(provenance, (element) => element.type === 'a')[0]
   assert.deepEqual(runLink.props.to, { name: 'extraction-runs', query: { run: 70 } })
   assert.equal(byClass(root, 'work-item').length, 1)
+  const content = byClass(root, 'content-panel')[0]
+  assert.equal(byClass(content, 'content-name').length, 2)
+  assert.ok(textContent(content).includes(i18n.global.t('resourceStatus.PUBLISHED')))
+  assert.ok(
+    textContent(content).includes(
+      i18n.global.t('assetWorkbench.publishedRevision', { revision: 3 }),
+    ),
+  )
+  assert.equal(
+    textContent(byClass(content, 'content-date')[0]),
+    i18n.global.t('extractionUi.notRecorded'),
+  )
+  assert.ok(
+    textContent(byClass(root, 'work-item')[0]).includes(
+      i18n.global.t('assetWorkbench.workingRevision', { revision: 2 }),
+    ),
+  )
+  assert.equal(byClass(byClass(root, 'dashboard-primary')[0], 'recent-runs').length, 0)
+  assert.equal(byClass(byClass(root, 'dashboard-secondary')[0], 'recent-runs').length, 1)
   assert.deepEqual(byClass(root, 'work-item')[0].props.to, {
     name: 'entity-detail',
     params: { id: 9 },
@@ -452,4 +492,76 @@ test('leaving after statistics load cancels the current result and all preview r
   pending.resolve({ data: [] })
   await settle()
   assert.equal(root.children.length, 0)
+})
+
+test('published assets remain available when there are no drafts; missing metadata is not invented', async (t) => {
+  const { root, i18n } = await mount(
+    t,
+    { get: () => Promise.resolve({ data: { ...empty, entity_types: 1 } }) },
+    'en-US',
+    (url) =>
+      Promise.resolve({
+        data:
+          url === '/entity-types'
+            ? [
+                {
+                  id: 12,
+                  name: 'PublishedOnly',
+                  status: 'PUBLISHED',
+                  current_revision: 4,
+                  label_i18n: { 'en-US': 'Published only' },
+                },
+              ]
+            : [],
+      }),
+  )
+  await settle()
+  await settle()
+  assert.equal(byClass(root, 'work-item').length, 0)
+  assert.equal(byClass(root, 'content-name').length, 1)
+  assert.ok(textContent(root).includes(i18n.global.t('workbenchDashboard.noDrafts')))
+  assert.equal(
+    textContent(byClass(root, 'content-version')[0]),
+    i18n.global.t('assetWorkbench.publishedRevision', { revision: 4 }),
+  )
+  assert.equal(
+    textContent(byClass(root, 'content-date')[0]),
+    i18n.global.t('extractionUi.notRecorded'),
+  )
+  assert.deepEqual(byClass(root, 'content-name')[0].props.to, {
+    name: 'entity-detail',
+    params: { id: 12 },
+  })
+})
+
+test('failed asset previews do not turn into empty drafts or replace aggregate totals', async (t) => {
+  const { root, i18n } = await mount(
+    t,
+    { get: () => Promise.resolve({ data: populated }) },
+    'en-US',
+    (url) =>
+      url === '/entity-types'
+        ? Promise.reject({ code: 'KG.SOURCE_UNREACHABLE' })
+        : supplemental(url),
+  )
+  await settle()
+  await settle()
+  assert.match(textContent(byClass(root, 'continue-panel')[0]), /KG.SOURCE_UNREACHABLE/)
+  assert.ok(
+    textContent(byClass(root, 'content-panel')[0]).includes(
+      i18n.global.t('workbenchDashboard.contentUnavailable'),
+    ),
+  )
+  assert.equal(byClass(root, 'content-name').length, 0)
+  assert.equal(byClass(root, 'work-item').length, 0)
+  assert.ok(!textContent(root).includes(i18n.global.t('workbenchDashboard.noDrafts')))
+  assert.deepEqual(byClass(root, 'asset-value').map(textContent), [
+    '57',
+    '58',
+    '59',
+    '60',
+    '61',
+    '205',
+    '64',
+  ])
 })

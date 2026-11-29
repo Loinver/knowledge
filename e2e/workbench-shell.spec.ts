@@ -4,7 +4,7 @@ test('object workbench navigation stays usable in expanded, canvas and narrow mo
   signedIn: page,
   evidence,
 }, info) => {
-  for (const width of [1280, 1440, 1920]) {
+  for (const width of [1024, 1279, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: width === 1920 ? 1080 : 900 })
     await page.goto('/ontology/entity-types')
     const sider = page.locator('.app-sider')
@@ -18,8 +18,14 @@ test('object workbench navigation stays usable in expanded, canvas and narrow mo
       sider.boundingBox(),
       page.locator('#main-content').boundingBox(),
     ])
-    expect(sidebar!.width).toBe(width < 1440 ? 180 : 192)
+    expect(sidebar!.width).toBe(width < 1280 ? 216 : 240)
     expect(main!.x).toBeGreaterThanOrEqual(sidebar!.width)
+    expect(
+      await page.locator('#main-content').evaluate((element) => {
+        const style = getComputedStyle(element)
+        return [style.paddingBlockStart, style.paddingInlineStart]
+      }),
+    ).toEqual(['20px', width < 1280 ? '20px' : '24px'])
     await expect(page.locator('.admin-main > .module-navigation')).toHaveCount(0)
     await expectNoPageOverflow(page)
     await capture(
@@ -31,15 +37,21 @@ test('object workbench navigation stays usable in expanded, canvas and narrow mo
     )
   }
   await page.goto('/ontology/designer')
+  await expect(page.locator('.admin-layout')).not.toHaveClass(/is-collapsed/)
+  await page.locator('.sider-toggle').click()
   await expect(page.locator('.admin-layout')).toHaveClass(/is-collapsed/)
-  expect((await page.locator('.app-sider').boundingBox())!.width).toBe(64)
+  expect((await page.locator('.app-sider').boundingBox())!.width).toBe(72)
   await page.locator('.app-sider').getByRole('button', { name: '映射与抽取', exact: true }).click()
   const popover = page.locator('.ui-popup')
   await expect(popover.getByRole('link', { name: '映射工作台', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(popover).toHaveCount(0)
-  await page.locator('#nav-toggle').click()
+  await page.locator('#nav-toggle').focus()
+  await page.keyboard.press('Enter')
   await expect(page.locator('.admin-layout')).not.toHaveClass(/is-collapsed/)
+  await expect(page.locator('.sider-toggle')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.locator('.app-header .workspace-label')).toBeFocused()
   await page.goto('/ontology/entity-types')
   await page.getByRole('button', { name: '切换语言', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')

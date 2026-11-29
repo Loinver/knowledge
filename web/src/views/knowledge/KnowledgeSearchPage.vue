@@ -377,9 +377,9 @@ function restoreFocus() {
 <style scoped>
 .kb-quote {
   margin: 0;
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--action-primary);
   padding: var(--space-2) var(--space-4);
-  background: var(--bg-subtle);
+  background: var(--surface-muted);
 }
 .kb-quote :deep(.ui-button) {
   white-space: normal;

@@ -383,6 +383,7 @@
   border-bottom: 1px solid var(--border-muted);
 }
 .ui-table th {
+  height: 42px;
   font-size: var(--font-caption);
   font-weight: 500;
   color: var(--foreground-secondary);
@@ -390,6 +391,9 @@
 }
 .ui-table tbody tr:hover td {
   background: var(--surface-hover);
+}
+.ui-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 .ui-descriptions {
   display: grid;

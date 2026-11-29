@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.app.json",
+  "compilerOptions": {
+    "paths": { "@/*": ["../../src/*"] },
+    "tsBuildInfoFile": "../../node_modules/.tmp/atlas-prototype.tsbuildinfo"
+  },
+  "include": ["./**/*.ts", "./**/*.vue"],
+  "exclude": ["./dist", "./tests"]
+}

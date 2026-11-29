@@ -638,7 +638,7 @@ p {
   padding: 16px;
   border: 1px solid var(--border-muted);
   border-radius: var(--radius-panel);
-  background: var(--surface-muted);
+  background: var(--surface-panel);
 }
 .workspace-panel > :deep(.ui-form-field) {
   min-width: 0;
@@ -655,7 +655,7 @@ p {
   border-bottom: 1px solid var(--border);
 }
 .chain-heading h2 {
-  font-size: 14px;
+  font-size: var(--font-h2);
   margin: 0;
 }
 .chain-card pre {

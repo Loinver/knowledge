@@ -111,11 +111,12 @@ onUnmounted(() => {
 .inspector-identity {
   flex: none;
   padding: 16px;
-  background: var(--surface-muted);
+  border-bottom: 1px solid var(--border-muted);
+  background: var(--surface-panel);
 }
 h2 {
   margin: 0 0 12px;
-  font-size: 18px;
+  font-size: var(--font-h2);
   overflow-wrap: anywhere;
 }
 p {

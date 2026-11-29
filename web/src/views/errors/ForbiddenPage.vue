@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ShieldX } from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -39,6 +40,7 @@ async function refreshPermissions() {
         <strong>{{ statusCode }}</strong
         ><span>{{ t('operationsUi.error403') }}</span>
       </div>
+      <ShieldX class="error-symbol" :size="46" aria-hidden="true" />
       <div class="error-content">
         <span class="eyebrow">{{ t('operationsUi.recovery') }}</span>
         <h1>{{ t('page.forbiddenTitle') }}</h1>

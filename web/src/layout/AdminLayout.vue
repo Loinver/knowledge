@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView, useRoute } from 'vue-router'
 
@@ -13,21 +13,15 @@ const { t } = useI18n()
 const route = useRoute()
 providePageIdentity()
 const fullBleed = computed(() => route.meta.fullBleed === true)
-const canvasNavigationExpanded = ref(false)
-const compact = computed(() =>
-  ui.narrow ? ui.collapsed : fullBleed.value ? !canvasNavigationExpanded.value : ui.collapsed,
-)
-watch(fullBleed, () => (canvasNavigationExpanded.value = false))
+const compact = computed(() => ui.collapsed)
 function toggleNavigation() {
-  if (fullBleed.value && !ui.narrow)
-    canvasNavigationExpanded.value = !canvasNavigationExpanded.value
-  else ui.toggleSider()
+  ui.toggleSider()
 }
 </script>
 <template>
   <a class="skip-link" href="#main-content">{{ t('ds.skipToContent') }}</a>
   <div class="admin-layout" :class="{ 'is-collapsed': compact }">
-    <AppSider :compact="compact" />
+    <AppSider :compact="compact" @toggle-navigation="toggleNavigation" />
     <button
       v-if="ui.narrow && !ui.collapsed"
       class="mobile-backdrop"
@@ -63,7 +57,7 @@ function toggleNavigation() {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  padding: var(--page-gutter);
+  padding: var(--page-gutter-block) var(--page-gutter);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -98,7 +92,7 @@ function toggleNavigation() {
 .skip-link:focus {
   transform: translateY(0);
 }
-@media (max-width: 1023px) {
+@media (max-width: 767px) {
   .admin-layout,
   .admin-layout.is-collapsed {
     grid-template-columns: minmax(0, 1fr);

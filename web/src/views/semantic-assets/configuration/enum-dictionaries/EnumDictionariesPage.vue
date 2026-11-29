@@ -516,7 +516,6 @@ const referenceColumns = computed<DataTableColumns<EnumReference>>(() => [
       <template #search>
         <SearchPanel
           v-model:query="search"
-          :label="t('common.search')"
           :placeholder="t('enumDictionaries.search')"
           :loading="loading"
           @submit="doSearch"
@@ -767,12 +766,7 @@ const referenceColumns = computed<DataTableColumns<EnumReference>>(() => [
 <style scoped>
 .enum-page {
   display: grid;
-  gap: var(--space-4);
-}
-.enum-page :deep(.ui-card) {
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-medium);
+  gap: 20px;
 }
 .feedback {
   margin-bottom: 16px;

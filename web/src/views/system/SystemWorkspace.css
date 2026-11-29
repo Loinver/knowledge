@@ -1,7 +1,7 @@
 .system-page {
   min-width: 0;
   display: grid;
-  gap: 24px;
+  gap: var(--page-section-gap);
 }
 .system-page > :deep(.page-header) {
   margin-bottom: 0;
@@ -13,19 +13,19 @@
   flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 0;
-  padding: 12px 0 0;
+  padding: 0;
   border: 0;
   background: transparent;
 }
 .system-context p {
   margin: 6px 0 0;
-  color: var(--text-secondary);
+  color: var(--foreground-muted);
   font-size: 12px;
   line-height: 1.7;
 }
 .context-label {
-  color: var(--text-secondary);
-  font-size: 11px;
+  color: var(--foreground-muted);
+  font-size: 12px;
 }
 .system-context strong {
   display: inline;
@@ -36,7 +36,7 @@
 }
 .ledger-panel {
   min-width: 0;
-  border: 1px solid var(--border-muted);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-panel);
   background: var(--surface-panel);
 }
@@ -52,12 +52,12 @@
 }
 .ledger-heading h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
 }
 .ledger-heading > span {
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--foreground-muted);
   font-family: var(--font-mono);
 }
 .ledger-description {
@@ -68,13 +68,13 @@
 .role-overview {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
+  gap: 16px;
 }
 .role-card {
-  padding: 24px;
+  padding: 20px;
   min-width: 0;
   background: var(--surface-panel);
-  border: 1px solid var(--border-muted);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-panel);
 }
 .role-card header {
@@ -90,7 +90,7 @@
 }
 .role-card h2 {
   margin: 20px 0 8px;
-  font-size: 18px;
+  font-size: 17px;
 }
 .role-card p {
   margin: 0;
@@ -115,15 +115,15 @@
 }
 .settings-group {
   min-width: 0;
-  margin: 0 0 24px;
+  margin: 0 0 20px;
   padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
 }
 .settings-group legend {
   padding: 0 8px;
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--foreground-muted);
 }
 .settings-group :deep(.ui-field:last-child) {
   margin-bottom: 0;
@@ -141,9 +141,6 @@
   .role-overview {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
-  }
-  .system-context {
-    padding: 16px;
   }
   .system-page :deep(.ui-pagination) {
     flex-wrap: wrap;

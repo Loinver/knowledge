@@ -839,18 +839,11 @@ async function remove() {
 <style scoped>
 .rules-page {
   display: grid;
-  gap: 16px;
-}
-.rules-page :deep(.ui-card) {
-  background: var(--bg-surface);
-  border-color: var(--border);
-  border-radius: var(--radius-medium);
+  gap: 20px;
 }
 .section-title {
-  border-left: 3px solid var(--pri);
-  padding-left: 12px;
   margin: 8px 0 20px;
-  font-size: 15px;
+  font-size: var(--font-h2);
 }
 h2 {
   margin: 0;

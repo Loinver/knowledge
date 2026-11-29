@@ -977,8 +977,8 @@ const basicVisible = useDraftGuard(showBasicEditor, () => basicForm.value)
 .detail {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-5);
+  gap: 0;
+  padding: 0;
   background: var(--bg-surface);
   border-radius: var(--r-lg);
   box-shadow: var(--elev-1);
@@ -1015,16 +1015,16 @@ const basicVisible = useDraftGuard(showBasicEditor, () => basicForm.value)
 
 .detail-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: 4px;
 }
 
 /* ── 发布检查 ───────────────────────────────────────────── */
 .check-panel {
-  padding: 12px 14px;
-  background: var(--bg-inset);
-  border-radius: var(--r-md);
-  box-shadow: 0 0 0 1px var(--border-subtle);
+  padding: 12px 16px;
+  background: var(--surface-muted);
+  border-block: 1px solid var(--border-muted);
 }
 
 .check-verdict {
@@ -1083,7 +1083,6 @@ const basicVisible = useDraftGuard(showBasicEditor, () => basicForm.value)
 .member-card {
   overflow: hidden;
   border-radius: var(--r-md);
-  box-shadow: 0 0 0 1px var(--border-subtle);
 }
 
 .member-card :deep(.ui-data-table-th) {

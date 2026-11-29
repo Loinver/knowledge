@@ -845,7 +845,7 @@ const columns = computed<DataTableColumns<AiModelConfig>>(() => [
     >
       <UiDrawerContent :title="t(editing ? 'aiModels.edit' : 'aiModels.create')" :closable="!busy">
         <UiSpin :show="editorLoading">
-          <UiAlert v-if="editorError" type="error" class="feedback">
+          <UiAlert v-if="editorError" type="error" class="feedback editor-feedback">
             {{ editorError }}
             <UiButton v-if="editing" size="small" :disabled="busy" @click="reloadEditor">
               {{ t('aiModels.reload') }}
@@ -981,7 +981,11 @@ const columns = computed<DataTableColumns<AiModelConfig>>(() => [
   min-width: 0;
 }
 .feedback {
-  margin-bottom: var(--space-4);
+  margin: 0;
+}
+.ai-defaults .feedback,
+.editor-feedback {
+  margin-bottom: 16px;
 }
 .default-grid {
   display: grid;
@@ -992,8 +996,8 @@ const columns = computed<DataTableColumns<AiModelConfig>>(() => [
 .default-panel {
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--bg-panel, var(--bg-surface));
+  border-radius: var(--radius-panel);
+  background: var(--surface-panel);
   overflow: hidden;
 }
 .default-heading {
@@ -1005,12 +1009,12 @@ const columns = computed<DataTableColumns<AiModelConfig>>(() => [
 }
 .default-heading span {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--action-primary);
 }
 .default-heading h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 600;
 }
 .default-body {
@@ -1025,7 +1029,7 @@ const columns = computed<DataTableColumns<AiModelConfig>>(() => [
 .default-model,
 .field-hint {
   margin: var(--space-2) 0 var(--space-4);
-  color: var(--text-secondary);
+  color: var(--foreground-muted);
   font-size: var(--font-small);
   overflow-wrap: anywhere;
 }
@@ -1053,32 +1057,32 @@ const columns = computed<DataTableColumns<AiModelConfig>>(() => [
 }
 .ai-workspace {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 24px;
+  gap: 20px;
   min-width: 0;
 }
 .ai-defaults {
   min-width: 0;
 }
 .ai-workspace .default-grid {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin: 0;
 }
 .ai-workspace .default-panel {
-  border-color: var(--border-muted);
+  border-color: var(--border-default);
   border-radius: var(--radius-panel);
 }
 .ai-workspace .default-heading {
   display: grid;
   gap: 6px;
-  padding: 20px 20px 16px;
-  background: var(--surface-muted);
+  padding: 16px 20px;
+  background: var(--surface-panel);
   border-color: var(--border-muted);
 }
 .ai-workspace .default-name {
-  font-size: 16px;
+  font-size: 14px;
 }
 .ai-workspace .default-model {
   font-family: var(--font-mono);

@@ -1050,14 +1050,6 @@ function onExport(kind: string | number) {
   >
     <section class="graph-page" :class="{ 'focus-mode': focusMode }" @keydown.esc="exitWorkspace">
       <header class="graph-heading">
-        <UiButton
-          size="small"
-          quaternary
-          :aria-expanded="resourcesOpen && !focusMode"
-          aria-controls="graph-resources"
-          @click="toggleResources"
-          >{{ t('graphStudio.loadedInstances') }}</UiButton
-        >
         <div class="graph-title">
           <h1>{{ t('page.graphBrowse') }}</h1>
           <div class="workspace-context">
@@ -1069,6 +1061,14 @@ function onExport(kind: string | number) {
           </div>
         </div>
         <div class="graph-actions">
+          <UiButton
+            size="small"
+            quaternary
+            :aria-expanded="resourcesOpen && !focusMode"
+            aria-controls="graph-resources"
+            @click="toggleResources"
+            >{{ t('graphStudio.loadedInstances') }}</UiButton
+          >
           <RouterLink v-if="knowledgeReturn" :to="knowledgeReturn">{{
             t('kb.backToSearch')
           }}</RouterLink>
@@ -1129,6 +1129,37 @@ function onExport(kind: string | number) {
           :aria-label="t('graph.replay')"
         />
       </label>
+      <div class="graph-toolbar" role="toolbar" :aria-label="t('graphUi.canvasTools')">
+        <UiSelect
+          class="graph-search"
+          :value="selectedIri || center || null"
+          :options="searchOptions"
+          :loading="search.loading.value"
+          filterable
+          remote
+          clearable
+          :placeholder="t('graph.searchHint')"
+          :aria-label="t('graph.searchHint')"
+          @search="searchText = $event"
+          @update:value="explore"
+        />
+        <UiSelect
+          class="layout-select"
+          :value="layoutId ?? (center ? 'ring' : 'type_grid')"
+          :options="layoutOptions"
+          :aria-label="t('graph.layoutLabel')"
+          @update:value="selectLayout"
+        />
+        <UiButton
+          :type="excludedTypes.length || relationshipFilter.length ? 'primary' : 'default'"
+          @click="showSettings = true"
+          >{{ t('graphUi.filters') }}</UiButton
+        >
+        <UiButton :disabled="!data" @click="showPath = true">{{ t('graph.pathQuery') }}</UiButton>
+        <UiButton :disabled="!data" @click="showFacts = true">{{ t('graphUi.facts') }}</UiButton>
+        <UiButton :disabled="!center" @click="explore(null)">{{ t('graph.overview') }}</UiButton>
+        <UiButton :loading="loading" @click="reload">{{ t('graph.refresh') }}</UiButton>
+      </div>
       <div class="graph-workspace" :aria-busy="loading || expanding">
         <aside
           v-if="resourcesOpen && !focusMode"
@@ -1197,43 +1228,6 @@ function onExport(kind: string | number) {
           </div>
         </aside>
         <section class="canvas-area" :aria-label="t('graphUi.canvasTools')">
-          <div class="graph-toolbar" role="toolbar" :aria-label="t('graphUi.canvasTools')">
-            <UiSelect
-              class="graph-search"
-              :value="selectedIri || center || null"
-              :options="searchOptions"
-              :loading="search.loading.value"
-              filterable
-              remote
-              clearable
-              :placeholder="t('graph.searchHint')"
-              :aria-label="t('graph.searchHint')"
-              @search="searchText = $event"
-              @update:value="explore"
-            />
-            <UiSelect
-              class="layout-select"
-              :value="layoutId ?? (center ? 'ring' : 'type_grid')"
-              :options="layoutOptions"
-              :aria-label="t('graph.layoutLabel')"
-              @update:value="selectLayout"
-            />
-            <UiButton
-              :type="excludedTypes.length || relationshipFilter.length ? 'primary' : 'default'"
-              @click="showSettings = true"
-              >{{ t('graphUi.filters') }}</UiButton
-            >
-            <UiButton :disabled="!data" @click="showPath = true">{{
-              t('graph.pathQuery')
-            }}</UiButton>
-            <UiButton :disabled="!data" @click="showFacts = true">{{
-              t('graphUi.facts')
-            }}</UiButton>
-            <UiButton :disabled="!center" @click="explore(null)">{{
-              t('graph.overview')
-            }}</UiButton>
-            <UiButton :loading="loading" @click="reload">{{ t('graph.refresh') }}</UiButton>
-          </div>
           <p v-if="loading || expanding" class="loading-indicator" role="status">
             {{ t('common.loading') }}
           </p>
@@ -1769,12 +1763,18 @@ function onExport(kind: string | number) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  box-sizing: border-box;
+  padding: var(--page-gutter-block) var(--page-gutter);
+  gap: var(--space-4);
+  background: var(--surface-background);
+  container-type: inline-size;
+  container-name: graph-workspace;
 }
 .graph-page.focus-mode {
   position: fixed;
   inset: 0;
   z-index: calc(var(--z-navigation) + 1);
-  background: var(--surface-panel);
+  padding: var(--space-4);
 }
 .graph-heading {
   display: flex;
@@ -1782,9 +1782,7 @@ function onExport(kind: string | number) {
   flex-wrap: wrap;
   flex: none;
   gap: 12px;
-  padding: 10px 16px;
-  background: var(--surface-panel);
-  border-bottom: 1px solid var(--border-default);
+  padding: 0;
 }
 .graph-title {
   flex: 1;
@@ -1792,7 +1790,9 @@ function onExport(kind: string | number) {
 }
 .graph-title h1 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--font-h1);
+  font-weight: 650;
+  line-height: var(--line-height-heading);
 }
 .graph-actions {
   display: flex;
@@ -1815,13 +1815,18 @@ function onExport(kind: string | number) {
   position: relative;
   z-index: 3;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
   gap: var(--space-2);
   align-items: center;
   flex: none;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   background: var(--surface-panel);
-  border-bottom: 1px solid var(--border-muted);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
+}
+.graph-toolbar > * {
+  flex-shrink: 0;
 }
 .graph-search {
   flex: 1 1 180px;
@@ -1836,7 +1841,7 @@ function onExport(kind: string | number) {
   min-height: 0;
   display: flex;
   position: relative;
-  gap: 0;
+  gap: var(--space-4);
   padding: 0;
   background: var(--surface-background);
 }
@@ -1848,13 +1853,16 @@ function onExport(kind: string | number) {
   display: flex;
   flex-direction: column;
   background: var(--canvas);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
 }
 .canvas-area :deep(.canvas-panel) {
   height: auto;
 }
 .canvas-empty {
   position: absolute;
-  inset: 70px 0 32px;
+  inset: 0 0 32px;
   display: grid;
   place-items: center;
   pointer-events: none;
@@ -1876,7 +1884,7 @@ function onExport(kind: string | number) {
   border-radius: var(--radius-control);
 }
 .graph-message {
-  padding: 6px 16px;
+  flex-shrink: 0;
 }
 .graph-footer {
   display: flex;
@@ -1886,16 +1894,19 @@ function onExport(kind: string | number) {
   color: var(--foreground-secondary);
   font-size: var(--font-caption);
   background: var(--surface-panel);
-  border-top: 1px solid var(--border-default);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
+  flex: none;
+  flex-wrap: wrap;
 }
 .graph-inspector {
-  flex: 0 0 clamp(280px, 20vw, 320px);
+  flex: 0 0 300px;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--border-default);
+  border: 1px solid var(--border-default);
   background: var(--surface-panel);
-  border-radius: 0;
+  border-radius: var(--radius-panel);
   overflow: hidden;
 }
 .observation-binding {
@@ -1910,18 +1921,20 @@ function onExport(kind: string | number) {
   font-size: var(--font-caption);
 }
 .graph-resources {
-  flex: 0 0 clamp(200px, 15vw, 240px);
+  flex: 0 0 232px;
   min-width: 0;
   display: flex;
   flex-direction: column;
   background: var(--surface-panel);
-  border-right: 1px solid var(--border-muted);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
 }
 .resource-heading {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 12px;
+  padding: var(--space-3) var(--space-4);
   font-size: var(--font-small);
 }
 .resource-heading strong {
@@ -2052,12 +2065,12 @@ function onExport(kind: string | number) {
 p {
   margin-top: 0;
 }
-@media (max-width: 64rem) {
+@container graph-workspace (max-width: 1000px) {
   .graph-resources {
     position: absolute;
     z-index: var(--z-sticky);
     inset: 0 auto 0 0;
-    width: 220px;
+    width: 232px;
     max-width: 85%;
     box-shadow: var(--shadow-raised);
   }
@@ -2067,7 +2080,8 @@ p {
     top: 0;
     bottom: 0;
     right: 0;
-    width: min(340px, 90vw);
+    width: 300px;
+    max-width: 90%;
     box-shadow: var(--shadow-overlay);
   }
   .graph-footer {
@@ -2133,21 +2147,28 @@ label :deep(.ui-input-wrap) {
 .diff-list .removed {
   color: var(--status-violation);
 }
-@media (max-width: 48rem) {
-  .graph-heading {
-    padding: 8px 12px;
+@media (max-width: 1279px) {
+  .graph-page {
+    padding: 20px;
   }
-  .graph-workspace {
-    padding: 0;
+}
+@media (max-width: 767px) {
+  .graph-page {
+    padding: var(--space-4);
+    gap: var(--space-3);
   }
-  .graph-toolbar {
-    gap: var(--space-2);
+  .graph-title {
+    flex-basis: 100%;
+  }
+  .graph-actions {
     flex-wrap: nowrap;
+    width: 100%;
     overflow-x: auto;
-    flex-shrink: 0;
+    padding-block: var(--space-1);
   }
-  .graph-toolbar > * {
+  .graph-actions > * {
     flex-shrink: 0;
+    white-space: nowrap;
   }
   .graph-search {
     min-width: 180px;

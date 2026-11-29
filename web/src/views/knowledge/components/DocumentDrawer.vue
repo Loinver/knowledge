@@ -264,7 +264,7 @@ const columns = computed<DataTableColumns<KnowledgeTask>>(() => [
   top: 12px;
   max-height: calc(100vh - 140px);
   overflow: auto;
-  border: 1px solid var(--border-muted);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-panel);
   background: var(--surface-panel);
 }
@@ -274,7 +274,7 @@ const columns = computed<DataTableColumns<KnowledgeTask>>(() => [
   justify-content: space-between;
   width: 100%;
   gap: 12px;
-  font-size: 16px;
+  font-size: 17px;
 }
 .kb-document-inspector :deep(.ui-overlay-title span) {
   overflow-wrap: anywhere;

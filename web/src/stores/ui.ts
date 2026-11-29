@@ -22,7 +22,7 @@ export const useUiStore = defineStore('ui', () => {
   const desktopCollapsed = ref(read(SIDER_KEY) === '1')
   const media =
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(max-width: 1023px)')
+      ? window.matchMedia('(max-width: 767px)')
       : null
   const narrow = ref(media?.matches ?? false)
   const narrowCollapsed = ref(true)

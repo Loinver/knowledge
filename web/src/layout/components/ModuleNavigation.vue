@@ -70,15 +70,15 @@ watch(
   flex: none;
   gap: 2px;
   max-height: 55dvh;
-  padding: 4px 0 8px 20px;
+  padding: 4px 0 10px 24px;
   overflow-y: auto;
 }
 .module-link {
   display: inline-flex;
   flex: none;
   align-items: center;
-  min-height: 32px;
-  padding: 6px 10px;
+  min-height: 36px;
+  padding: 8px 12px;
   color: var(--foreground-secondary);
   font-size: var(--font-small);
   text-decoration: none;
@@ -87,6 +87,17 @@ watch(
 }
 .module-link:hover {
   color: var(--action-primary);
+  background: var(--surface-hover);
+}
+.module-link::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  flex: none;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
 }
 .module-link.is-active {
   color: var(--action-primary);
@@ -102,6 +113,6 @@ watch(
   align-items: center;
   padding: 12px 10px 4px;
   color: var(--foreground-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 </style>

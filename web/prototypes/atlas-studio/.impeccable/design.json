@@ -1,0 +1,1220 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T14:42:04+08:00",
+  "title": "Design System: Atlas Studio",
+  "extensions": {
+    "colorMeta": {
+      "surface-background": {
+        "role": "neutral",
+        "displayName": "浅色 surface-background",
+        "tonalRamp": [
+          "oklch(0.15 0.0004 264.54)",
+          "oklch(0.25 0.0011 264.54)",
+          "oklch(0.36 0.0019 264.54)",
+          "oklch(0.47 0.0027 264.54)",
+          "oklch(0.60 0.0029 264.54)",
+          "oklch(0.72 0.0029 264.54)",
+          "oklch(0.84 0.0018 264.54)",
+          "oklch(0.95 0.0006 264.54)"
+        ]
+      },
+      "surface-panel": {
+        "role": "neutral",
+        "displayName": "浅色 surface-panel",
+        "tonalRamp": [
+          "oklch(0.15 0.0000 89.88)",
+          "oklch(0.25 0.0000 89.88)",
+          "oklch(0.36 0.0000 89.88)",
+          "oklch(0.47 0.0000 89.88)",
+          "oklch(0.60 0.0000 89.88)",
+          "oklch(0.72 0.0000 89.88)",
+          "oklch(0.84 0.0000 89.88)",
+          "oklch(0.95 0.0000 89.88)"
+        ]
+      },
+      "surface-raised": {
+        "role": "neutral",
+        "displayName": "浅色 surface-raised",
+        "tonalRamp": [
+          "oklch(0.15 0.0000 89.88)",
+          "oklch(0.25 0.0000 89.88)",
+          "oklch(0.36 0.0000 89.88)",
+          "oklch(0.47 0.0000 89.88)",
+          "oklch(0.60 0.0000 89.88)",
+          "oklch(0.72 0.0000 89.88)",
+          "oklch(0.84 0.0000 89.88)",
+          "oklch(0.95 0.0000 89.88)"
+        ]
+      },
+      "surface-overlay": {
+        "role": "neutral",
+        "displayName": "浅色 surface-overlay",
+        "tonalRamp": [
+          "oklch(0.15 0.0000 89.88)",
+          "oklch(0.25 0.0000 89.88)",
+          "oklch(0.36 0.0000 89.88)",
+          "oklch(0.47 0.0000 89.88)",
+          "oklch(0.60 0.0000 89.88)",
+          "oklch(0.72 0.0000 89.88)",
+          "oklch(0.84 0.0000 89.88)",
+          "oklch(0.95 0.0000 89.88)"
+        ]
+      },
+      "surface-inset": {
+        "role": "neutral",
+        "displayName": "浅色 surface-inset",
+        "tonalRamp": [
+          "oklch(0.15 0.0004 247.86)",
+          "oklch(0.25 0.0013 247.86)",
+          "oklch(0.36 0.0022 247.86)",
+          "oklch(0.47 0.0032 247.86)",
+          "oklch(0.60 0.0034 247.86)",
+          "oklch(0.72 0.0034 247.86)",
+          "oklch(0.84 0.0022 247.86)",
+          "oklch(0.95 0.0007 247.86)"
+        ]
+      },
+      "surface-muted": {
+        "role": "neutral",
+        "displayName": "浅色 surface-muted",
+        "tonalRamp": [
+          "oklch(0.15 0.0002 247.84)",
+          "oklch(0.25 0.0006 247.84)",
+          "oklch(0.36 0.0011 247.84)",
+          "oklch(0.47 0.0016 247.84)",
+          "oklch(0.60 0.0017 247.84)",
+          "oklch(0.72 0.0017 247.84)",
+          "oklch(0.84 0.0011 247.84)",
+          "oklch(0.95 0.0003 247.84)"
+        ]
+      },
+      "surface-hover": {
+        "role": "neutral",
+        "displayName": "浅色 surface-hover",
+        "tonalRamp": [
+          "oklch(0.15 0.0006 179.73)",
+          "oklch(0.25 0.0017 179.73)",
+          "oklch(0.36 0.0029 179.73)",
+          "oklch(0.47 0.0041 179.73)",
+          "oklch(0.60 0.0045 179.73)",
+          "oklch(0.72 0.0045 179.73)",
+          "oklch(0.84 0.0029 179.73)",
+          "oklch(0.95 0.0009 179.73)"
+        ]
+      },
+      "surface-selected": {
+        "role": "neutral",
+        "displayName": "浅色 surface-selected",
+        "tonalRamp": [
+          "oklch(0.15 0.0013 174.27)",
+          "oklch(0.25 0.0039 174.27)",
+          "oklch(0.36 0.0067 174.27)",
+          "oklch(0.47 0.0096 174.27)",
+          "oklch(0.60 0.0103 174.27)",
+          "oklch(0.72 0.0103 174.27)",
+          "oklch(0.84 0.0066 174.27)",
+          "oklch(0.95 0.0021 174.27)"
+        ]
+      },
+      "surface-input": {
+        "role": "neutral",
+        "displayName": "浅色 surface-input",
+        "tonalRamp": [
+          "oklch(0.15 0.0000 89.88)",
+          "oklch(0.25 0.0000 89.88)",
+          "oklch(0.36 0.0000 89.88)",
+          "oklch(0.47 0.0000 89.88)",
+          "oklch(0.60 0.0000 89.88)",
+          "oklch(0.72 0.0000 89.88)",
+          "oklch(0.84 0.0000 89.88)",
+          "oklch(0.95 0.0000 89.88)"
+        ]
+      },
+      "surface-canvas": {
+        "role": "neutral",
+        "displayName": "浅色 surface-canvas",
+        "tonalRamp": [
+          "oklch(0.15 0.0003 197.12)",
+          "oklch(0.25 0.0008 197.12)",
+          "oklch(0.36 0.0014 197.12)",
+          "oklch(0.47 0.0020 197.12)",
+          "oklch(0.60 0.0021 197.12)",
+          "oklch(0.72 0.0021 197.12)",
+          "oklch(0.84 0.0014 197.12)",
+          "oklch(0.95 0.0004 197.12)"
+        ]
+      },
+      "foreground-primary": {
+        "role": "neutral",
+        "displayName": "浅色 foreground-primary",
+        "tonalRamp": [
+          "oklch(0.15 0.0014 196.53)",
+          "oklch(0.25 0.0042 196.53)",
+          "oklch(0.36 0.0073 196.53)",
+          "oklch(0.47 0.0104 196.53)",
+          "oklch(0.60 0.0112 196.53)",
+          "oklch(0.72 0.0112 196.53)",
+          "oklch(0.84 0.0072 196.53)",
+          "oklch(0.95 0.0022 196.53)"
+        ]
+      },
+      "foreground-secondary": {
+        "role": "neutral",
+        "displayName": "浅色 foreground-secondary",
+        "tonalRamp": [
+          "oklch(0.15 0.0020 190.96)",
+          "oklch(0.25 0.0061 190.96)",
+          "oklch(0.36 0.0105 190.96)",
+          "oklch(0.47 0.0150 190.96)",
+          "oklch(0.60 0.0162 190.96)",
+          "oklch(0.72 0.0162 190.96)",
+          "oklch(0.84 0.0104 190.96)",
+          "oklch(0.95 0.0032 190.96)"
+        ]
+      },
+      "foreground-muted": {
+        "role": "neutral",
+        "displayName": "浅色 foreground-muted",
+        "tonalRamp": [
+          "oklch(0.15 0.0017 203.36)",
+          "oklch(0.25 0.0051 203.36)",
+          "oklch(0.36 0.0088 203.36)",
+          "oklch(0.47 0.0125 203.36)",
+          "oklch(0.60 0.0135 203.36)",
+          "oklch(0.72 0.0135 203.36)",
+          "oklch(0.84 0.0086 203.36)",
+          "oklch(0.95 0.0027 203.36)"
+        ]
+      },
+      "foreground-disabled": {
+        "role": "neutral",
+        "displayName": "浅色 foreground-disabled",
+        "tonalRamp": [
+          "oklch(0.15 0.0013 204.88)",
+          "oklch(0.25 0.0039 204.88)",
+          "oklch(0.36 0.0068 204.88)",
+          "oklch(0.47 0.0097 204.88)",
+          "oklch(0.60 0.0105 204.88)",
+          "oklch(0.72 0.0105 204.88)",
+          "oklch(0.84 0.0067 204.88)",
+          "oklch(0.95 0.0021 204.88)"
+        ]
+      },
+      "action-primary": {
+        "role": "primary",
+        "displayName": "浅色 action-primary",
+        "tonalRamp": [
+          "oklch(0.15 0.0111 175.21)",
+          "oklch(0.25 0.0333 175.21)",
+          "oklch(0.36 0.0578 175.21)",
+          "oklch(0.47 0.0823 175.21)",
+          "oklch(0.60 0.0889 175.21)",
+          "oklch(0.72 0.0889 175.21)",
+          "oklch(0.84 0.0569 175.21)",
+          "oklch(0.95 0.0178 175.21)"
+        ]
+      },
+      "action-hover": {
+        "role": "primary",
+        "displayName": "浅色 action-hover",
+        "tonalRamp": [
+          "oklch(0.15 0.0099 174.52)",
+          "oklch(0.25 0.0298 174.52)",
+          "oklch(0.36 0.0517 174.52)",
+          "oklch(0.47 0.0735 174.52)",
+          "oklch(0.60 0.0795 174.52)",
+          "oklch(0.72 0.0795 174.52)",
+          "oklch(0.84 0.0509 174.52)",
+          "oklch(0.95 0.0159 174.52)"
+        ]
+      },
+      "action-pressed": {
+        "role": "primary",
+        "displayName": "浅色 action-pressed",
+        "tonalRamp": [
+          "oklch(0.15 0.0086 176.32)",
+          "oklch(0.25 0.0257 176.32)",
+          "oklch(0.36 0.0446 176.32)",
+          "oklch(0.47 0.0634 176.32)",
+          "oklch(0.60 0.0686 176.32)",
+          "oklch(0.72 0.0686 176.32)",
+          "oklch(0.84 0.0439 176.32)",
+          "oklch(0.95 0.0137 176.32)"
+        ]
+      },
+      "action-foreground": {
+        "role": "primary",
+        "displayName": "浅色 action-foreground",
+        "tonalRamp": [
+          "oklch(0.15 0.0000 89.88)",
+          "oklch(0.25 0.0000 89.88)",
+          "oklch(0.36 0.0000 89.88)",
+          "oklch(0.47 0.0000 89.88)",
+          "oklch(0.60 0.0000 89.88)",
+          "oklch(0.72 0.0000 89.88)",
+          "oklch(0.84 0.0000 89.88)",
+          "oklch(0.95 0.0000 89.88)"
+        ]
+      },
+      "action-soft": {
+        "role": "primary",
+        "displayName": "浅色 action-soft",
+        "tonalRamp": [
+          "oklch(0.15 0.0017 167.17)",
+          "oklch(0.25 0.0050 167.17)",
+          "oklch(0.36 0.0087 167.17)",
+          "oklch(0.47 0.0124 167.17)",
+          "oklch(0.60 0.0134 167.17)",
+          "oklch(0.72 0.0134 167.17)",
+          "oklch(0.84 0.0086 167.17)",
+          "oklch(0.95 0.0027 167.17)"
+        ]
+      },
+      "border-default": {
+        "role": "neutral",
+        "displayName": "浅色 border-default",
+        "tonalRamp": [
+          "oklch(0.15 0.0007 211.04)",
+          "oklch(0.25 0.0021 211.04)",
+          "oklch(0.36 0.0036 211.04)",
+          "oklch(0.47 0.0052 211.04)",
+          "oklch(0.60 0.0056 211.04)",
+          "oklch(0.72 0.0056 211.04)",
+          "oklch(0.84 0.0036 211.04)",
+          "oklch(0.95 0.0011 211.04)"
+        ]
+      },
+      "border-muted": {
+        "role": "neutral",
+        "displayName": "浅色 border-muted",
+        "tonalRamp": [
+          "oklch(0.15 0.0005 236.50)",
+          "oklch(0.25 0.0016 236.50)",
+          "oklch(0.36 0.0027 236.50)",
+          "oklch(0.47 0.0039 236.50)",
+          "oklch(0.60 0.0042 236.50)",
+          "oklch(0.72 0.0042 236.50)",
+          "oklch(0.84 0.0027 236.50)",
+          "oklch(0.95 0.0008 236.50)"
+        ]
+      },
+      "border-emphasis": {
+        "role": "neutral",
+        "displayName": "浅色 border-emphasis",
+        "tonalRamp": [
+          "oklch(0.15 0.0022 173.94)",
+          "oklch(0.25 0.0067 173.94)",
+          "oklch(0.36 0.0116 173.94)",
+          "oklch(0.47 0.0164 173.94)",
+          "oklch(0.60 0.0178 173.94)",
+          "oklch(0.72 0.0178 173.94)",
+          "oklch(0.84 0.0114 173.94)",
+          "oklch(0.95 0.0036 173.94)"
+        ]
+      },
+      "focus-ring": {
+        "role": "primary",
+        "displayName": "浅色 focus-ring",
+        "tonalRamp": [
+          "oklch(0.15 0.0111 175.21)",
+          "oklch(0.25 0.0333 175.21)",
+          "oklch(0.36 0.0578 175.21)",
+          "oklch(0.47 0.0823 175.21)",
+          "oklch(0.60 0.0889 175.21)",
+          "oklch(0.72 0.0889 175.21)",
+          "oklch(0.84 0.0569 175.21)",
+          "oklch(0.95 0.0178 175.21)"
+        ]
+      },
+      "status-pass": {
+        "role": "status",
+        "displayName": "浅色 status-pass",
+        "tonalRamp": [
+          "oklch(0.15 0.0113 166.30)",
+          "oklch(0.25 0.0339 166.30)",
+          "oklch(0.36 0.0588 166.30)",
+          "oklch(0.47 0.0837 166.30)",
+          "oklch(0.60 0.0904 166.30)",
+          "oklch(0.72 0.0904 166.30)",
+          "oklch(0.84 0.0579 166.30)",
+          "oklch(0.95 0.0181 166.30)"
+        ]
+      },
+      "status-violation": {
+        "role": "status",
+        "displayName": "浅色 status-violation",
+        "tonalRamp": [
+          "oklch(0.15 0.0195 22.51)",
+          "oklch(0.25 0.0586 22.51)",
+          "oklch(0.36 0.1015 22.51)",
+          "oklch(0.47 0.1445 22.51)",
+          "oklch(0.60 0.1562 22.51)",
+          "oklch(0.72 0.1562 22.51)",
+          "oklch(0.84 0.1000 22.51)",
+          "oklch(0.95 0.0312 22.51)"
+        ]
+      },
+      "status-na": {
+        "role": "status",
+        "displayName": "浅色 status-na",
+        "tonalRamp": [
+          "oklch(0.15 0.0025 234.80)",
+          "oklch(0.25 0.0075 234.80)",
+          "oklch(0.36 0.0131 234.80)",
+          "oklch(0.47 0.0186 234.80)",
+          "oklch(0.60 0.0201 234.80)",
+          "oklch(0.72 0.0201 234.80)",
+          "oklch(0.84 0.0129 234.80)",
+          "oklch(0.95 0.0040 234.80)"
+        ]
+      },
+      "status-not-run": {
+        "role": "status",
+        "displayName": "浅色 status-not-run",
+        "tonalRamp": [
+          "oklch(0.15 0.0135 74.71)",
+          "oklch(0.25 0.0404 74.71)",
+          "oklch(0.36 0.0701 74.71)",
+          "oklch(0.47 0.0997 74.71)",
+          "oklch(0.60 0.1078 74.71)",
+          "oklch(0.72 0.1078 74.71)",
+          "oklch(0.84 0.0690 74.71)",
+          "oklch(0.95 0.0216 74.71)"
+        ]
+      },
+      "status-info": {
+        "role": "status",
+        "displayName": "浅色 status-info",
+        "tonalRamp": [
+          "oklch(0.15 0.0110 250.30)",
+          "oklch(0.25 0.0331 250.30)",
+          "oklch(0.36 0.0574 250.30)",
+          "oklch(0.47 0.0817 250.30)",
+          "oklch(0.60 0.0883 250.30)",
+          "oklch(0.72 0.0883 250.30)",
+          "oklch(0.84 0.0565 250.30)",
+          "oklch(0.95 0.0177 250.30)"
+        ]
+      },
+      "graph-entity": {
+        "role": "graph",
+        "displayName": "浅色 graph-entity",
+        "tonalRamp": [
+          "oklch(0.15 0.0098 175.94)",
+          "oklch(0.25 0.0295 175.94)",
+          "oklch(0.36 0.0512 175.94)",
+          "oklch(0.47 0.0728 175.94)",
+          "oklch(0.60 0.0787 175.94)",
+          "oklch(0.72 0.0787 175.94)",
+          "oklch(0.84 0.0504 175.94)",
+          "oklch(0.95 0.0157 175.94)"
+        ]
+      },
+      "graph-relation": {
+        "role": "graph",
+        "displayName": "浅色 graph-relation",
+        "tonalRamp": [
+          "oklch(0.15 0.0100 256.34)",
+          "oklch(0.25 0.0300 256.34)",
+          "oklch(0.36 0.0520 256.34)",
+          "oklch(0.47 0.0740 256.34)",
+          "oklch(0.60 0.0800 256.34)",
+          "oklch(0.72 0.0800 256.34)",
+          "oklch(0.84 0.0512 256.34)",
+          "oklch(0.95 0.0160 256.34)"
+        ]
+      },
+      "graph-derived-color": {
+        "role": "graph",
+        "displayName": "浅色 graph-derived-color",
+        "tonalRamp": [
+          "oklch(0.15 0.0115 308.65)",
+          "oklch(0.25 0.0345 308.65)",
+          "oklch(0.36 0.0597 308.65)",
+          "oklch(0.47 0.0850 308.65)",
+          "oklch(0.60 0.0919 308.65)",
+          "oklch(0.72 0.0919 308.65)",
+          "oklch(0.84 0.0588 308.65)",
+          "oklch(0.95 0.0184 308.65)"
+        ]
+      },
+      "graph-evidence": {
+        "role": "graph",
+        "displayName": "浅色 graph-evidence",
+        "tonalRamp": [
+          "oklch(0.15 0.0088 82.02)",
+          "oklch(0.25 0.0263 82.02)",
+          "oklch(0.36 0.0455 82.02)",
+          "oklch(0.47 0.0648 82.02)",
+          "oklch(0.60 0.0701 82.02)",
+          "oklch(0.72 0.0701 82.02)",
+          "oklch(0.84 0.0448 82.02)",
+          "oklch(0.95 0.0140 82.02)"
+        ]
+      },
+      "graph-quarantine": {
+        "role": "graph",
+        "displayName": "浅色 graph-quarantine",
+        "tonalRamp": [
+          "oklch(0.15 0.0132 74.70)",
+          "oklch(0.25 0.0395 74.70)",
+          "oklch(0.36 0.0685 74.70)",
+          "oklch(0.47 0.0975 74.70)",
+          "oklch(0.60 0.1054 74.70)",
+          "oklch(0.72 0.1054 74.70)",
+          "oklch(0.84 0.0675 74.70)",
+          "oklch(0.95 0.0211 74.70)"
+        ]
+      },
+      "graph-current": {
+        "role": "graph",
+        "displayName": "浅色 graph-current",
+        "tonalRamp": [
+          "oklch(0.15 0.0111 175.21)",
+          "oklch(0.25 0.0333 175.21)",
+          "oklch(0.36 0.0578 175.21)",
+          "oklch(0.47 0.0823 175.21)",
+          "oklch(0.60 0.0889 175.21)",
+          "oklch(0.72 0.0889 175.21)",
+          "oklch(0.84 0.0569 175.21)",
+          "oklch(0.95 0.0178 175.21)"
+        ]
+      },
+      "semantic-ai": {
+        "role": "accent",
+        "displayName": "浅色 semantic-ai",
+        "tonalRamp": [
+          "oklch(0.15 0.0115 301.64)",
+          "oklch(0.25 0.0345 301.64)",
+          "oklch(0.36 0.0597 301.64)",
+          "oklch(0.47 0.0850 301.64)",
+          "oklch(0.60 0.0919 301.64)",
+          "oklch(0.72 0.0919 301.64)",
+          "oklch(0.84 0.0588 301.64)",
+          "oklch(0.95 0.0184 301.64)"
+        ]
+      },
+      "semantic-ai-soft": {
+        "role": "accent",
+        "displayName": "浅色 semantic-ai-soft",
+        "tonalRamp": [
+          "oklch(0.15 0.0017 304.14)",
+          "oklch(0.25 0.0052 304.14)",
+          "oklch(0.36 0.0091 304.14)",
+          "oklch(0.47 0.0129 304.14)",
+          "oklch(0.60 0.0139 304.14)",
+          "oklch(0.72 0.0139 304.14)",
+          "oklch(0.84 0.0089 304.14)",
+          "oklch(0.95 0.0028 304.14)"
+        ]
+      },
+      "dark-surface-background": {
+        "role": "neutral",
+        "displayName": "深色 surface-background",
+        "tonalRamp": [
+          "oklch(0.15 0.0011 223.89)",
+          "oklch(0.25 0.0032 223.89)",
+          "oklch(0.36 0.0055 223.89)",
+          "oklch(0.47 0.0079 223.89)",
+          "oklch(0.60 0.0085 223.89)",
+          "oklch(0.72 0.0085 223.89)",
+          "oklch(0.84 0.0055 223.89)",
+          "oklch(0.95 0.0017 223.89)"
+        ]
+      },
+      "dark-surface-panel": {
+        "role": "neutral",
+        "displayName": "深色 surface-panel",
+        "tonalRamp": [
+          "oklch(0.15 0.0013 216.89)",
+          "oklch(0.25 0.0040 216.89)",
+          "oklch(0.36 0.0070 216.89)",
+          "oklch(0.47 0.0099 216.89)",
+          "oklch(0.60 0.0107 216.89)",
+          "oklch(0.72 0.0107 216.89)",
+          "oklch(0.84 0.0069 216.89)",
+          "oklch(0.95 0.0021 216.89)"
+        ]
+      },
+      "dark-surface-raised": {
+        "role": "neutral",
+        "displayName": "深色 surface-raised",
+        "tonalRamp": [
+          "oklch(0.15 0.0016 222.46)",
+          "oklch(0.25 0.0047 222.46)",
+          "oklch(0.36 0.0081 222.46)",
+          "oklch(0.47 0.0115 222.46)",
+          "oklch(0.60 0.0124 222.46)",
+          "oklch(0.72 0.0124 222.46)",
+          "oklch(0.84 0.0079 222.46)",
+          "oklch(0.95 0.0025 222.46)"
+        ]
+      },
+      "dark-surface-overlay": {
+        "role": "neutral",
+        "displayName": "深色 surface-overlay",
+        "tonalRamp": [
+          "oklch(0.15 0.0016 222.46)",
+          "oklch(0.25 0.0047 222.46)",
+          "oklch(0.36 0.0081 222.46)",
+          "oklch(0.47 0.0115 222.46)",
+          "oklch(0.60 0.0124 222.46)",
+          "oklch(0.72 0.0124 222.46)",
+          "oklch(0.84 0.0079 222.46)",
+          "oklch(0.95 0.0025 222.46)"
+        ]
+      },
+      "dark-surface-inset": {
+        "role": "neutral",
+        "displayName": "深色 surface-inset",
+        "tonalRamp": [
+          "oklch(0.15 0.0012 220.03)",
+          "oklch(0.25 0.0037 220.03)",
+          "oklch(0.36 0.0065 220.03)",
+          "oklch(0.47 0.0092 220.03)",
+          "oklch(0.60 0.0099 220.03)",
+          "oklch(0.72 0.0099 220.03)",
+          "oklch(0.84 0.0064 220.03)",
+          "oklch(0.95 0.0020 220.03)"
+        ]
+      },
+      "dark-surface-muted": {
+        "role": "neutral",
+        "displayName": "深色 surface-muted",
+        "tonalRamp": [
+          "oklch(0.15 0.0016 222.47)",
+          "oklch(0.25 0.0047 222.47)",
+          "oklch(0.36 0.0081 222.47)",
+          "oklch(0.47 0.0115 222.47)",
+          "oklch(0.60 0.0124 222.47)",
+          "oklch(0.72 0.0124 222.47)",
+          "oklch(0.84 0.0080 222.47)",
+          "oklch(0.95 0.0025 222.47)"
+        ]
+      },
+      "dark-surface-hover": {
+        "role": "neutral",
+        "displayName": "深色 surface-hover",
+        "tonalRamp": [
+          "oklch(0.15 0.0019 209.84)",
+          "oklch(0.25 0.0057 209.84)",
+          "oklch(0.36 0.0098 209.84)",
+          "oklch(0.47 0.0140 209.84)",
+          "oklch(0.60 0.0151 209.84)",
+          "oklch(0.72 0.0151 209.84)",
+          "oklch(0.84 0.0097 209.84)",
+          "oklch(0.95 0.0030 209.84)"
+        ]
+      },
+      "dark-surface-selected": {
+        "role": "neutral",
+        "displayName": "深色 surface-selected",
+        "tonalRamp": [
+          "oklch(0.15 0.0045 173.16)",
+          "oklch(0.25 0.0136 173.16)",
+          "oklch(0.36 0.0235 173.16)",
+          "oklch(0.47 0.0335 173.16)",
+          "oklch(0.60 0.0362 173.16)",
+          "oklch(0.72 0.0362 173.16)",
+          "oklch(0.84 0.0232 173.16)",
+          "oklch(0.95 0.0072 173.16)"
+        ]
+      },
+      "dark-surface-input": {
+        "role": "neutral",
+        "displayName": "深色 surface-input",
+        "tonalRamp": [
+          "oklch(0.15 0.0015 214.59)",
+          "oklch(0.25 0.0045 214.59)",
+          "oklch(0.36 0.0079 214.59)",
+          "oklch(0.47 0.0112 214.59)",
+          "oklch(0.60 0.0121 214.59)",
+          "oklch(0.72 0.0121 214.59)",
+          "oklch(0.84 0.0078 214.59)",
+          "oklch(0.95 0.0024 214.59)"
+        ]
+      },
+      "dark-surface-canvas": {
+        "role": "neutral",
+        "displayName": "深色 surface-canvas",
+        "tonalRamp": [
+          "oklch(0.15 0.0014 216.96)",
+          "oklch(0.25 0.0041 216.96)",
+          "oklch(0.36 0.0071 216.96)",
+          "oklch(0.47 0.0101 216.96)",
+          "oklch(0.60 0.0110 216.96)",
+          "oklch(0.72 0.0110 216.96)",
+          "oklch(0.84 0.0070 216.96)",
+          "oklch(0.95 0.0022 216.96)"
+        ]
+      },
+      "dark-foreground-primary": {
+        "role": "neutral",
+        "displayName": "深色 foreground-primary",
+        "tonalRamp": [
+          "oklch(0.15 0.0009 186.88)",
+          "oklch(0.25 0.0028 186.88)",
+          "oklch(0.36 0.0049 186.88)",
+          "oklch(0.47 0.0070 186.88)",
+          "oklch(0.60 0.0076 186.88)",
+          "oklch(0.72 0.0076 186.88)",
+          "oklch(0.84 0.0049 186.88)",
+          "oklch(0.95 0.0015 186.88)"
+        ]
+      },
+      "dark-foreground-secondary": {
+        "role": "neutral",
+        "displayName": "深色 foreground-secondary",
+        "tonalRamp": [
+          "oklch(0.15 0.0015 184.01)",
+          "oklch(0.25 0.0046 184.01)",
+          "oklch(0.36 0.0080 184.01)",
+          "oklch(0.47 0.0114 184.01)",
+          "oklch(0.60 0.0124 184.01)",
+          "oklch(0.72 0.0124 184.01)",
+          "oklch(0.84 0.0079 184.01)",
+          "oklch(0.95 0.0025 184.01)"
+        ]
+      },
+      "dark-foreground-muted": {
+        "role": "neutral",
+        "displayName": "深色 foreground-muted",
+        "tonalRamp": [
+          "oklch(0.15 0.0018 191.27)",
+          "oklch(0.25 0.0055 191.27)",
+          "oklch(0.36 0.0095 191.27)",
+          "oklch(0.47 0.0136 191.27)",
+          "oklch(0.60 0.0147 191.27)",
+          "oklch(0.72 0.0147 191.27)",
+          "oklch(0.84 0.0094 191.27)",
+          "oklch(0.95 0.0029 191.27)"
+        ]
+      },
+      "dark-foreground-disabled": {
+        "role": "neutral",
+        "displayName": "深色 foreground-disabled",
+        "tonalRamp": [
+          "oklch(0.15 0.0024 192.04)",
+          "oklch(0.25 0.0071 192.04)",
+          "oklch(0.36 0.0123 192.04)",
+          "oklch(0.47 0.0175 192.04)",
+          "oklch(0.60 0.0189 192.04)",
+          "oklch(0.72 0.0189 192.04)",
+          "oklch(0.84 0.0121 192.04)",
+          "oklch(0.95 0.0038 192.04)"
+        ]
+      },
+      "dark-action-primary": {
+        "role": "primary",
+        "displayName": "深色 action-primary",
+        "tonalRamp": [
+          "oklch(0.15 0.0093 169.30)",
+          "oklch(0.25 0.0280 169.30)",
+          "oklch(0.36 0.0486 169.30)",
+          "oklch(0.47 0.0692 169.30)",
+          "oklch(0.60 0.0748 169.30)",
+          "oklch(0.72 0.0748 169.30)",
+          "oklch(0.84 0.0479 169.30)",
+          "oklch(0.95 0.0150 169.30)"
+        ]
+      },
+      "dark-action-hover": {
+        "role": "primary",
+        "displayName": "深色 action-hover",
+        "tonalRamp": [
+          "oklch(0.15 0.0079 168.94)",
+          "oklch(0.25 0.0236 168.94)",
+          "oklch(0.36 0.0409 168.94)",
+          "oklch(0.47 0.0582 168.94)",
+          "oklch(0.60 0.0629 168.94)",
+          "oklch(0.72 0.0629 168.94)",
+          "oklch(0.84 0.0402 168.94)",
+          "oklch(0.95 0.0126 168.94)"
+        ]
+      },
+      "dark-action-pressed": {
+        "role": "primary",
+        "displayName": "深色 action-pressed",
+        "tonalRamp": [
+          "oklch(0.15 0.0109 170.36)",
+          "oklch(0.25 0.0326 170.36)",
+          "oklch(0.36 0.0565 170.36)",
+          "oklch(0.47 0.0804 170.36)",
+          "oklch(0.60 0.0869 170.36)",
+          "oklch(0.72 0.0869 170.36)",
+          "oklch(0.84 0.0556 170.36)",
+          "oklch(0.95 0.0174 170.36)"
+        ]
+      },
+      "dark-action-foreground": {
+        "role": "primary",
+        "displayName": "深色 action-foreground",
+        "tonalRamp": [
+          "oklch(0.15 0.0045 165.01)",
+          "oklch(0.25 0.0134 165.01)",
+          "oklch(0.36 0.0233 165.01)",
+          "oklch(0.47 0.0332 165.01)",
+          "oklch(0.60 0.0358 165.01)",
+          "oklch(0.72 0.0358 165.01)",
+          "oklch(0.84 0.0229 165.01)",
+          "oklch(0.95 0.0072 165.01)"
+        ]
+      },
+      "dark-action-soft": {
+        "role": "primary",
+        "displayName": "深色 action-soft",
+        "tonalRamp": [
+          "oklch(0.15 0.0045 170.05)",
+          "oklch(0.25 0.0135 170.05)",
+          "oklch(0.36 0.0234 170.05)",
+          "oklch(0.47 0.0334 170.05)",
+          "oklch(0.60 0.0361 170.05)",
+          "oklch(0.72 0.0361 170.05)",
+          "oklch(0.84 0.0231 170.05)",
+          "oklch(0.95 0.0072 170.05)"
+        ]
+      },
+      "dark-border-default": {
+        "role": "neutral",
+        "displayName": "深色 border-default",
+        "tonalRamp": [
+          "oklch(0.15 0.0020 208.75)",
+          "oklch(0.25 0.0060 208.75)",
+          "oklch(0.36 0.0104 208.75)",
+          "oklch(0.47 0.0148 208.75)",
+          "oklch(0.60 0.0160 208.75)",
+          "oklch(0.72 0.0160 208.75)",
+          "oklch(0.84 0.0103 208.75)",
+          "oklch(0.95 0.0032 208.75)"
+        ]
+      },
+      "dark-border-muted": {
+        "role": "neutral",
+        "displayName": "深色 border-muted",
+        "tonalRamp": [
+          "oklch(0.15 0.0017 211.10)",
+          "oklch(0.25 0.0052 211.10)",
+          "oklch(0.36 0.0090 211.10)",
+          "oklch(0.47 0.0129 211.10)",
+          "oklch(0.60 0.0139 211.10)",
+          "oklch(0.72 0.0139 211.10)",
+          "oklch(0.84 0.0089 211.10)",
+          "oklch(0.95 0.0028 211.10)"
+        ]
+      },
+      "dark-border-emphasis": {
+        "role": "neutral",
+        "displayName": "深色 border-emphasis",
+        "tonalRamp": [
+          "oklch(0.15 0.0036 177.44)",
+          "oklch(0.25 0.0108 177.44)",
+          "oklch(0.36 0.0188 177.44)",
+          "oklch(0.47 0.0267 177.44)",
+          "oklch(0.60 0.0289 177.44)",
+          "oklch(0.72 0.0289 177.44)",
+          "oklch(0.84 0.0185 177.44)",
+          "oklch(0.95 0.0058 177.44)"
+        ]
+      },
+      "dark-focus-ring": {
+        "role": "primary",
+        "displayName": "深色 focus-ring",
+        "tonalRamp": [
+          "oklch(0.15 0.0093 169.30)",
+          "oklch(0.25 0.0280 169.30)",
+          "oklch(0.36 0.0486 169.30)",
+          "oklch(0.47 0.0692 169.30)",
+          "oklch(0.60 0.0748 169.30)",
+          "oklch(0.72 0.0748 169.30)",
+          "oklch(0.84 0.0479 169.30)",
+          "oklch(0.95 0.0150 169.30)"
+        ]
+      },
+      "dark-status-pass": {
+        "role": "status",
+        "displayName": "深色 status-pass",
+        "tonalRamp": [
+          "oklch(0.15 0.0103 160.93)",
+          "oklch(0.25 0.0309 160.93)",
+          "oklch(0.36 0.0535 160.93)",
+          "oklch(0.47 0.0762 160.93)",
+          "oklch(0.60 0.0823 160.93)",
+          "oklch(0.72 0.0823 160.93)",
+          "oklch(0.84 0.0527 160.93)",
+          "oklch(0.95 0.0165 160.93)"
+        ]
+      },
+      "dark-status-violation": {
+        "role": "status",
+        "displayName": "深色 status-violation",
+        "tonalRamp": [
+          "oklch(0.15 0.0128 16.63)",
+          "oklch(0.25 0.0383 16.63)",
+          "oklch(0.36 0.0664 16.63)",
+          "oklch(0.47 0.0944 16.63)",
+          "oklch(0.60 0.1021 16.63)",
+          "oklch(0.72 0.1021 16.63)",
+          "oklch(0.84 0.0653 16.63)",
+          "oklch(0.95 0.0204 16.63)"
+        ]
+      },
+      "dark-status-na": {
+        "role": "status",
+        "displayName": "深色 status-na",
+        "tonalRamp": [
+          "oklch(0.15 0.0018 191.27)",
+          "oklch(0.25 0.0055 191.27)",
+          "oklch(0.36 0.0095 191.27)",
+          "oklch(0.47 0.0136 191.27)",
+          "oklch(0.60 0.0147 191.27)",
+          "oklch(0.72 0.0147 191.27)",
+          "oklch(0.84 0.0094 191.27)",
+          "oklch(0.95 0.0029 191.27)"
+        ]
+      },
+      "dark-status-not-run": {
+        "role": "status",
+        "displayName": "深色 status-not-run",
+        "tonalRamp": [
+          "oklch(0.15 0.0121 83.82)",
+          "oklch(0.25 0.0364 83.82)",
+          "oklch(0.36 0.0632 83.82)",
+          "oklch(0.47 0.0899 83.82)",
+          "oklch(0.60 0.0972 83.82)",
+          "oklch(0.72 0.0972 83.82)",
+          "oklch(0.84 0.0622 83.82)",
+          "oklch(0.95 0.0194 83.82)"
+        ]
+      },
+      "dark-status-info": {
+        "role": "status",
+        "displayName": "深色 status-info",
+        "tonalRamp": [
+          "oklch(0.15 0.0075 253.17)",
+          "oklch(0.25 0.0226 253.17)",
+          "oklch(0.36 0.0392 253.17)",
+          "oklch(0.47 0.0558 253.17)",
+          "oklch(0.60 0.0604 253.17)",
+          "oklch(0.72 0.0604 253.17)",
+          "oklch(0.84 0.0386 253.17)",
+          "oklch(0.95 0.0121 253.17)"
+        ]
+      },
+      "dark-graph-entity": {
+        "role": "graph",
+        "displayName": "深色 graph-entity",
+        "tonalRamp": [
+          "oklch(0.15 0.0089 171.47)",
+          "oklch(0.25 0.0268 171.47)",
+          "oklch(0.36 0.0465 171.47)",
+          "oklch(0.47 0.0662 171.47)",
+          "oklch(0.60 0.0715 171.47)",
+          "oklch(0.72 0.0715 171.47)",
+          "oklch(0.84 0.0458 171.47)",
+          "oklch(0.95 0.0143 171.47)"
+        ]
+      },
+      "dark-graph-relation": {
+        "role": "graph",
+        "displayName": "深色 graph-relation",
+        "tonalRamp": [
+          "oklch(0.15 0.0075 257.19)",
+          "oklch(0.25 0.0226 257.19)",
+          "oklch(0.36 0.0392 257.19)",
+          "oklch(0.47 0.0558 257.19)",
+          "oklch(0.60 0.0603 257.19)",
+          "oklch(0.72 0.0603 257.19)",
+          "oklch(0.84 0.0386 257.19)",
+          "oklch(0.95 0.0121 257.19)"
+        ]
+      },
+      "dark-graph-derived-color": {
+        "role": "graph",
+        "displayName": "深色 graph-derived-color",
+        "tonalRamp": [
+          "oklch(0.15 0.0101 308.11)",
+          "oklch(0.25 0.0304 308.11)",
+          "oklch(0.36 0.0528 308.11)",
+          "oklch(0.47 0.0751 308.11)",
+          "oklch(0.60 0.0812 308.11)",
+          "oklch(0.72 0.0812 308.11)",
+          "oklch(0.84 0.0520 308.11)",
+          "oklch(0.95 0.0162 308.11)"
+        ]
+      },
+      "dark-graph-evidence": {
+        "role": "graph",
+        "displayName": "深色 graph-evidence",
+        "tonalRamp": [
+          "oklch(0.15 0.0097 86.21)",
+          "oklch(0.25 0.0290 86.21)",
+          "oklch(0.36 0.0502 86.21)",
+          "oklch(0.47 0.0715 86.21)",
+          "oklch(0.60 0.0773 86.21)",
+          "oklch(0.72 0.0773 86.21)",
+          "oklch(0.84 0.0495 86.21)",
+          "oklch(0.95 0.0155 86.21)"
+        ]
+      },
+      "dark-graph-quarantine": {
+        "role": "graph",
+        "displayName": "深色 graph-quarantine",
+        "tonalRamp": [
+          "oklch(0.15 0.0121 83.82)",
+          "oklch(0.25 0.0364 83.82)",
+          "oklch(0.36 0.0632 83.82)",
+          "oklch(0.47 0.0899 83.82)",
+          "oklch(0.60 0.0972 83.82)",
+          "oklch(0.72 0.0972 83.82)",
+          "oklch(0.84 0.0622 83.82)",
+          "oklch(0.95 0.0194 83.82)"
+        ]
+      },
+      "dark-graph-current": {
+        "role": "graph",
+        "displayName": "深色 graph-current",
+        "tonalRamp": [
+          "oklch(0.15 0.0093 169.30)",
+          "oklch(0.25 0.0280 169.30)",
+          "oklch(0.36 0.0486 169.30)",
+          "oklch(0.47 0.0692 169.30)",
+          "oklch(0.60 0.0748 169.30)",
+          "oklch(0.72 0.0748 169.30)",
+          "oklch(0.84 0.0479 169.30)",
+          "oklch(0.95 0.0150 169.30)"
+        ]
+      },
+      "dark-semantic-ai": {
+        "role": "accent",
+        "displayName": "深色 semantic-ai",
+        "tonalRamp": [
+          "oklch(0.15 0.0097 306.51)",
+          "oklch(0.25 0.0290 306.51)",
+          "oklch(0.36 0.0503 306.51)",
+          "oklch(0.47 0.0716 306.51)",
+          "oklch(0.60 0.0774 306.51)",
+          "oklch(0.72 0.0774 306.51)",
+          "oklch(0.84 0.0495 306.51)",
+          "oklch(0.95 0.0155 306.51)"
+        ]
+      },
+      "dark-semantic-ai-soft": {
+        "role": "accent",
+        "displayName": "深色 semantic-ai-soft",
+        "tonalRamp": [
+          "oklch(0.15 0.0046 302.65)",
+          "oklch(0.25 0.0137 302.65)",
+          "oklch(0.36 0.0238 302.65)",
+          "oklch(0.47 0.0339 302.65)",
+          "oklch(0.60 0.0366 302.65)",
+          "oklch(0.72 0.0366 302.65)",
+          "oklch(0.84 0.0234 302.65)",
+          "oklch(0.95 0.0073 302.65)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "页面标题",
+        "purpose": "h1；窄屏全局降为23px。"
+      },
+      "body": {
+        "displayName": "正文",
+        "purpose": "业务正文；表格使用独立13px角色。"
+      },
+      "mono": {
+        "displayName": "标识与版本",
+        "purpose": "生产等宽字体栈及 tabular nums。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay-light",
+        "value": "0 14px 48px rgb(24 42 36 / 16%)",
+        "purpose": "浅色 Dialog / toast。"
+      },
+      {
+        "name": "overlay-dark",
+        "value": "0 14px 48px rgb(0 0 0 / 32%)",
+        "purpose": "深色 Dialog / toast。"
+      },
+      {
+        "name": "review-trigger",
+        "value": "0 2px 8px rgb(20 38 30 / 5%)",
+        "purpose": "原型演示入口的局部轻阴影。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "duration-fast",
+        "value": "160ms",
+        "purpose": "原型快速状态 token。"
+      },
+      {
+        "name": "control-state",
+        "value": "170ms",
+        "purpose": "普通按钮、链接、菜单箭头的状态过渡。"
+      },
+      {
+        "name": "mobile-navigation",
+        "value": "180ms",
+        "purpose": "移动侧栏 transform。"
+      },
+      {
+        "name": "dialog-primitive",
+        "value": "100ms",
+        "purpose": "生产 Dialog primitive 开关动画。"
+      },
+      {
+        "name": "skeleton",
+        "value": "1.5s ease-in-out infinite alternate",
+        "purpose": "加载骨架；reduced-motion 时禁用。"
+      },
+      {
+        "name": "spinner",
+        "value": "1s linear infinite",
+        "purpose": "运行状态；reduced-motion 时禁用。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "shell-wide-min",
+        "value": "1700px"
+      },
+      {
+        "name": "shell-medium-max",
+        "value": "1279px"
+      },
+      {
+        "name": "dashboard-stack-max",
+        "value": "1023px"
+      },
+      {
+        "name": "mobile-navigation-max",
+        "value": "767px"
+      },
+      {
+        "name": "visual-panel-tight-max",
+        "value": "1280px"
+      },
+      {
+        "name": "visual-pane-switch-max",
+        "value": "1100px"
+      },
+      {
+        "name": "integration-stack-max",
+        "value": "1200px"
+      },
+      {
+        "name": "integration-narrow-max",
+        "value": "600px"
+      },
+      {
+        "name": "designer-canvas-narrow-max",
+        "value": "700px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "description": "现有 Button 变体的静态样式预览，行为仍由 Vue 组件负责。",
+      "html": "<button class=\"ds-button-primary\" type=\"button\">保存草稿</button>",
+      "css": ".ds-button-primary{font:500 14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 10px;border-radius:var(--radius-control,7px);border:1px solid transparent;cursor:pointer;transition:background 170ms,color 170ms,border-color 170ms;background:var(--action-primary,#147461);color:var(--action-foreground,#fff);}.ds-button-primary:hover{background:var(--action-hover,#0d6150);}.ds-button-primary:active{transform:translateY(1px);background:var(--action-pressed,#0b5144);}.ds-button-primary:focus-visible{outline:2px solid var(--focus-ring,#147461);outline-offset:3px;}.ds-button-primary:disabled{opacity:.48;cursor:not-allowed;pointer-events:none;}@media(prefers-reduced-motion:reduce){.ds-button-primary{transition:none;}}",
+      "refersTo": "button-primary"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "description": "现有 Button 变体的静态样式预览，行为仍由 Vue 组件负责。",
+      "html": "<button class=\"ds-button-outline\" type=\"button\">保存草稿</button>",
+      "css": ".ds-button-outline{font:500 14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 10px;border-radius:var(--radius-control,7px);border:1px solid transparent;cursor:pointer;transition:background 170ms,color 170ms,border-color 170ms;background:var(--background,#f7f8fa);color:var(--foreground-primary,#232b2b);border-color:var(--border-default,#dfe4e5);}.ds-button-outline:hover{background:var(--surface-muted,#f5f6f7);}.ds-button-outline:active{transform:translateY(1px);}.ds-button-outline:focus-visible{outline:2px solid var(--focus-ring,#147461);outline-offset:3px;}.ds-button-outline:disabled{opacity:.48;cursor:not-allowed;pointer-events:none;}@media(prefers-reduced-motion:reduce){.ds-button-outline{transition:none;}}",
+      "refersTo": "button-outline"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "description": "现有 Button 变体的静态样式预览，行为仍由 Vue 组件负责。",
+      "html": "<button class=\"ds-button-ghost\" type=\"button\">保存草稿</button>",
+      "css": ".ds-button-ghost{font:500 14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 10px;border-radius:var(--radius-control,7px);border:1px solid transparent;cursor:pointer;transition:background 170ms,color 170ms,border-color 170ms;background:transparent;color:var(--foreground-primary,#232b2b);}.ds-button-ghost:hover{background:var(--surface-muted,#f5f6f7);}.ds-button-ghost:active{transform:translateY(1px);}.ds-button-ghost:focus-visible{outline:2px solid var(--focus-ring,#147461);outline-offset:3px;}.ds-button-ghost:disabled{opacity:.48;cursor:not-allowed;pointer-events:none;}@media(prefers-reduced-motion:reduce){.ds-button-ghost{transition:none;}}",
+      "refersTo": "button-ghost"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "description": "现有 Button 变体的静态样式预览，行为仍由 Vue 组件负责。",
+      "html": "<button class=\"ds-button-destructive\" type=\"button\">保存草稿</button>",
+      "css": ".ds-button-destructive{font:500 14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 10px;border-radius:var(--radius-control,7px);border:1px solid transparent;cursor:pointer;transition:background 170ms,color 170ms,border-color 170ms;background:color-mix(in srgb,var(--status-violation,#ba4144) 10%,transparent);color:var(--status-violation,#ba4144);}.ds-button-destructive:hover{background:color-mix(in srgb,var(--status-violation,#ba4144) 20%,transparent);}.ds-button-destructive:active{transform:translateY(1px);}.ds-button-destructive:focus-visible{outline:2px solid var(--focus-ring,#147461);outline-offset:3px;}.ds-button-destructive:disabled{opacity:.48;cursor:not-allowed;pointer-events:none;}@media(prefers-reduced-motion:reduce){.ds-button-destructive{transition:none;}}"
+    },
+    {
+      "name": "Link Button",
+      "kind": "button",
+      "description": "现有 Button 变体的静态样式预览，行为仍由 Vue 组件负责。",
+      "html": "<button class=\"ds-button-link\" type=\"button\">保存草稿</button>",
+      "css": ".ds-button-link{font:500 14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 10px;border-radius:var(--radius-control,7px);border:1px solid transparent;cursor:pointer;transition:background 170ms,color 170ms,border-color 170ms;background:transparent;color:var(--action-primary,#147461);}.ds-button-link:hover{text-decoration:underline;text-underline-offset:4px;}.ds-button-link:active{transform:translateY(1px);}.ds-button-link:focus-visible{outline:2px solid var(--focus-ring,#147461);outline-offset:3px;}.ds-button-link:disabled{opacity:.48;cursor:not-allowed;pointer-events:none;}@media(prefers-reduced-motion:reduce){.ds-button-link{transition:none;}}",
+      "refersTo": "button-link"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Input 默认、聚焦、禁用及校验失败样式。",
+      "html": "<label class=\"ds-field\">名称<input class=\"ds-input\" placeholder=\"输入资源名称\" /></label>",
+      "css": ".ds-field{display:grid;gap:8px;font:500 13px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;color:var(--foreground-primary,#232b2b);}.ds-input{height:36px;min-width:0;padding:4px 10px;border:1px solid var(--border-default,#dfe4e5);border-radius:var(--radius-control,7px);font:400 14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;color:var(--foreground-primary,#232b2b);background:transparent;caret-color:var(--action-primary,#147461);}.ds-input::placeholder{color:var(--foreground-muted,#626d6e);}.ds-input:focus-visible{outline:2px solid var(--focus-ring,#147461);outline-offset:3px;border-color:var(--focus-ring,#147461);}.ds-input:disabled{opacity:.5;cursor:not-allowed;}.ds-input[aria-invalid=true]{border-color:var(--status-violation,#ba4144);}@media(prefers-reduced-motion:reduce){.ds-input{transition:none;}}"
+    },
+    {
+      "name": "Selected Navigation",
+      "kind": "nav",
+      "refersTo": "nav-selected",
+      "description": "壳层菜单的悬停、选中与键盘焦点。",
+      "html": "<nav aria-label=\"示例导航\"><button class=\"ds-nav\" type=\"button\" aria-current=\"page\">实体类型库</button></nav>",
+      "css": ".ds-nav{display:flex;width:100%;gap:11px;min-height:42px;padding:11px 12px;border:0;border-radius:var(--radius-control,7px);font:400 13px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;text-align:left;cursor:pointer;color:var(--foreground-secondary,#515e5d);background:transparent;transition:background 170ms;}.ds-nav:hover{background:var(--surface-muted,#f5f6f7);}.ds-nav[aria-current=page]{color:var(--action-primary,#147461);background:var(--action-soft,#e9f4ef);font-weight:600;}.ds-nav:focus-visible{outline:2px solid var(--focus-ring,#147461);outline-offset:3px;}@media(prefers-reduced-motion:reduce){.ds-nav{transition:none;}}"
+    },
+    {
+      "name": "PASS Status",
+      "kind": "chip",
+      "refersTo": "status-pass",
+      "description": "状态枚举以图标及文字共同显示；不是可点击按钮。",
+      "html": "<span class=\"ds-status\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m8 12 3 3 5-6\"/></svg>通过</span>",
+      "css": ".ds-status{display:inline-flex;align-items:center;gap:5px;padding:3px 7px;border-radius:5px;white-space:nowrap;font:500 12px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;color:var(--status-pass,#24765a);background:color-mix(in srgb,var(--status-pass,#24765a) 8%,var(--surface-panel,#fff));}"
+    },
+    {
+      "name": "Structural Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "表面及边框的静态预览；示例 padding 来自业务布局，不是全局 panel 固定值。",
+      "html": "<section class=\"ds-panel\"><h2 class=\"ds-title\">属性定义</h2><p class=\"ds-caption\">工作草稿 · 2.4</p></section>",
+      "css": ".ds-panel{padding:20px;border:1px solid var(--border-default,#dfe4e5);border-radius:var(--radius-panel,11px);color:var(--foreground-primary,#232b2b);background:var(--surface-panel,#fff);}.ds-title{margin:0;font:600 17px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;letter-spacing:-.02em;}.ds-caption{margin:8px 0 0;font:400 12px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;color:var(--foreground-muted,#626d6e);}"
+    },
+    {
+      "name": "Validation Callout",
+      "kind": "custom",
+      "description": "局部模拟校验说明，保留 NOT_RUN 的文字含义。",
+      "html": "<div class=\"ds-callout\" role=\"status\">未运行 · 推理器未接入，不能判定通过。</div>",
+      "css": ".ds-callout{display:flex;gap:10px;padding:12px 16px;border:1px solid color-mix(in srgb,var(--status-not-run,#946514) 24%,var(--border-default,#dfe4e5));border-radius:8px;font:400 13px/1.7 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;color:var(--status-not-run,#946514);background:color-mix(in srgb,var(--status-not-run,#946514) 5%,var(--surface-panel,#fff));}"
+    }
+  ],
+  "narrative": {
+    "northStar": "可追溯的知识工作台",
+    "overview": "以继续工作、资产语义和可信证据组织业务信息，保持状态与版本上下文可见。灰白与石墨承载日常操作，青绿强调可执行动作，AI 和图谱分类色承担对应语义。深色通过中性表面的明度区分层级，保持长时间工作所需的克制与密度。",
+    "keyCharacteristics": [
+      "灰白 / 石墨表面与青绿动作色，状态有文字和图标。",
+      "紧凑导航、明确标题与主操作，业务内容保持可追溯上下文。",
+      "表格、表单及画布共用主题，辅助面板按宽度切换。"
+    ],
+    "rules": [],
+    "dos": [
+      "**Do** 以文字、图标和状态色共同表达结果，保留 PASS / VIOLATION / NA / NOT_RUN 四态。",
+      "**Do** 复用现有 Vue primitives 与画布基础能力，保持版本和证据上下文。",
+      "**Do** 将普通滚轮用于画布平移，显式按钮或 Ctrl/⌘ 用于缩放。",
+      "**Do** 对失败保留输入，对草稿离开提供保存、放弃和继续编辑。"
+    ],
+    "donts": [
+      "**Don't** 将模拟连接、运行、AI 采纳或未执行校验写成真实服务通过。",
+      "**Don't** 用整页重渐变、霓虹描边、玻璃表面或装饰性大脑图片替代业务内容。",
+      "**Don't** 将已发布版本与草稿混同，或让上游修改静默影响冻结引用。",
+      "**Don't** 将 20 个常用文字色对通过写成完整 WCAG 验收。"
+    ]
+  }
+}

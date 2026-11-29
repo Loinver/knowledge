@@ -198,33 +198,35 @@ onBeforeUnmount(() => {
     }}</UiAlert>
 
     <div class="ledger-workspace">
-      <aside class="ledger-rail">
-        <div class="ledger-reading">
-          <strong>{{
-            loading || loadError ? t('common.noneValue') : numbers.format(items.length)
-          }}</strong
-          ><span>{{ t('page.namespaces') }}</span>
-        </div>
-        <div class="ledger-reading">
-          <strong>{{
-            loading || loadError
-              ? t('common.noneValue')
-              : numbers.format(items.reduce((sum, ns) => sum + (ns.resource_count ?? 0), 0))
-          }}</strong
-          ><span>{{ t('namespace.resourceCount') }}</span>
-        </div>
-        <div class="ledger-reading">
-          <strong>{{
-            loading || loadError
-              ? t('common.noneValue')
-              : numbers.format(items.filter((ns) => ns.protected).length)
-          }}</strong
-          ><span>{{ t('namespace.protected') }}</span>
-        </div>
-      </aside>
       <div class="ledger-main">
         <UiSpin :show="loading">
           <ListPanel>
+            <template #header>
+              <aside class="ledger-rail">
+                <div class="ledger-reading">
+                  <strong>{{
+                    loading || loadError ? t('common.noneValue') : numbers.format(items.length)
+                  }}</strong
+                  ><span>{{ t('page.namespaces') }}</span>
+                </div>
+                <div class="ledger-reading">
+                  <strong>{{
+                    loading || loadError
+                      ? t('common.noneValue')
+                      : numbers.format(items.reduce((sum, ns) => sum + (ns.resource_count ?? 0), 0))
+                  }}</strong
+                  ><span>{{ t('namespace.resourceCount') }}</span>
+                </div>
+                <div class="ledger-reading">
+                  <strong>{{
+                    loading || loadError
+                      ? t('common.noneValue')
+                      : numbers.format(items.filter((ns) => ns.protected).length)
+                  }}</strong
+                  ><span>{{ t('namespace.protected') }}</span>
+                </div>
+              </aside>
+            </template>
             <template #summary>
               <TableToolbar :loading="loading">
                 <template #summary>

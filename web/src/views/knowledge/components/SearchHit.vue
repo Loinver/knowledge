@@ -14,7 +14,7 @@ const score = (value: number) =>
 </script>
 
 <template>
-  <article class="kb-panel kb-stack" data-testid="kb-search-hit">
+  <article class="kb-panel kb-stack kb-search-hit" data-testid="kb-search-hit">
     <div class="kb-hit-heading">
       <h2 class="kb-wrap" :title="hit.document_name">{{ hit.document_name }}</h2>
       <UiButton secondary size="small" @click="$emit('evidence', $event)">{{
@@ -48,6 +48,14 @@ const score = (value: number) =>
 </template>
 
 <style scoped>
+.kb-search-hit {
+  padding: 20px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-default);
+  border-radius: 0;
+  background: transparent;
+  gap: 12px;
+}
 .kb-hit-heading {
   display: flex;
   justify-content: space-between;
@@ -56,7 +64,7 @@ const score = (value: number) =>
 }
 .kb-hit-heading h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   min-width: 0;
   line-height: 1.55;
 }
@@ -84,7 +92,12 @@ const score = (value: number) =>
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  color: var(--text-secondary);
-  font-size: 11px;
+  color: var(--foreground-muted);
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .kb-hit-heading {
+    flex-wrap: wrap;
+  }
 }
 </style>

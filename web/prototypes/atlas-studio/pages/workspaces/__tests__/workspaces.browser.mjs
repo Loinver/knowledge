@@ -1,0 +1,307 @@
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { after, before, test } from 'node:test'
+
+import { chromium, expect } from '@playwright/test'
+
+const baseUrl = process.env.ATLAS_PROTOTYPE_URL || 'http://127.0.0.1:4317'
+const output = '/private/tmp/atlas-workspaces-browser-validation'
+let browser
+let page
+const errors = []
+const unexpectedRequests = []
+
+before(async () => {
+  await mkdir(output, { recursive: true })
+  browser = await chromium.launch({ headless: true })
+  page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.origin !== new URL(baseUrl).origin || url.pathname.startsWith('/api/'))
+      unexpectedRequests.push(request.url())
+  })
+  await page.goto(`${baseUrl}/#/knowledge-bases`)
+  await expect(page.locator('.knowledge-page h1')).toHaveText('知识库')
+})
+after(async () => {
+  await browser?.close()
+})
+
+async function go(path, selector) {
+  await page.evaluate((value) => {
+    window.location.hash = value
+  }, path)
+  await expect(page.locator(selector)).toBeVisible()
+}
+async function scenario(value, role = 'admin') {
+  await page.getByRole('button', { name: '原型演示', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator(`input[name="review-scenario"][value="${value}"]`).check()
+  await dialog.locator(`input[name="review-role"][value="${role}"]`).check()
+  await dialog.getByRole('button', { name: '应用场景', exact: true }).click()
+  await expect(dialog).toBeHidden()
+}
+async function screenshot(name) {
+  await page.screenshot({ path: `${output}/${name}.png`, fullPage: true, animations: 'disabled' })
+}
+
+test('keyword hits preserve query and scope after closing document evidence', async () => {
+  await page
+    .locator('.collection')
+    .filter({ hasText: '企业知识库' })
+    .getByRole('button', { name: '企业知识库', exact: true })
+    .click()
+  await page.getByRole('button', { name: '检索此知识库', exact: true }).click()
+  await page.locator('#knowledge-query').fill('林语')
+  await page.locator('#knowledge-scope').selectOption('doc-handbook')
+  await page.getByRole('button', { name: '检索', exact: true }).click()
+  await expect(page.locator('.search-result')).toHaveCount(2)
+  await page
+    .locator('.search-result')
+    .first()
+    .getByRole('button', { name: '打开来源与上下文', exact: true })
+    .click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('.selected-evidence')).toContainText('D-001')
+  await expect(dialog.locator('.selected-evidence')).toContainText('lin@example.org')
+  await dialog.getByRole('button', { name: '返回检索结果', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('#knowledge-query')).toHaveValue('林语')
+  await expect(page.locator('#knowledge-scope')).toHaveValue('doc-handbook')
+  await screenshot('knowledge-search-desktop')
+  await page.locator('#knowledge-query').fill('no-such-fragment-XYZ')
+  await page.getByRole('button', { name: '检索', exact: true }).click()
+  await expect(page.locator('.knowledge-page')).toContainText('没有命中的片段')
+})
+
+test('document save failure retains text; indexing makes the new fragment searchable', async () => {
+  await go('/knowledge-bases/kb-manufacturing', '.document-panel')
+  await page.getByRole('button', { name: '添加文档', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('#knowledge-title').fill('评审资料')
+  await dialog.locator('#knowledge-english').fill('Review material')
+  await dialog
+    .locator('#knowledge-content')
+    .fill('原型唯一片段XYZ：林语（EMP-001）参与知识工程项目 P-001。')
+  await dialog
+    .locator('#knowledge-content-en')
+    .fill(
+      'Unique fragment XYZ: Lin Yu (EMP-001) participates in the Knowledge Engineering Project P-001.',
+    )
+  await dialog.locator('#knowledge-fail').check()
+  await dialog.getByRole('button', { name: '添加到索引队列', exact: true }).click()
+  await expect(dialog).toContainText('模拟保存失败')
+  await expect(dialog.locator('#knowledge-content')).toHaveValue(/原型唯一片段XYZ/)
+  await dialog.getByRole('button', { name: '添加到索引队列', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  const row = page.locator('.document-panel tbody tr').filter({ hasText: '评审资料' })
+  await expect(row).toContainText('未运行')
+  await row.getByRole('button', { name: '模拟索引', exact: true }).click()
+  await expect(row).toContainText('运行中')
+  await row.getByRole('button', { name: '完成模拟索引', exact: true }).click()
+  await expect(row).toContainText('成功')
+  await page.getByRole('button', { name: '检索此知识库', exact: true }).click()
+  await page.locator('#knowledge-query').fill('原型唯一片段XYZ')
+  await page.getByRole('button', { name: '检索', exact: true }).click()
+  await expect(page.locator('.search-result')).toHaveCount(1)
+  await expect(page.locator('.search-result')).toContainText('评审资料')
+})
+
+test('profile draft protection, validation, failure retention and user-list synchronization', async () => {
+  await go('/account/profile', '.settings-form')
+  await page.locator('#account-name').fill('林语评审')
+  await page
+    .locator('.account-page .tabs')
+    .getByRole('button', { name: '账户安全', exact: true })
+    .click()
+  const leave = page.getByRole('dialog')
+  await expect(leave).toContainText('有尚未保存的修改')
+  await leave.getByRole('button', { name: '继续编辑', exact: true }).click()
+  await expect(page.locator('#account-name')).toHaveValue('林语评审')
+  await page.locator('#account-name').fill('')
+  await page.getByRole('button', { name: '保存资料', exact: true }).click()
+  await expect(page.locator('#account-name-error')).toBeVisible()
+  await page.locator('#account-name').fill('林语评审')
+  await page.locator('#account-fail').check()
+  await page.getByRole('button', { name: '保存资料', exact: true }).click()
+  await expect(page.locator('.settings-form')).toContainText('模拟保存失败')
+  await expect(page.locator('#account-name')).toHaveValue('林语评审')
+  await page.getByRole('button', { name: '保存资料', exact: true }).click()
+  await expect(page.locator('.settings-form')).toContainText('显示资料已保存')
+  await go('/system/users', '.ledger')
+  await expect(page.locator('.ledger')).toContainText('林语评审')
+})
+
+test('password mismatch and failed submission retain inputs; successful simulation clears passwords', async () => {
+  await go('/account/security', '#account-new-password')
+  await page.locator('#account-old-password').fill('DemoOld123')
+  await page.locator('#account-new-password').fill('DemoNew123')
+  await page.locator('#account-confirm-password').fill('Mismatch123')
+  await page.getByRole('button', { name: '模拟更新密码', exact: true }).click()
+  await expect(page.locator('#account-confirm-error')).toBeVisible()
+  await page.locator('#account-confirm-password').fill('DemoNew123')
+  await page.locator('#account-fail').check()
+  await page.getByRole('button', { name: '模拟更新密码', exact: true }).click()
+  await expect(page.locator('#account-new-password')).toHaveValue('DemoNew123')
+  await page.getByRole('button', { name: '模拟更新密码', exact: true }).click()
+  await expect(page.locator('#account-old-password')).toHaveValue('')
+  await expect(page.locator('#account-new-password')).toHaveValue('')
+  await expect(page.locator('#account-confirm-password')).toHaveValue('')
+  await screenshot('account-security-desktop')
+})
+
+test('system user editing and model configuration use actual controls and update audit records', async () => {
+  await go('/system/users', '.ledger')
+  await page
+    .locator('tbody tr')
+    .filter({ hasText: 'chenzhi' })
+    .getByRole('button', { name: '编辑用户', exact: true })
+    .click()
+  let dialog = page.getByRole('dialog')
+  await dialog.locator('#system-role').selectOption('VIEWER')
+  await dialog.getByRole('button', { name: '保存模拟配置', exact: true }).click()
+  await expect(page.locator('tbody tr').filter({ hasText: 'chenzhi' })).toContainText('查看者')
+  await go('/system/roles', '.capability-table')
+  await page
+    .locator('tbody tr')
+    .filter({ hasText: 'VIEWER' })
+    .getByRole('button', { name: '模拟编辑', exact: true })
+    .click()
+  dialog = page.getByRole('dialog')
+  await dialog.locator('#role-write').click()
+  await dialog.getByRole('button', { name: '保存模拟配置', exact: true }).click()
+  await expect(
+    page.locator('tbody tr').filter({ hasText: 'VIEWER' }).locator('td').nth(4),
+  ).toContainText('允许')
+  await go('/system/ai-models', '.default-models')
+  await page
+    .locator('tbody tr')
+    .filter({ hasText: 'Atlas Chat' })
+    .getByRole('button', { name: '编辑', exact: true })
+    .click()
+  dialog = page.getByRole('dialog')
+  await dialog.locator('#model-endpoint').fill('invalid-endpoint')
+  await dialog.getByRole('button', { name: '保存模拟配置', exact: true }).click()
+  await expect(dialog).toContainText('有效 HTTP(S) 地址')
+  await dialog.locator('#model-endpoint').fill('https://models.example.org/v2')
+  await dialog.locator('#model-name').fill('Atlas Review Chat')
+  await dialog.getByRole('button', { name: '保存模拟配置', exact: true }).click()
+  const model = page.locator('tbody tr').filter({ hasText: 'Atlas Review Chat' })
+  await model.getByRole('button', { name: '模拟测试', exact: true }).click()
+  await expect(model).toContainText('模拟测试已完成')
+  await model.getByRole('button', { name: '清除默认', exact: true }).click()
+  await expect(page.locator('.default-model').first()).toContainText('未配置')
+  await model.getByRole('button', { name: '设为默认', exact: true }).click()
+  await go('/system/audit-logs', '.ledger')
+  await expect(page.locator('.ledger')).toContainText('模拟模型测试')
+  await page.getByRole('button', { name: '资产审计', exact: true }).click()
+  const run = page.locator('tbody tr').filter({ hasText: 'RUN-1129-01' })
+  await expect(run).toContainText('部分失败')
+  await expect(run).toContainText('处理 6 行 · 接受 3 行 · 隔离 3 行')
+  await run.getByRole('button', { name: '审计详情', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('隔离 3 行')
+  await page
+    .getByRole('dialog')
+    .locator('.modal-footer')
+    .getByRole('button', { name: '关闭', exact: true })
+    .click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+})
+
+test('audit date range and searchable actor combobox filter records and support clearing', async () => {
+  await go('/system/audit-logs', '#audit-start')
+  await page.locator('#audit-start').fill('2026-11-29')
+  await page.locator('#audit-end').fill('2026-11-29')
+  await page.locator('#audit-actor').fill('chen')
+  await page.locator('#audit-actor').press('ArrowDown')
+  await expect(page.getByRole('option', { name: /chenzhi/ })).toBeVisible()
+  await page.locator('#audit-actor').press('Enter')
+  await expect(page).toHaveURL(/actor=chenzhi/)
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await expect(page.locator('tbody tr')).toContainText('chenzhi')
+  await screenshot('audit-date-actor-filter-desktop')
+  await page.locator('.audit-filters .select-clear').click()
+  await expect(page.locator('#audit-actor')).toHaveValue('')
+  await expect(page).not.toHaveURL(/actor=/)
+  await page.locator('#audit-end').fill('2026-11-28')
+  await expect(page.locator('#audit-date-error')).toBeVisible()
+  await expect(page).toHaveURL(/end=2026-11-29/)
+  await page.getByRole('button', { name: '清除筛选', exact: true }).click()
+  await expect(page.locator('#audit-start')).toHaveValue('')
+  await expect(page.locator('#audit-end')).toHaveValue('')
+  await page.locator('#audit-start').fill('2020-01-01')
+  await page.locator('#audit-end').fill('2020-12-31')
+  await expect(page.locator('.ledger')).toContainText('没有符合条件的记录')
+  await page.getByRole('button', { name: '清除筛选', exact: true }).click()
+  await expect(page.locator('tbody tr').first()).toBeVisible()
+})
+
+test('auth forms validate, preserve failed input, expose password toggle and navigate to dashboard', async () => {
+  await go('/login', '#auth-account')
+  await page.locator('#auth-account').fill('linyu')
+  await page.locator('#auth-password').fill('short')
+  await page.getByRole('button', { name: '模拟登录', exact: true }).click()
+  await expect(page.locator('#auth-password-error')).toBeVisible()
+  await page.locator('#auth-password').fill('DemoLogin123')
+  await page.getByRole('button', { name: '显示密码', exact: true }).click()
+  await expect(page.locator('#auth-password')).toHaveAttribute('type', 'text')
+  await page.locator('#auth-fail').check()
+  await page.getByRole('button', { name: '模拟登录', exact: true }).click()
+  await expect(page.locator('.auth-form')).toContainText('模拟提交失败')
+  await expect(page.locator('#auth-password')).toHaveValue('DemoLogin123')
+  await screenshot('auth-login-desktop')
+  await page.getByRole('button', { name: '模拟登录', exact: true }).click()
+  await expect(page.locator('.auth-page')).toBeHidden()
+  assert.match(page.url(), /#\/$/)
+  await go('/forgot-password', '#auth-email')
+  await page.locator('#auth-email').fill('lin@example.org')
+  await page.getByRole('button', { name: '模拟发送重置入口', exact: true }).click()
+  await expect(page.locator('.auth-success')).toContainText('未发送真实邮件')
+  await page.getByRole('button', { name: '打开模拟重置链接', exact: true }).click()
+  await page.locator('#auth-password').fill('DemoReset123')
+  await page.locator('#auth-confirm').fill('DemoReset123')
+  await page.getByRole('button', { name: '模拟重置密码', exact: true }).click()
+  await expect(page.locator('.auth-success')).toContainText('未保存任何密码')
+  await go('/register', '#auth-account')
+  await page.locator('#auth-account').fill('review_new')
+  await page.locator('#auth-email').fill('review-new@example.org')
+  await page.locator('#auth-password').fill('DemoRegister123')
+  await page.locator('#auth-confirm').fill('DemoRegister123')
+  await page.getByRole('button', { name: '创建并进入原型', exact: true }).click()
+  await expect(page.locator('.auth-page')).toBeHidden()
+  assert.match(page.url(), /#\/$/)
+})
+
+test('many-record pagination, viewer restrictions, dark mode and narrow layouts', async () => {
+  await go('/knowledge-bases', '.knowledge-page')
+  await scenario('many')
+  await expect(page.locator('.collection')).toHaveCount(6)
+  await page.getByRole('button', { name: '下一页', exact: true }).click()
+  await expect(page).toHaveURL(/page=2/)
+  await expect(page.locator('.collection')).toHaveCount(6)
+  await scenario('data', 'viewer')
+  await expect(page.getByRole('button', { name: '新建知识库', exact: true })).toBeDisabled()
+  await scenario('data', 'admin')
+  await go('/system/ai-models', '.default-models')
+  await page.getByRole('button', { name: '切换浅色或深色主题', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await screenshot('system-models-dark')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await go('/knowledge-bases/kb-manufacturing/search?q=Employee', '#knowledge-query')
+  assert.ok(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+  )
+  await screenshot('knowledge-search-narrow')
+  await go('/login', '#auth-account')
+  assert.ok(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+  )
+  await screenshot('auth-login-narrow-dark')
+  assert.deepEqual(errors, [])
+  assert.deepEqual(unexpectedRequests, [])
+  const storage = await page.evaluate(() =>
+    JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }),
+  )
+  assert.doesNotMatch(storage, /Demo(New|Login|Register|Reset)123/)
+})

@@ -22,17 +22,21 @@ const route = useRoute()
   <header class="app-header">
     <div class="left">
       <UiButton
+        v-show="compact || ui.narrow"
         id="nav-toggle"
         quaternary
         :aria-label="compact ? t('layout.expandSider') : t('layout.collapseSider')"
         @click="emit('toggle-navigation')"
         ><AppIcon name="menu"
       /></UiButton>
-      <span class="workspace-label">{{ t('navigation.workspace') }}</span>
+      <RouterLink class="workspace-label" :to="{ name: 'dashboard' }">{{
+        t('app.title')
+      }}</RouterLink>
+      <AppIcon class="root-separator" name="chevron" :size="14" />
       <nav class="breadcrumbs" :aria-label="t('ds.breadcrumb')">
         <ol>
           <li v-for="(crumb, index) in breadcrumb" :key="crumb.key">
-            <span v-if="index" class="crumb-separator" aria-hidden="true">{{ '/' }}</span>
+            <AppIcon v-if="index" class="crumb-separator" name="chevron" :size="14" />
             <RouterLink
               v-if="crumb.to && index < breadcrumb.length - 1"
               :to="{
@@ -61,8 +65,8 @@ const route = useRoute()
         quaternary
         :aria-label="t('layout.switchLocale')"
         @click="localeStore.change(localeStore.current === 'zh-CN' ? 'en-US' : 'zh-CN')"
-        ><AppIcon name="globe" /><span class="btn-text">{{ localeStore.label }}</span></UiButton
-      >
+        ><AppIcon name="globe"
+      /></UiButton>
       <UiButton
         quaternary
         :aria-label="ui.isDark ? t('layout.toLight') : t('layout.toDark')"
@@ -81,7 +85,7 @@ const route = useRoute()
   justify-content: space-between;
   gap: var(--space-3);
   height: var(--header-height);
-  padding: 0 var(--space-4);
+  padding: 0 24px;
   background: var(--surface-panel);
   border-bottom: 1px solid var(--border-muted);
 }
@@ -95,12 +99,15 @@ const route = useRoute()
 .workspace-label {
   flex: none;
   font-size: 13px;
-  font-weight: 650;
-  color: var(--foreground-primary);
+  font-weight: 400;
+  color: var(--foreground-muted);
   text-decoration: none;
-  padding-right: 16px;
-  margin-right: 6px;
-  border-right: 1px solid var(--border-muted);
+  margin-right: 4px;
+}
+.root-separator {
+  flex: none;
+  margin-right: 4px;
+  color: var(--foreground-muted);
 }
 .left {
   flex: 1;
@@ -108,6 +115,7 @@ const route = useRoute()
 }
 .right {
   flex: none;
+  gap: 10px;
 }
 .breadcrumbs {
   min-width: 0;
@@ -159,7 +167,7 @@ const route = useRoute()
     gap: 2px;
   }
   .workspace-label,
-  .btn-text {
+  .root-separator {
     display: none;
   }
   .breadcrumbs li:not(:last-child) {

@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 
 import { expect, test } from '@playwright/test'
 
-import { ensureAdmin, loginAsAdmin } from '../../../../../e2e/admin.ts'
+import { ADMIN, ensureAdmin, loginAsAdmin } from '../../../../../e2e/admin.ts'
 async function capture(page, name) {
   const directory = process.env.KG_OPERATIONS_SCREENSHOT_DIR
   if (!directory) return page.screenshot({ fullPage: true })
@@ -17,9 +17,15 @@ test.beforeEach(async ({ page }) => {
   await page.route(/\/src\/locales\/(zh-CN|en-US)\.json(?:\?.*)?$/, async (route) => {
     const locale = new URL(route.request().url()).pathname.includes('zh-CN') ? 'zh-CN' : 'en-US'
     const base = JSON.parse(await readFile(resolve(`web/src/locales/${locale}.json`), 'utf8'))
+    for (const [key, value] of Object.entries(overlay[locale] ?? {})) {
+      const parts = key.split('.')
+      let target = base
+      for (const part of parts.slice(0, -1)) target = target[part] ??= {}
+      target[parts.at(-1)] = value
+    }
     await route.fulfill({
       contentType: 'text/javascript',
-      body: `export default ${JSON.stringify({ ...base, ...overlay[locale] })}`,
+      body: `export default ${JSON.stringify(base)}`,
     })
   })
 })
@@ -48,6 +54,112 @@ async function expectDrawerFits(page) {
     })
     .toBe(true)
 }
+async function seedDashboardAssets(page) {
+  expect(process.env.KG_E2E_TEMP_DIR, 'Only seed the isolated test workspace').toBeTruthy()
+  const login = await page.request.post('/api/v1/auth/login', { data: ADMIN })
+  expect(login.ok()).toBe(true)
+  const token = (await login.json()).data.access_token
+  const headers = { Authorization: `Bearer ${token}` }
+  const suffix = Date.now().toString()
+  async function post(path, data) {
+    const response = await page.request.post(`/api/v1${path}`, { headers, data })
+    expect(response.ok(), path).toBe(true)
+    const envelope = await response.json()
+    expect(envelope.code).toBe('KG.OK')
+    return envelope.data
+  }
+  const namespace = await post('/namespaces', {
+    prefix: `dashboard${suffix}`,
+    iri: `https://example.org/dashboard-${suffix}/`,
+    label_i18n: { 'zh-CN': '虚构工作台验收', 'en-US': 'Fictional dashboard acceptance' },
+  })
+  const type = (name, label) =>
+    post('/entity-types', {
+      name: `${name}${suffix}`,
+      namespace_id: namespace.id,
+      label_i18n: { 'zh-CN': label, 'en-US': name },
+      data_props: [
+        {
+          name: 'name',
+          datatype: 'string',
+          nullable: false,
+          label_i18n: { 'zh-CN': '名称', 'en-US': 'Name' },
+        },
+      ],
+    })
+  await type('DashboardDraft', '虚构资产草稿')
+  const published = await type('DashboardPublished', '虚构已发布资产')
+  await post(`/entity-types/${published.id}/publish`)
+  const ontology = await post('/ontologies', {
+    name: `DashboardOntology${suffix}`,
+    iri: `https://example.org/dashboard-ontology-${suffix}`,
+    label_i18n: { 'zh-CN': '虚构本体草稿', 'en-US': 'Fictional ontology draft' },
+    ref_resource_ids: [published.id],
+  })
+  return { ontology }
+}
+test('dashboard workflow, content and activity preserve real data across layout breakpoints', async ({
+  page,
+}, info) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await ensureAdmin(page)
+  await loginAsAdmin(page)
+  const { ontology } = await seedDashboardAssets(page)
+  for (const locale of ['zh-CN', 'en-US']) {
+    for (const mode of ['light', 'dark']) {
+      await page.evaluate(
+        ({ locale, mode }) => {
+          localStorage.setItem('kg-locale', locale)
+          localStorage.setItem('kg-theme-mode', mode)
+        },
+        { locale, mode },
+      )
+      for (const width of [1920, 1440, 1200, 960, 375]) {
+        await page.setViewportSize({ width, height: 960 })
+        await page.goto('/', { waitUntil: 'domcontentloaded' })
+        await expect(page.locator('.content-panel h2')).toHaveText(
+          locale === 'zh-CN' ? '资产内容' : 'Asset preview',
+        )
+        await expect(page.locator('.asset')).toHaveCount(7)
+        await expect(page.locator('.pipe-step')).toHaveCount(6)
+        await expect(page.locator('.readout .metric')).toHaveCount(2)
+        await expect(page.locator('.dashboard-primary .continue-panel')).toBeVisible()
+        await expect(page.locator('.dashboard-primary .content-panel')).toBeVisible()
+        await expect(page.locator('.dashboard-primary .observation-panel')).toBeVisible()
+        await expect(page.locator('.dashboard-secondary .attention-panel')).toBeVisible()
+        await expect(page.locator('.dashboard-secondary .recent-runs')).toBeVisible()
+        await expect(page.locator('.draft-links a')).toHaveCount(4)
+        await expect(page.locator('.work-item')).toHaveCount(2)
+        await expect(page.locator('.content-name')).toHaveCount(3)
+        await expect(page.locator(`.work-item[href*="ontology=${ontology.id}"]`)).toHaveCount(1)
+        await expect
+          .poll(() =>
+            page
+              .locator('html')
+              .getAttribute('data-theme')
+              .then((theme) => theme ?? 'light'),
+          )
+          .toBe(mode)
+        const layout = await page.locator('.console-grid').evaluate((grid) => ({
+          gap: getComputedStyle(grid).columnGap,
+          columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+          auxiliary: grid.querySelector('.dashboard-secondary').getBoundingClientRect().width,
+        }))
+        expect(layout.gap).toBe('16px')
+        expect(layout.columns).toBe(width >= 1024 ? 2 : 1)
+        if (width >= 1024)
+          expect(Math.round(layout.auxiliary)).toBe(width >= 1700 ? 350 : width >= 1280 ? 290 : 250)
+        await expectFits(page)
+        await info.attach(`dashboard-${locale}-${mode}-${width}`, {
+          body: await capture(page, `dashboard-${locale}-${mode}-${width}`),
+          contentType: 'image/png',
+        })
+      }
+    }
+  }
+  expect(errors).toEqual([])
+})
 test('authentication purposes and recovery controls fit 375px in both themes', async ({
   page,
 }, info) => {

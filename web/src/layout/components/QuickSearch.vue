@@ -126,17 +126,17 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
   border: 0;
 }
 .search-label {
-  margin: 0 12px 0 8px;
+  margin: 0 4px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 kbd {
-  padding: 1px 4px;
+  padding: 2px 5px;
   color: var(--text-tertiary);
-  background: var(--bg-inset);
+  background: var(--surface-panel);
   border: 1px solid var(--border);
   border-radius: 3px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .command-results {
   max-height: min(460px, 60vh);
@@ -164,7 +164,7 @@ kbd {
 }
 .command-route {
   color: var(--text-tertiary);
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
 }
 @media (max-width: 1024px) {
   .search-label,

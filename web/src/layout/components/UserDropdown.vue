@@ -3,7 +3,6 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
-import AppIcon from '@/components/AppIcon.vue'
 import { UiDropdown, useDialog, useMessage } from '@/components/ui'
 import { useAuthStore } from '@/stores/auth'
 
@@ -49,13 +48,12 @@ function confirmLogout() {
       class="user-trigger"
       type="button"
       :aria-label="t('account.menu')"
+      :title="auth.displayName || t('account.anonymous')"
     >
       <span class="avatar" aria-hidden="true">
         <img v-if="auth.user?.avatar_url" :src="auth.user.avatar_url" alt="" />
         <template v-else>{{ auth.initial || '?' }}</template>
       </span>
-      <span class="name">{{ auth.displayName || t('account.anonymous') }}</span>
-      <AppIcon name="chevron" :size="14" />
     </button>
   </UiDropdown>
 </template>
@@ -66,11 +64,12 @@ function confirmLogout() {
   align-items: center;
   gap: var(--space-2);
   height: var(--control-height);
-  padding: 0 var(--space-2);
+  padding: 0 0 0 14px;
+  margin-left: 6px;
   color: var(--text);
   background: transparent;
   border: 0;
-  border-radius: var(--radius-medium);
+  border-left: 1px solid var(--border-default);
   cursor: pointer;
   transition: background-color var(--transition-base);
 }
@@ -81,37 +80,25 @@ function confirmLogout() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   overflow: hidden;
-  color: var(--accent);
+  color: var(--foreground-primary);
   font-size: var(--font-caption);
   font-weight: 500;
-  background: var(--accent-soft);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
 }
 .avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.name {
-  max-width: 120px;
-  overflow: hidden;
-  font-size: var(--font-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 @media (max-width: 767px) {
   .user-trigger {
     padding: 0 var(--space-1);
-  }
-
-  .name,
-  .user-trigger > :deep(svg) {
-    display: none;
   }
 }
 </style>

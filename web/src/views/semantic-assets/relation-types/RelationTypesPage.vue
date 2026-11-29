@@ -1458,8 +1458,9 @@ const editVisible = useDraftGuard(
 /* ── 共享单元（表格 render 与卡片模板共用，需 :deep 才覆盖到 render 出来的节点） */
 :deep(.cell-name) {
   display: flex;
-  gap: 8px;
-  align-items: baseline;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
 }
 
 :deep(.cell-primary),

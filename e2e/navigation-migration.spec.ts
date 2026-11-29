@@ -89,10 +89,10 @@ async function usePreviewSource(page: Page, datasourceId: number) {
 }
 
 function selectedMenu(page: Page): Locator {
-  if ((page.viewportSize()?.width ?? 1440) < 1024)
+  if ((page.viewportSize()?.width ?? 1440) < 768)
     return sider(page).getByRole('button').and(page.locator('[aria-current="page"]'))
   return page.locator(
-    '.module-navigation [aria-current="page"], .admin-layout:not(:has(.module-navigation)) .rail-item[aria-current="page"]',
+    '.app-sider .module-navigation [aria-current="page"], .app-sider .rail-item[aria-current="page"]',
   )
 }
 
@@ -142,7 +142,7 @@ async function openGraphDetail(page: Page, path: string, iri: string): Promise<s
   return detail.entity.attrs.name
 }
 
-test('test_module_rail_local_navigation_selection_and_hidden_tools @navigation @real-api', async ({
+test('test_expandable_navigation_selection_and_hidden_tools @navigation @real-api', async ({
   signedIn: page,
   evidence,
 }, info) => {
@@ -151,9 +151,11 @@ test('test_module_rail_local_navigation_selection_and_hidden_tools @navigation @
   expect(
     await rail.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label'))),
   ).toEqual(ROOT_MENU)
-  await sider(page).getByRole('button', { name: '标准语义资产', exact: true }).click()
+  const assetsGroup = sider(page).getByRole('button', { name: '标准语义资产', exact: true })
+  if ((await assetsGroup.getAttribute('aria-expanded')) !== 'true') await assetsGroup.click()
+  await sider(page).getByRole('link', { name: '实体类型库', exact: true }).click()
   await expectLocation(page, '/ontology/entity-types')
-  const local = page.getByRole('navigation', { name: '模块内导航', exact: true })
+  const local = sider(page).getByRole('navigation', { name: '模块内导航', exact: true }).first()
   await expect(local.getByText('资产配置与模板', { exact: true })).toBeVisible()
   await local.getByRole('link', { name: '枚举词典', exact: true }).click()
   await expectLocation(page, '/governance/enum-dictionaries')
@@ -529,11 +531,12 @@ test('test_375_drawer_expands_three_levels_closes_on_destination_and_backdrop @n
 }, info) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await expect(sider(page)).toHaveClass(/is-collapsed/)
-  const opener = page.getByRole('button', { name: '展开侧栏', exact: true })
+  const opener = page.locator('#nav-toggle')
   await opener.click()
   await expect(page.locator('.mobile-backdrop')).toBeVisible()
   await expect(sider(page)).not.toHaveClass(/is-collapsed/)
-  await sider(page).getByText('标准语义资产', { exact: true }).click()
+  const assetsGroup = sider(page).getByRole('button', { name: '标准语义资产', exact: true })
+  if ((await assetsGroup.getAttribute('aria-expanded')) !== 'true') await assetsGroup.click()
   await sider(page).getByText('资产配置与模板', { exact: true }).click()
   await expect(sider(page).getByText('装配模板', { exact: true })).toBeVisible()
   await capture(page, info, evidence, 'navigation-375-menu', 'real three-level mobile drawer')

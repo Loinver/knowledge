@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { MapPinOff } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -17,6 +18,7 @@ const statusCode = 404
         <strong>{{ statusCode }}</strong
         ><span>{{ t('operationsUi.error404') }}</span>
       </div>
+      <MapPinOff class="error-symbol" :size="46" aria-hidden="true" />
       <div class="error-content">
         <span class="eyebrow">{{ t('operationsUi.recovery') }}</span>
         <h1>{{ t('page.notFound') }}</h1>

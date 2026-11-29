@@ -8,12 +8,23 @@ import AppIcon from '@/components/AppIcon.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { UiAlert, UiButton, UiSpin } from '@/components/ui'
 import { useAsyncData } from '@/composables/useAsyncData'
+import { useAuthStore } from '@/stores/auth'
 
 import CurrentResult from './components/CurrentResult.vue'
 import DraftWork from './components/DraftWork.vue'
 import RecentRuns from './components/RecentRuns.vue'
 
 const { t, locale } = useI18n()
+const auth = useAuthStore()
+const title = computed(() =>
+  auth.displayName
+    ? t('workbenchDashboard.welcome', { name: auth.displayName })
+    : t('page.dashboard'),
+)
+const today = new Date()
+const date = computed(() =>
+  new Intl.DateTimeFormat(locale.value, { dateStyle: 'full' }).format(today),
+)
 const number = (value: number) => new Intl.NumberFormat(locale.value).format(value)
 const { data: stats, loading, error, reload } = useAsyncData(dashboardApi.stats)
 
@@ -21,50 +32,59 @@ const { data: stats, loading, error, reload } = useAsyncData(dashboardApi.stats)
  * 六个任务阶段。数量仅表示已有资产或运行记录，不能代表环节已通过。
  * 暂无聚合统计的环节展示操作入口，不用零值推断其完成情况。
  */
-const pipeline = computed(() => [
-  {
-    key: 'model',
-    step: t('appUi.model'),
-    count: stats.value?.ontologies ?? 0,
-    link: 'designer',
-    hint: t('dashboard.goDesigner'),
-  },
-  {
-    key: 'source',
-    step: t('menu.datasources'),
-    count: stats.value?.datasources ?? 0,
-    link: 'datasources',
-    hint: t('appUi.sourceHint'),
-  },
-  {
-    key: 'mapping',
-    step: t('appUi.mapping'),
-    count: stats.value?.mappings ?? 0,
-    link: 'mapping-wizard',
-    hint: t('appUi.mappingHint'),
-  },
-  {
-    key: 'execute',
-    step: t('page.extractionRuns'),
-    count: stats.value?.runs ?? 0,
-    link: 'extraction-runs',
-    hint: t('dashboard.goExtractionRuns'),
-  },
-  {
-    key: 'explore',
-    step: t('page.graphBrowse'),
-    count: stats.value?.result_set_count ?? 0,
-    link: 'graph-browse',
-    hint: t('dashboard.goGraphBrowse'),
-  },
-  {
-    key: 'govern',
-    step: t('appUi.govern'),
-    count: null,
-    link: 'graph-reports',
-    hint: t('appUi.governHint'),
-  },
-])
+const pipeline = computed(
+  () =>
+    [
+      {
+        key: 'model',
+        icon: 'ontology',
+        step: t('appUi.model'),
+        count: stats.value?.ontologies ?? 0,
+        link: 'designer',
+        hint: t('dashboard.goDesigner'),
+      },
+      {
+        key: 'source',
+        icon: 'datasource',
+        step: t('menu.datasources'),
+        count: stats.value?.datasources ?? 0,
+        link: 'datasources',
+        hint: t('appUi.sourceHint'),
+      },
+      {
+        key: 'mapping',
+        icon: 'modeling',
+        step: t('appUi.mapping'),
+        count: stats.value?.mappings ?? 0,
+        link: 'mapping-wizard',
+        hint: t('appUi.mappingHint'),
+      },
+      {
+        key: 'execute',
+        icon: 'extraction',
+        step: t('page.extractionRuns'),
+        count: stats.value?.runs ?? 0,
+        link: 'extraction-runs',
+        hint: t('dashboard.goExtractionRuns'),
+      },
+      {
+        key: 'explore',
+        icon: 'graph',
+        step: t('page.graphBrowse'),
+        count: stats.value?.result_set_count ?? 0,
+        link: 'graph-browse',
+        hint: t('dashboard.goGraphBrowse'),
+      },
+      {
+        key: 'govern',
+        icon: 'governance',
+        step: t('appUi.govern'),
+        count: null,
+        link: 'graph-reports',
+        hint: t('appUi.governHint'),
+      },
+    ] as const,
+)
 
 /** 资产总览：仅指向已登录角色可访问的现有列表。 */
 const assets = computed(() => [
@@ -121,7 +141,14 @@ const hasIssues = computed(
 
 <template>
   <section class="dashboard">
-    <PageHeader :title="t('page.dashboard')" :description="t('dashboard.description')" />
+    <PageHeader :title="title" :description="t('dashboard.description')">
+      <template #actions>
+        <span class="dashboard-date">{{ date }}</span>
+        <RouterLink :to="{ name: 'ontologies' }">
+          <UiButton type="primary">{{ t('page.ontologies') }}</UiButton>
+        </RouterLink>
+      </template>
+    </PageHeader>
     <UiAlert v-if="error" type="error" :title="error">
       <UiButton size="small" @click="reload">{{ t('dashboard.retry') }}</UiButton>
     </UiAlert>
@@ -129,7 +156,11 @@ const hasIssues = computed(
       <div class="loading-state" role="status">{{ t('common.loading') }}</div>
     </UiSpin>
     <template v-else-if="stats">
-      <nav class="pipeline-panel" :aria-label="t('dashboard.overview')">
+      <nav class="pipeline-panel panel" :aria-label="t('dashboard.overview')">
+        <header class="panel-heading">
+          <h2>{{ t('workbenchDashboard.pipeline') }}</h2>
+          <span class="scope-note">{{ t('workbenchDashboard.pipelineHint') }}</span>
+        </header>
         <ol class="pipeline">
           <li v-for="(item, index) in pipeline" :key="item.key" class="pipe-cell">
             <RouterLink
@@ -137,6 +168,7 @@ const hasIssues = computed(
               class="pipe-step"
               :class="{ empty: item.count === 0 }"
             >
+              <span class="pipe-icon"><AppIcon :name="item.icon" /></span>
               <span class="pipe-no mono">{{ String(index + 1).padStart(2, '0') }}</span>
               <span class="pipe-name">{{ item.step }}</span>
               <span v-if="item.count !== null" class="pipe-count mono">{{
@@ -149,6 +181,10 @@ const hasIssues = computed(
       </nav>
       <div class="console-grid">
         <div class="dashboard-primary">
+          <DraftWork
+            :total="stats.unpublished_count"
+            :asset-count="stats.entity_types + stats.relation_types + stats.ontologies"
+          />
           <CurrentResult
             v-if="stats.current_graph_id !== null"
             :graph-id="stats.current_graph_id"
@@ -168,8 +204,6 @@ const hasIssues = computed(
               >
             </div>
           </section>
-          <DraftWork :total="stats.unpublished_count" />
-          <RecentRuns :total="stats.runs" />
         </div>
         <aside class="dashboard-secondary">
           <section class="attention-panel panel">
@@ -212,6 +246,7 @@ const hasIssues = computed(
               }}</RouterLink>
             </div>
           </section>
+          <RecentRuns :total="stats.runs" />
           <section class="asset-panel panel">
             <header class="panel-heading">
               <h2>{{ t('dashboard.assets') }}</h2>

@@ -17,20 +17,21 @@ defineProps<{ title: string; subtitle?: string }>()
 
 <style scoped>
 .auth-heading {
-  margin-bottom: 28px;
+  margin-bottom: 24px;
   padding-bottom: 0;
 }
 .auth-heading h1 {
-  margin: 8px 0 0;
-  color: var(--text-primary, var(--text));
+  margin: 0;
+  color: var(--foreground-primary);
   font-size: 26px;
-  font-weight: 600;
-  line-height: 1.4;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
 }
 .auth-heading p {
   margin: 10px 0 0;
-  color: var(--text-secondary);
-  font-size: 13px;
+  color: var(--foreground-muted);
+  font-size: 14px;
   line-height: 1.7;
 }
 </style>

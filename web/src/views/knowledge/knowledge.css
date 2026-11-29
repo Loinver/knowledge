@@ -27,14 +27,14 @@
 .kb-collection-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
+  gap: 16px;
 }
 .kb-collection-card {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 24px;
-  border: 1px solid var(--border-muted);
+  padding: 20px;
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-panel);
   background: var(--surface-panel);
 }
@@ -46,8 +46,12 @@
   display: flex;
   justify-content: space-between;
   gap: 16px;
+  align-items: center;
+  color: var(--foreground-muted);
+  margin-bottom: 16px;
+}
+.kb-collection-top > svg {
   color: var(--action-primary);
-  margin-bottom: 20px;
 }
 .kb-collection-count {
   display: flex;
@@ -57,13 +61,14 @@
   color: var(--foreground-muted);
 }
 .kb-collection-count strong {
-  color: var(--action-primary);
-  font-size: 28px;
-  font-weight: 500;
+  color: var(--foreground-secondary);
+  font-size: 14px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .kb-collection-card h2 {
-  font-size: 18px;
+  margin: 0;
+  font-size: 17px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -77,7 +82,7 @@
 .kb-collection-description {
   margin: 8px 0 16px;
   color: var(--foreground-muted);
-  font-size: var(--font-small);
+  font-size: var(--font-body);
   line-height: 1.7;
 }
 .kb-collection-status {
@@ -103,7 +108,7 @@
 }
 .kb-collection-facts dd {
   margin: 4px 0 0;
-  font-size: 16px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 .kb-collection-footer {
@@ -161,13 +166,13 @@
 }
 .kb-panel {
   padding: 20px;
-  border: 1px solid var(--border-muted);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-panel);
   background: var(--surface-panel);
   min-width: 0;
 }
 .kb-muted {
-  color: var(--text-secondary);
+  color: var(--foreground-muted);
   font-size: var(--font-small);
 }
 .kb-wrap {
@@ -180,24 +185,27 @@
   min-width: 0;
 }
 .kb-metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0;
-  background: var(--surface-panel);
-  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 4px 0;
 }
 .kb-metric {
-  border-inline-end: 1px solid var(--border-muted);
-  padding: var(--space-3) var(--space-5);
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
   color: var(--foreground-muted);
   font-size: var(--font-small);
 }
 .kb-metric strong {
-  display: block;
-  font-size: 22px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   color: var(--foreground-primary);
-  font-weight: 500;
+  font-weight: 600;
 }
 .kb-table-scroll {
   overflow-x: auto;
@@ -239,21 +247,20 @@
   overflow: auto;
 }
 .kb-source mark {
-  background: var(--accent-soft);
-  color: var(--text);
-  box-shadow: inset 3px 0 var(--accent);
+  background: var(--action-soft);
+  color: var(--action-primary);
 }
 .kb-meta {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-4);
-  color: var(--text-secondary);
+  color: var(--foreground-muted);
   font-size: var(--font-small);
 }
 .kb-page h2,
 .kb-inspector-content h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
 }
 .kb-panel-heading {
@@ -298,7 +305,7 @@
   font-size: var(--font-small);
 }
 .kb-facts dt {
-  color: var(--text-secondary);
+  color: var(--foreground-muted);
 }
 .kb-facts dd {
   margin: 0;
@@ -363,7 +370,7 @@
   background: var(--surface-panel);
 }
 .kb-retrieval-inspector .kb-panel:has(blockquote) {
-  border-color: color-mix(in srgb, var(--violet) 35%, var(--border));
+  border-color: var(--border-default);
 }
 .kb-results > .kb-meta {
   padding: 4px 0;
@@ -392,7 +399,7 @@
 }
 .kb-page a:focus-visible,
 .kb-source:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 @media (max-width: 1050px) {
@@ -410,10 +417,10 @@
 }
 @media (max-width: 600px) {
   .kb-page {
-    gap: 12px;
+    gap: 20px;
   }
   .kb-page .kb-panel {
-    padding: 12px;
+    padding: 16px;
   }
   .kb-page .kb-metrics {
     padding: 0;
@@ -443,13 +450,13 @@
   min-width: 0;
   padding: 16px;
   margin: 0 0 16px;
-  border: 1px solid var(--border-muted);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-panel);
   background: var(--surface-muted);
 }
 .kb-form-section legend {
   padding: 0 6px;
-  color: var(--text-secondary);
+  color: var(--foreground-muted);
   font-size: 12px;
 }
 .kb-file::file-selector-button {
@@ -464,9 +471,6 @@
 @media (max-width: 1100px) {
   .kb-panel {
     padding: var(--space-4);
-  }
-  .kb-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .kb-name {
     max-width: 260px;

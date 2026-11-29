@@ -824,7 +824,7 @@ test('auth login: required input, loading, 503, preserved credentials and real r
   )
   await capture(page, info, evidence, 'login-error', '503 retains credentials for retry')
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible()
+  await expect(page.locator('.dashboard .page-header h1')).toBeVisible()
   await settleApi(page, evidence)
   await capture(page, info, evidence, 'login-recovered', 'real VIEWER session after retry')
 })

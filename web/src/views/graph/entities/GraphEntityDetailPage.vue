@@ -394,7 +394,7 @@ const conflictRowKey = (row: { predicate: string }) => row.predicate
 .detail-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
-  gap: var(--page-section-gap);
+  gap: var(--space-4);
   align-items: start;
 }
 .entity-identity {
@@ -409,7 +409,7 @@ const conflictRowKey = (row: { predicate: string }) => row.predicate
 }
 .entity-identity h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-h2);
 }
 .entity-identity dl {
   margin: 0;
@@ -453,7 +453,7 @@ const conflictRowKey = (row: { predicate: string }) => row.predicate
 }
 .relation-readouts strong {
   color: var(--text-primary);
-  font: 600 18px var(--font-mono, monospace);
+  font: 600 var(--font-body) var(--font-mono);
 }
 .detail-content {
   min-width: 0;
@@ -489,6 +489,7 @@ const conflictRowKey = (row: { predicate: string }) => row.predicate
   --page-header-gap: 0px;
   display: grid;
   gap: var(--page-section-gap);
+  min-width: 0;
 }
 h2,
 p {

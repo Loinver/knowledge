@@ -539,6 +539,13 @@ function keyboard(row: T, index: number, event: KeyboardEvent) {
 .ui-data-table :deep([data-slot='table']) {
   border-collapse: separate;
   border-spacing: 0;
+  font-size: var(--font-small);
+}
+.ui-data-table :deep(.ui-data-table-th) {
+  min-height: 42px;
+  color: var(--foreground-muted);
+  font-size: var(--font-caption);
+  font-weight: 500;
 }
 .ui-data-table :deep(.ui-data-table-th),
 .ui-data-table :deep(.ui-data-table-td) {
