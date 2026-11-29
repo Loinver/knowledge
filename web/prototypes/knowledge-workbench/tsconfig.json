@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/workbench-prototype.tsbuildinfo"
+  },
+  "include": ["./**/*.ts", "./**/*.vue"]
+}

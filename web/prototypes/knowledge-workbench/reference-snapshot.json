@@ -1,0 +1,272 @@
+[
+  {
+    "id": 1,
+    "name": "Company",
+    "label": {
+      "zh-CN": "企业",
+      "en-US": "Company"
+    },
+    "definition": {
+      "zh-CN": "",
+      "en-US": ""
+    },
+    "iri": "https://example.org/enterprise/Company",
+    "domain": "enterprise",
+    "status": "PUBLISHED",
+    "revision": 1,
+    "validation": "NOT_RUN",
+    "relations": 2,
+    "props": [
+      {
+        "name": "name",
+        "label": {
+          "zh-CN": "名称",
+          "en-US": "name"
+        },
+        "datatype": "string",
+        "required": true
+      },
+      {
+        "name": "city",
+        "label": {
+          "zh-CN": "城市",
+          "en-US": "city"
+        },
+        "datatype": "string",
+        "required": true
+      },
+      {
+        "name": "founded_date",
+        "label": {
+          "zh-CN": "成立日期",
+          "en-US": "founded_date"
+        },
+        "datatype": "date",
+        "required": true
+      }
+    ],
+    "updated": "2026-11-07T12:34:48Z"
+  },
+  {
+    "id": 19,
+    "name": "Contract",
+    "label": {
+      "zh-CN": "合同",
+      "en-US": "Contract"
+    },
+    "definition": {
+      "zh-CN": "",
+      "en-US": ""
+    },
+    "iri": "https://example.org/enterprise/Contract",
+    "domain": "enterprise",
+    "status": "PUBLISHED",
+    "revision": 1,
+    "validation": "NOT_RUN",
+    "relations": 2,
+    "props": [
+      {
+        "name": "name",
+        "label": {
+          "zh-CN": "合同名称",
+          "en-US": "name"
+        },
+        "datatype": "string",
+        "required": true
+      },
+      {
+        "name": "amount",
+        "label": {
+          "zh-CN": "合同金额",
+          "en-US": "amount"
+        },
+        "datatype": "decimal",
+        "required": true
+      },
+      {
+        "name": "sign_date",
+        "label": {
+          "zh-CN": "签订日期",
+          "en-US": "sign_date"
+        },
+        "datatype": "date",
+        "required": true
+      }
+    ],
+    "updated": "2026-11-07T12:34:48Z"
+  },
+  {
+    "id": 11,
+    "name": "Customer",
+    "label": {
+      "zh-CN": "客户",
+      "en-US": "Customer"
+    },
+    "definition": {
+      "zh-CN": "",
+      "en-US": ""
+    },
+    "iri": "https://example.org/enterprise/Customer",
+    "domain": "enterprise",
+    "status": "PUBLISHED",
+    "revision": 1,
+    "validation": "NOT_RUN",
+    "relations": 3,
+    "props": [
+      {
+        "name": "name",
+        "label": {
+          "zh-CN": "名称",
+          "en-US": "name"
+        },
+        "datatype": "string",
+        "required": true
+      },
+      {
+        "name": "industry",
+        "label": {
+          "zh-CN": "行业",
+          "en-US": "industry"
+        },
+        "datatype": "string",
+        "required": true
+      }
+    ],
+    "updated": "2026-11-07T12:34:48Z"
+  },
+  {
+    "id": 5,
+    "name": "Department",
+    "label": {
+      "zh-CN": "部门",
+      "en-US": "Department"
+    },
+    "definition": {
+      "zh-CN": "",
+      "en-US": ""
+    },
+    "iri": "https://example.org/enterprise/Department",
+    "domain": "enterprise",
+    "status": "PUBLISHED",
+    "revision": 1,
+    "validation": "NOT_RUN",
+    "relations": 2,
+    "props": [
+      {
+        "name": "name",
+        "label": {
+          "zh-CN": "名称",
+          "en-US": "name"
+        },
+        "datatype": "string",
+        "required": true
+      }
+    ],
+    "updated": "2026-11-07T12:34:48Z"
+  },
+  {
+    "id": 7,
+    "name": "Employee",
+    "label": {
+      "zh-CN": "员工",
+      "en-US": "Employee"
+    },
+    "definition": {
+      "zh-CN": "",
+      "en-US": ""
+    },
+    "iri": "https://example.org/enterprise/Employee",
+    "domain": "enterprise",
+    "status": "PUBLISHED",
+    "revision": 1,
+    "validation": "NOT_RUN",
+    "relations": 2,
+    "props": [
+      {
+        "name": "name",
+        "label": {
+          "zh-CN": "姓名",
+          "en-US": "name"
+        },
+        "datatype": "string",
+        "required": true
+      },
+      {
+        "name": "email",
+        "label": {
+          "zh-CN": "邮箱",
+          "en-US": "email"
+        },
+        "datatype": "string",
+        "required": true
+      },
+      {
+        "name": "hire_date",
+        "label": {
+          "zh-CN": "入职日期",
+          "en-US": "hire_date"
+        },
+        "datatype": "date",
+        "required": true
+      }
+    ],
+    "updated": "2026-11-07T12:34:48Z"
+  },
+  {
+    "id": 14,
+    "name": "Project",
+    "label": {
+      "zh-CN": "项目",
+      "en-US": "Project"
+    },
+    "definition": {
+      "zh-CN": "",
+      "en-US": ""
+    },
+    "iri": "https://example.org/enterprise/Project",
+    "domain": "enterprise",
+    "status": "PUBLISHED",
+    "revision": 1,
+    "validation": "NOT_RUN",
+    "relations": 3,
+    "props": [
+      {
+        "name": "name",
+        "label": {
+          "zh-CN": "名称",
+          "en-US": "name"
+        },
+        "datatype": "string",
+        "required": true
+      },
+      {
+        "name": "budget",
+        "label": {
+          "zh-CN": "预算",
+          "en-US": "budget"
+        },
+        "datatype": "decimal",
+        "required": true
+      },
+      {
+        "name": "start_date",
+        "label": {
+          "zh-CN": "开始日期",
+          "en-US": "start_date"
+        },
+        "datatype": "date",
+        "required": true
+      },
+      {
+        "name": "status",
+        "label": {
+          "zh-CN": "项目状态",
+          "en-US": "status"
+        },
+        "datatype": "enum",
+        "required": true
+      }
+    ],
+    "updated": "2026-11-07T12:34:48Z"
+  }
+]

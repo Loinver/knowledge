@@ -1,0 +1,143 @@
+/* Account-only settings and identity panels. */
+.account-page {
+  min-width: 0;
+  max-width: 1120px;
+}
+.account-workspace {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.identity-panel,
+.settings-panel {
+  min-width: 0;
+  background: var(--bg-panel, var(--bg-surface));
+  border: 1px solid var(--border-muted);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+.group-heading {
+  padding: 24px;
+  border-bottom: 1px solid var(--border-muted);
+}
+.group-heading span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.group-heading h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.group-heading p {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin: 8px 0 0;
+  line-height: 1.7;
+}
+.identity-list {
+  margin: 0;
+  padding: 0 20px;
+  background: transparent;
+}
+.identity-list > div {
+  padding: 14px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--rail-foreground) 22%, transparent);
+}
+.identity-list > div:last-child {
+  border-bottom: 0;
+}
+.identity-list dt {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.identity-list dd {
+  margin: 6px 0 0;
+  color: var(--text-primary, var(--text));
+  overflow-wrap: anywhere;
+}
+.settings-form {
+  padding: 24px 24px 0;
+}
+.form-actions {
+  display: flex;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border-muted);
+}
+.session-help {
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+}
+.session-help summary {
+  cursor: pointer;
+  line-height: 1.7;
+}
+.session-help p {
+  margin-bottom: 0;
+  line-height: 1.7;
+}
+.alert {
+  margin-bottom: 16px;
+}
+.identity-panel {
+  background: var(--surface-muted);
+  color: var(--foreground-primary);
+  border-color: var(--border-muted);
+}
+.identity-panel .group-heading {
+  border-color: color-mix(in srgb, var(--rail-foreground) 22%, transparent);
+}
+.identity-panel .group-heading span,
+.identity-panel .identity-list dt,
+.identity-panel .session-help {
+  color: var(--foreground-secondary);
+}
+.identity-panel .identity-list dd {
+  color: var(--foreground-primary);
+}
+.identity-panel .session-help {
+  border-color: color-mix(in srgb, var(--rail-foreground) 22%, transparent);
+}
+.identity-panel :deep(.ui-tag) {
+  background: var(--surface-panel);
+}
+.account-nav {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+}
+.account-nav a {
+  padding: 10px 12px;
+  color: var(--foreground-secondary);
+  font-size: var(--font-small);
+  text-decoration: none;
+  border-radius: var(--radius-control);
+}
+.account-nav a:hover,
+.account-nav a[aria-current='page'] {
+  color: var(--action-primary);
+  background: var(--action-soft);
+}
+.account-nav a:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.settings-panel .group-heading p {
+  margin-top: 6px;
+}
+@media (max-width: 720px) {
+  .account-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .form-actions {
+    flex-wrap: wrap;
+  }
+  .form-actions :deep(.ui-button) {
+    min-height: 44px;
+  }
+}

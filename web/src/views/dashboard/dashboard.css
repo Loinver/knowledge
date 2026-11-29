@@ -1,0 +1,355 @@
+.dashboard {
+  min-width: 0;
+  padding-bottom: var(--space-5);
+}
+.dashboard .console-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.43fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+.dashboard .dashboard-primary,
+.dashboard .dashboard-secondary {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+.dashboard .panel {
+  min-width: 0;
+  padding: 20px;
+  background: var(--surface-panel);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
+}
+.dashboard .panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.dashboard .panel-heading h2 {
+  margin: 0;
+  font-size: var(--font-h2);
+  font-weight: 600;
+}
+.dashboard .scope-note,
+.dashboard .state-note,
+.dashboard .inline-state,
+.dashboard .result-identity p,
+.dashboard .result-empty p,
+.dashboard .continue-work p {
+  color: var(--foreground-muted);
+  font-size: var(--font-caption);
+  line-height: 1.7;
+}
+.dashboard .inline-state {
+  padding: 12px 0;
+}
+.dashboard .state-note {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-muted);
+}
+.dashboard .pipeline {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  list-style: none;
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+  background: var(--surface-panel);
+}
+.dashboard .pipe-cell {
+  min-width: 0;
+  border-right: 1px solid var(--border-muted);
+}
+.dashboard .pipe-cell:last-child {
+  border-right: 0;
+}
+.dashboard .pipe-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  height: 100%;
+  padding: 13px 14px;
+  color: var(--foreground-primary);
+  text-decoration: none;
+}
+.dashboard .pipe-no {
+  grid-row: span 2;
+  color: var(--foreground-muted);
+  font-size: 11px;
+  padding-top: 2px;
+}
+.dashboard .pipe-name {
+  font-size: var(--font-small);
+  font-weight: 600;
+}
+.dashboard .pipe-count,
+.dashboard .pipe-action {
+  grid-column: 2;
+  color: var(--foreground-muted);
+  font-size: var(--font-caption);
+}
+.dashboard .result-identity,
+.dashboard .continue-work {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+.dashboard .result-value {
+  margin: 0;
+  color: var(--action-primary);
+  font-size: 22px;
+}
+.dashboard .result-identity p {
+  margin: 6px 0 0;
+}
+.dashboard .result-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px 30px;
+  padding: 22px 0;
+}
+.dashboard .result-summary > div {
+  display: grid;
+  gap: 4px;
+}
+.dashboard .result-summary > a {
+  margin-left: auto;
+}
+.dashboard .result-count {
+  font-size: 27px;
+  font-weight: 600;
+  color: var(--foreground-primary);
+}
+.dashboard .result-summary span {
+  color: var(--foreground-muted);
+  font-size: var(--font-caption);
+}
+.dashboard .provenance-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 0 -20px -20px;
+  padding: 14px 20px;
+  background: var(--surface-muted);
+  border-top: 1px solid var(--border-muted);
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+}
+.dashboard .provenance-line > div {
+  display: grid;
+  gap: 4px;
+}
+.dashboard .provenance-line dt {
+  color: var(--foreground-muted);
+  font-size: 11px;
+}
+.dashboard .provenance-line dd {
+  margin: 0;
+  color: var(--foreground-secondary);
+  font-size: var(--font-caption);
+}
+.dashboard .provenance-line a,
+.dashboard .draft-links a,
+.dashboard .attention-actions a,
+.dashboard .panel-heading > a {
+  color: var(--action-primary);
+  font-size: var(--font-caption);
+  text-decoration: none;
+}
+.dashboard .draft-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-muted);
+}
+.dashboard .work-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+  padding: 14px 8px;
+  border-top: 1px solid var(--border-muted);
+}
+.dashboard .work-item > span {
+  flex: 1;
+  min-width: 0;
+}
+.dashboard .work-item strong,
+.dashboard .dashboard-run-row strong {
+  display: block;
+  font-size: var(--font-small);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dashboard .work-item small,
+.dashboard .dashboard-run-row small {
+  display: block;
+  margin-top: 4px;
+  color: var(--foreground-muted);
+  font-size: var(--font-caption);
+  overflow-wrap: anywhere;
+}
+.dashboard .dashboard-run-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid var(--border-muted);
+  color: inherit;
+  text-decoration: none;
+}
+.dashboard .dashboard-run-row time {
+  color: var(--foreground-muted);
+  font-size: 11px;
+}
+.dashboard .attention-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 0;
+  color: inherit;
+  text-decoration: none;
+}
+.dashboard .attention-count {
+  color: var(--status-not-run);
+  font-size: 24px;
+  font-weight: 600;
+}
+.dashboard .attention-copy {
+  min-width: 0;
+}
+.dashboard .attention-copy h3 {
+  margin: 0 0 6px;
+  font-size: var(--font-small);
+}
+.dashboard .attention-copy p {
+  margin: 0;
+  color: var(--foreground-muted);
+  font-size: var(--font-caption);
+  line-height: 1.7;
+}
+.dashboard .attention-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-top: 8px;
+}
+.dashboard .empty-ok {
+  padding: 10px 0;
+  color: var(--foreground-muted);
+  font-size: var(--font-small);
+}
+.dashboard .asset-grid {
+  display: grid;
+}
+.dashboard .asset {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  color: var(--foreground-secondary);
+  text-decoration: none;
+  font-size: var(--font-small);
+}
+.dashboard .asset-value {
+  color: var(--foreground-primary);
+  font-weight: 600;
+}
+.dashboard .aggregate-readouts {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--border-muted);
+}
+.dashboard .readout {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: var(--font-caption);
+  color: var(--foreground-muted);
+}
+.dashboard .readout .metric {
+  color: var(--foreground-secondary);
+  font-weight: 500;
+}
+.dashboard .pipe-step:hover,
+.dashboard .asset:hover,
+.dashboard .work-item:hover,
+.dashboard .dashboard-run-row:hover {
+  background: var(--surface-hover);
+}
+.dashboard a.attention-item:hover {
+  background: var(--surface-hover);
+}
+.dashboard a:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.dashboard .pipe-step:focus-visible {
+  outline-offset: -3px;
+}
+.dashboard .loading-state {
+  min-height: 250px;
+  display: grid;
+  place-items: center;
+}
+@media (max-width: 1100px) {
+  .dashboard .console-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dashboard .dashboard-secondary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dashboard .pipeline {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .dashboard .pipe-cell {
+    border-bottom: 1px solid var(--border-muted);
+  }
+  .dashboard .pipe-cell:nth-child(3n) {
+    border-right: 0;
+  }
+  .dashboard .pipe-cell:nth-last-child(-n + 3) {
+    border-bottom: 0;
+  }
+}
+@media (max-width: 640px) {
+  .dashboard .dashboard-secondary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dashboard .pipeline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dashboard .pipe-cell:nth-child(3n) {
+    border-right: 1px solid var(--border-muted);
+  }
+  .dashboard .pipe-cell:nth-child(2n) {
+    border-right: 0;
+  }
+  .dashboard .pipe-cell:nth-last-child(3) {
+    border-bottom: 1px solid var(--border-muted);
+  }
+  .dashboard .result-summary {
+    gap: 18px 20px;
+  }
+  .dashboard .result-summary > a {
+    flex-basis: 100%;
+  }
+  .dashboard .dashboard-run-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .dashboard .dashboard-run-row time {
+    grid-column: 1 / -1;
+  }
+}
