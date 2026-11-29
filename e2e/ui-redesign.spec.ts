@@ -384,13 +384,22 @@ for (const viewport of DESKTOP_VIEWPORTS) {
       }, testInfo) => {
         await openFilteredList(page, entityCatalog.published)
         await page
-          .locator('.stats')
+          .getByRole('group', { name: '状态', exact: true })
           .getByRole('button', { name: /已发布/ })
           .click()
         await page.getByRole('button', { name: '卡片', exact: true }).click()
         await expect.poll(() => new URL(page.url()).searchParams.get('status')).toBe('PUBLISHED')
         await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('card')
         await page.reload()
+        await expect(
+          page.getByRole('group', { name: '状态', exact: true }).getByRole('button', {
+            name: /已发布/,
+          }),
+        ).toHaveAttribute('aria-pressed', 'true')
+        await expect(page.getByRole('button', { name: '卡片', exact: true })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        )
         await expect(
           page.getByRole('button', { name: new RegExp(entityCatalog.published.name) }),
         ).toBeVisible()

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -119,7 +120,7 @@ async function compile(api) {
     'src/views/semantic-assets/configuration/enum-dictionaries/EnumDictionariesPage.vue',
   )
   const key = `dictionary_form_${randomUUID()}`
-  const outfile = `/private/tmp/${key}.mjs`
+  const outfile = path.join(tmpdir(), `${key}.mjs`)
   globalThis[key] = api
   try {
     const result = await build({

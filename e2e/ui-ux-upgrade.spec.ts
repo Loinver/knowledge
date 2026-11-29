@@ -131,7 +131,14 @@ test('UI/UX workspace, search, details and graph at supported desktop sizes @rea
         await expect(page.locator('.graph-inspector')).toBeVisible()
         const canvas = await page.locator('.canvas-scroll').boundingBox()
         const toolbar = await page.locator('.graph-toolbar').boundingBox()
-        expect(canvas!.width).toBeGreaterThanOrEqual(800)
+        const resources = (await page.locator('.graph-resources').boundingBox())!
+        const inspector = (await page.locator('.graph-inspector').boundingBox())!
+        const canvasArea = (await page.locator('.canvas-area').boundingBox())!
+        // In the three-column workbench, the canvas fills the space between the panels.
+        expect(canvasArea.x).toBeGreaterThanOrEqual(resources.x + resources.width)
+        expect(canvasArea.x - resources.x - resources.width).toBeLessThanOrEqual(16)
+        expect(canvasArea.x + canvasArea.width).toBeLessThanOrEqual(inspector.x)
+        expect(inspector.x - canvasArea.x - canvasArea.width).toBeLessThanOrEqual(16)
         expect(canvas!.height).toBeGreaterThanOrEqual(460)
         expect(toolbar!.y + toolbar!.height).toBeLessThanOrEqual(canvas!.y + 1)
         metrics.push({ name: 'graph-selected', viewport, canvas, toolbar })
@@ -142,6 +149,17 @@ test('UI/UX workspace, search, details and graph at supported desktop sizes @rea
           `graph-selected-${viewport.width}`,
           'selected entity keeps an unobstructed canvas beside the inspector',
         )
+        const selectedIri = await page.locator('.node.selected').getAttribute('data-iri')
+        await page.getByRole('button', { name: copy.graphStudio.focus, exact: true }).click()
+        await expect(page.locator('.graph-resources')).toHaveCount(0)
+        await expect(page.locator('.graph-inspector')).toHaveCount(0)
+        const focusedCanvas = (await page.locator('.canvas-scroll').boundingBox())!
+        expect(focusedCanvas.width).toBeGreaterThanOrEqual(800)
+        expect(focusedCanvas.height).toBeGreaterThanOrEqual(460)
+        await expect(page.locator('.node.selected')).toHaveAttribute('data-iri', selectedIri!)
+        await page.getByRole('button', { name: copy.graphStudio.exitFocus, exact: true }).click()
+        await expect(page.locator('.graph-inspector')).toBeVisible()
+        await expect(page.locator('.node.selected')).toHaveAttribute('data-iri', selectedIri!)
       }
     }
   }

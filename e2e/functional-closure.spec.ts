@@ -232,6 +232,7 @@ test('F09 password change installs a renewable current pair and revokes another 
     await page.request.post('/api/v1/auth/login', { data: { account, password } }),
   )
   await loginThroughUI(page, { account, password })
+  await settleApi(page, evidence)
   await page.goto('/account/security')
   await page.getByLabel(/^当前密码/).fill(password)
   await page.getByLabel(/^新密码/).fill('Closure-New-Password-2!')

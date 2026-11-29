@@ -433,13 +433,14 @@ test('M3 browser flow, failure protection and responsive route smoke', async ({
   await expect(sider.getByText('系统管理', { exact: true })).toHaveCount(0)
 
   await sider.getByRole('button', { name: '数据源', exact: true }).click()
+  await sider.getByRole('link', { name: '数据源', exact: true }).click()
   await expect(page).toHaveURL(/\/datasources$/)
   await expect(
     page.locator('.app-header .breadcrumbs li > a, .app-header .breadcrumbs li > .crumb-current'),
   ).toHaveText(['数据源', '数据源'])
   await sider.getByRole('button', { name: '图谱与证据', exact: true }).click()
+  await sider.getByRole('link', { name: '图谱浏览', exact: true }).click()
   await expect(page).toHaveURL(/\/graph$/)
-  await sider.getByRole('button', { name: '图谱与证据', exact: true }).click()
   await page
     .locator('.module-navigation')
     .getByRole('link', { name: '证据追溯', exact: true })

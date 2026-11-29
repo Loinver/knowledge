@@ -601,15 +601,15 @@ def publish_ontology(
             )
         )
     frozen_rules = []
-    for rule, ref in rule_rows:
+    for rule, rule_ref in rule_rows:
         if rule is None:
-            raise KGError(ErrorCode.RESOURCE_NOT_FOUND, {"rule_id": ref.rule_id})
-        if rule.revision != ref.pinned_revision:
+            raise KGError(ErrorCode.RESOURCE_NOT_FOUND, {"rule_id": rule_ref.rule_id})
+        if rule.revision != rule_ref.pinned_revision:
             raise KGError(
                 ErrorCode.REVISION_CONFLICT,
                 {
                     "rule_id": rule.id,
-                    "expected": ref.pinned_revision,
+                    "expected": rule_ref.pinned_revision,
                     "actual": rule.revision,
                 },
             )
@@ -617,7 +617,7 @@ def publish_ontology(
             {
                 "rule_id": rule.id,
                 "identifier": rule.identifier,
-                "revision": ref.pinned_revision,
+                "revision": rule_ref.pinned_revision,
                 "source_kind": rule.source_kind,
                 "source_reference": rule.source_reference,
                 "snapshot": RuleOut.model_validate(rule).model_dump(mode="json"),

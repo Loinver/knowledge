@@ -319,7 +319,7 @@
   border-radius: 0;
 }
 .integration-page.integration-page .wizard-heading {
-  position: static;
+  position: sticky;
   gap: var(--space-3);
   padding: 0 0 var(--space-4);
   border-bottom: 0;

@@ -1,3 +1,4 @@
+import copy from '../web/src/locales/en-US.json' with { type: 'json' }
 import {
   capture,
   expect,
@@ -47,7 +48,7 @@ test('workbench keeps the current result, frozen run and useful destinations tog
   }
   await page.evaluate(() => localStorage.setItem('kg-locale', 'en-US'))
   await page.reload()
-  await expect(page.locator('.recent-runs h2')).toHaveText('Recent runs')
+  await expect(page.locator('.recent-runs h2')).toHaveText(copy.workbenchDashboard.activity)
   await expect(page.locator('.dashboard')).not.toContainText('workbenchDashboard.')
   await expectNoPageOverflow(page)
 })

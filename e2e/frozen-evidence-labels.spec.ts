@@ -27,7 +27,7 @@ test('detail and evidence show frozen labels, preserve raw fact links and recove
     predicate,
     object: catalog.entityIri,
   }
-  const item = { ...trace.evidences[0], ...fact }
+  const item = { ...trace.evidences[0], ...fact, evidence_type: 'RELATION' }
   // Controlled relation rows on a real extracted result set and real frozen relation catalog.
   await network.empty(
     { path: '/extraction/entity-detail' },

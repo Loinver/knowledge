@@ -706,7 +706,17 @@ for (const width of [1440, 1024, 1023, 768, 767]) {
     expect(nodeBox.x).toBeGreaterThanOrEqual(box.x)
     expect(nodeBox.x + nodeBox.width).toBeLessThanOrEqual(box.x + box.width + 1)
     await page.getByRole('button', { name: '图例', exact: true }).click()
+    expect(await canvas.evaluate((el) => [el.scrollLeft, el.scrollTop])).toEqual([0, 0])
     const dragBox = (await node.boundingBox())!
+    expect(
+      await node.evaluate((el) => {
+        const rect = el.getBoundingClientRect()
+        return el.contains(
+          document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+        )
+      }),
+      'opening the legend keeps the node reachable without native canvas scrolling',
+    ).toBe(true)
     await page.mouse.move(dragBox.x + dragBox.width / 2, dragBox.y + dragBox.height / 2)
     await page.mouse.down()
     await page.mouse.move(dragBox.x + dragBox.width / 2 + 40, dragBox.y + dragBox.height / 2 + 20)

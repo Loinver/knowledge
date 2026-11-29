@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -15,7 +16,7 @@ const resolvePackage = createRequire(path.join(root, 'web/package.json'))
 registerTS(() => resolvePackage('typescript'))
 export async function component(entry) {
   const id = `table_test_${randomUUID().replaceAll('-', '')}`
-  const output = `/private/tmp/${id}.mjs`
+  const output = path.join(tmpdir(), `${id}.mjs`)
   const result = await build({
     entryPoints: [path.join(root, 'web/src', entry)],
     bundle: true,

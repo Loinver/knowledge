@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -46,7 +47,7 @@ async function compile(entry, api, expose, seed = '', ssr = false) {
   const id = `catalog_${randomUUID().replaceAll('-', '')}`
   globalThis[id] = api
   const filename = path.join(root, 'web/src/views/data-integration/catalog', entry)
-  const outfile = `/private/tmp/${id}.mjs`
+  const outfile = path.join(tmpdir(), `${id}.mjs`)
   const result = await build({
     entryPoints: [filename],
     bundle: true,
@@ -69,7 +70,7 @@ async function compile(entry, api, expose, seed = '', ssr = false) {
           b.onResolve({ filter: /^@\// }, ({ path: value, kind, resolveDir }) =>
             b.resolve(path.join(root, 'web/src', value.slice(2)), { kind, resolveDir }),
           )
-          // Absolute external paths allow all test artifacts to stay in /private/tmp.
+          // Absolute external paths allow all test artifacts to stay in the system temp directory.
           b.onResolve({ filter: /^[^./]/ }, async ({ path: value, pluginData }) => {
             if (pluginData?.externalize) return undefined
             const resolved = await b.resolve(value, {

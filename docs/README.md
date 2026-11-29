@@ -15,6 +15,7 @@
 | 本体语义评估 | [GB/T 48000.3 映射](development/ontology-standard-mapping.md) → [本体工作稿校验与 AI 候选协议](adr/0005-ontology-modeling-proposals.md) | 已记录的标准映射与设计决策                   |
 | 界面维护     | [正式前端界面设计](development/frontend-design.md) → [设计令牌](../web/src/styles/tokens.css) → [组件源码](../web/src/components/ui/)   | 蓝色主题、紧凑布局、导航与验证入口           |
 | 闭环修复验收 | [2026-11-29 功能闭环修复记录](development/functional-closure-fixes-2026-11-29.md)                                                       | 已确认问题、行为变化、验证与环境边界         |
+| CI 失败排查  | [2026-11-29 CI 检查修复记录](development/ci-check-fixes-2026-11-29.md)                                                                  | 失败基线、根因、修复与本地及远端验证边界     |
 | 原型评审     | [高保真交互原型](development/knowledge-prototype.md) → [独立运行入口](../web/prototypes/atlas-studio/README.md)                         | 本地模拟页面、设计系统、操作流程与验收范围   |
 | 历史决策     | [ADR 目录](adr/)                                                                                                                        | 后端选型、账户、审计、冻结恢复及本体候选协议 |
 

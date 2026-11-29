@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -16,7 +17,7 @@ registerTS(() => resolvePackage('typescript'))
 export async function load(entry, seed = '') {
   const filename = path.join(root, 'web/src', entry)
   const id = randomUUID().replaceAll('-', '')
-  const outfile = `/private/tmp/c1_render_${id}.mjs`
+  const outfile = path.join(tmpdir(), `c1_render_${id}.mjs`)
   const result = await build({
     stdin: {
       contents: `export { default } from ${JSON.stringify(filename)}; export { default as FormContainer } from '@/components/business/FormContainer.vue'`,

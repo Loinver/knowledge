@@ -209,8 +209,11 @@ test('EDITOR sees grouped clauses, frozen enum history, and template preview bef
   await login(page, 'EDITOR')
   await page.goto('/governance/clauses')
   await page.getByRole('button', { name: text('common.edit'), exact: true }).click()
-  await expect(page.getByText(text('governanceUi.clauseIdentity'), { exact: true })).toBeVisible()
-  const details = page.locator('details.terminology')
+  const editor = page.getByRole('dialog')
+  await expect(
+    editor.getByRole('group', { name: text('governanceUi.clauseIdentity'), exact: true }),
+  ).toBeVisible()
+  const details = editor.locator('details.terminology')
   await expect(details).not.toHaveAttribute('open')
   await details.locator('summary').click()
   await expect(details).toHaveAttribute('open')
@@ -264,9 +267,8 @@ test('rule list separates loading, error, retry and empty', async ({ page }) => 
     await route.fulfill({ status: 503, json: { code: 'NETWORK_ERROR' } })
   })
   await page.goto('/governance/rules')
-  await expect(page.locator('.governance-ledger').getByRole('status')).toHaveText(
-    text('common.loading'),
-  )
+  const list = page.getByRole('main').locator('.list-panel')
+  await expect(list.getByRole('status')).toHaveText(text('common.loading'))
   await expect(page.getByText(text('rules.empty'), { exact: true })).toHaveCount(0)
   release()
   await expect(page.locator('[role="alert"]')).toBeVisible()
@@ -277,7 +279,7 @@ test('rule list separates loading, error, retry and empty', async ({ page }) => 
       json: { code: 'KG.OK', data: { items: [], total: 0, page: 1, page_size: 20 } },
     }),
   )
-  await page.getByRole('button', { name: text('governanceUi.retry'), exact: true }).click()
+  await list.getByRole('button', { name: text('ui.retry'), exact: true }).click()
   await expect(page.getByText(text('rules.empty'), { exact: true })).toBeVisible()
   await expect(page.locator('[role="alert"]')).toHaveCount(0)
 })

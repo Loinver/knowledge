@@ -13,6 +13,7 @@ async function closePanel(page: Page) {
       .getByRole('button', { name: '关闭', exact: true })
       .click()
   else await page.keyboard.press('Escape')
+  await expect(drawer(page)).not.toBeVisible()
 }
 
 async function createBase(page: Page, name: string): Promise<number> {
@@ -245,6 +246,7 @@ test('CSV partial parsing, duplicate ingestion and document archive/restore pres
     await page.screenshot({ path: `/tmp/knowledge-workbench-evidence/document-${width}.png` })
   }
   await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.locator('.kb-document-inspector')).toBeVisible()
   await closePanel(page)
   await upload(page, 'same-content.csv', source, 'text/csv')
   expect(new URL(page.url()).searchParams.get('doc')).toBe(doc)

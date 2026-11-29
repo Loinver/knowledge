@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -16,7 +17,7 @@ registerTS(() => resolvePackage('typescript'))
 export async function load(entry, seed = '', ssr = true, stubs = {}) {
   const filename = path.join(root, 'web/src', entry)
   const id = randomUUID().replaceAll('-', '')
-  const outfile = `/private/tmp/designer_render_${id}.mjs`
+  const outfile = path.join(tmpdir(), `designer_render_${id}.mjs`)
   globalThis[id] = stubs
   const result = await build({
     stdin: {

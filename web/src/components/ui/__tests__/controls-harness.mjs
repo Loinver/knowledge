@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -29,7 +30,7 @@ export async function load(entry, template = false) {
   if (cache.has(cacheKey)) return cache.get(cacheKey)
   const filename = path.join(root, 'web/src/components/ui', entry)
   const id = randomUUID().replaceAll('-', '')
-  const output = `/private/tmp/controls_${id}.mjs`
+  const output = path.join(tmpdir(), `controls_${id}.mjs`)
   const result = await build({
     entryPoints: [filename],
     bundle: true,

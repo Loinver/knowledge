@@ -209,19 +209,27 @@ def list_references(session: Session, dictionary_id: int) -> list[EnumReferenceO
         )
         .order_by(ModelResource.id, DatatypePropDetail.resource_id)
     )
-    return [
-        EnumReferenceOut(
-            resource_id=owner.id,
-            resource_name=owner.name,
-            resource_kind=owner.kind,
-            resource_status=owner.status,
-            property_id=detail.resource_id,
-            property_name=detail.prop_name,
-            enum_dict_revision=detail.enum_dict_revision,
-            latest_revision=item.revision,
+    references = []
+    for owner, detail in rows:
+        revision = detail.enum_dict_revision
+        if revision is None:
+            raise KGError(
+                ErrorCode.INVALID_REQUEST,
+                {"reason": "enum_dictionary_revision_required"},
+            )
+        references.append(
+            EnumReferenceOut(
+                resource_id=owner.id,
+                resource_name=owner.name,
+                resource_kind=owner.kind,
+                resource_status=owner.status,
+                property_id=detail.resource_id,
+                property_name=detail.prop_name,
+                enum_dict_revision=revision,
+                latest_revision=item.revision,
+            )
         )
-        for owner, detail in rows
-    ]
+    return references
 
 
 def delete_dictionary(session: Session, dictionary_id: int, revision: int) -> None:

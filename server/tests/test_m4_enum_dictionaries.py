@@ -13,6 +13,7 @@ import pytest
 from app.api.errors import install_error_handler
 from app.api.v1.enum_dictionaries import legacy_router, router
 from app.core.db import Base, get_session
+from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
 from app.domain.enum_dictionary_service import (
     get_snapshot,
@@ -209,6 +210,33 @@ def test_explicit_reference_default_validation_and_delete_protection(
     assert blocked.status_code == 409
     assert blocked.json()["code"] == "KG.RESOURCE_IN_USE"
     assert blocked.json()["params"]["reason"] == "enum_dictionary_in_use"
+
+    updated = client.put(
+        f"{URL}/{created['id']}",
+        headers={"If-Match": "1"},
+        json=dictionary_payload(
+            entries=[{"value": "PAUSED", "label_i18n": {"zh-CN": "暂停"}}]
+        ),
+    )
+    assert updated.status_code == 200, updated.text
+    references = client.get(f"{URL}/{created['id']}/references")
+    assert references.status_code == 200
+    assert references.json()[0]["enum_dict_revision"] == 1
+    assert references.json()[0]["latest_revision"] == 2
+    with sessions() as session:
+        assert (
+            get_snapshot(session, created["id"], 1)["entries"][1]["value"] == "CLOSED"
+        )
+        detail = session.scalar(select(DatatypePropDetail))
+        assert detail is not None
+        # 模拟未刷新的不完整 ORM 状态；不能补成最新版或静默丢弃引用。
+        detail.enum_dict_revision = None
+        with session.no_autoflush, pytest.raises(KGError) as missing_pin:
+            list_references(session, created["id"])
+        assert missing_pin.value.code == ErrorCode.INVALID_REQUEST
+        assert missing_pin.value.params == {
+            "reason": "enum_dictionary_revision_required"
+        }
 
 
 def test_constraints_and_migration_guard(tmp_path: Path) -> None:

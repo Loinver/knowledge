@@ -1,4 +1,22 @@
+import type { Page } from '@playwright/test'
+
 import { expect, expectNoPageOverflow, test } from './ui-redesign-fixtures'
+
+async function revealAssetRow(page: Page, id: number) {
+  const table = page.locator('.asset-catalog .ui-data-table')
+  await expect(table).toHaveAttribute('aria-busy', 'false')
+  const row = table.locator(`tr[data-row-key="${id}"]`)
+  const pagination = table.getByRole('navigation')
+  const next = pagination.getByRole('button', { name: '下一页', exact: true })
+  // Other real-API fixtures can push these assets beyond the first local page.
+  while ((await row.count()) === 0 && (await next.isEnabled())) {
+    const label = await pagination.getAttribute('aria-label')
+    await next.click()
+    await expect(pagination).not.toHaveAttribute('aria-label', label!)
+  }
+  await expect(row).toBeVisible()
+  return row
+}
 
 test('asset list controls have a shared inset, controlled views and responsive tool groups', async ({
   signedIn: page,
@@ -6,7 +24,7 @@ test('asset list controls have a shared inset, controlled views and responsive t
 }) => {
   await page.goto('/ontology/entity-types')
   const panel = page.locator('.list-panel').first()
-  const draft = page.locator(`tr[data-row-key="${entityCatalog.draft.id}"]`)
+  const draft = await revealAssetRow(page, entityCatalog.draft.id)
   await draft.locator('.name-link').click()
   await expect(page.locator('.asset-inspector')).toBeVisible()
   const initialSummary = await panel.locator('.list-panel-summary').innerText()
@@ -65,11 +83,11 @@ test('inspector close returns focus to the most recently selected asset', async 
   entityCatalog,
 }) => {
   await page.goto('/ontology/entity-types')
-  const draft = page.locator(`tr[data-row-key="${entityCatalog.draft.id}"] .name-link`)
-  const published = page.locator(`tr[data-row-key="${entityCatalog.published.id}"] .name-link`)
+  const draft = (await revealAssetRow(page, entityCatalog.draft.id)).locator('.name-link')
   await draft.focus()
   await draft.press('Enter')
   await expect(page.locator('.asset-inspector')).toBeVisible()
+  const published = (await revealAssetRow(page, entityCatalog.published.id)).locator('.name-link')
   await published.focus()
   await published.press('Enter')
   await expect(page.locator('.asset-inspector h2')).toHaveText('UI 验收已发布类型')

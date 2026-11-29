@@ -394,6 +394,9 @@ test('narrow mapping scroll keeps step navigation above its content', async ({
   await settleApi(page, evidence)
   await page.locator('.step-content').hover()
   await page.mouse.wheel(0, 450)
+  await expect
+    .poll(() => page.locator('#main-content').evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0)
   const heading = page.locator('.wizard-heading')
   await expect(heading).toBeVisible()
   await capture(
@@ -577,7 +580,8 @@ for (const viewport of [
       },
     )
     await page.goto('/ontology/entity-types/' + data.published.id)
-    await expect(page.locator('.page-header h1').first()).toHaveText('Entity Type Detail')
+    const heading = page.getByRole('heading', { level: 1, name: longName, exact: true })
+    await expect(heading).toBeVisible()
     const title = page.locator('dd').filter({ hasText: longName }).first()
     await expect(title).toContainText(longName)
     await capture(
@@ -587,12 +591,16 @@ for (const viewport of [
       'resource-long-title',
       'controlled long label, English UI, real resource detail',
     )
-    const titleMetrics = await title.evaluate((el) => ({
-      width: el.clientWidth,
-      content: el.scrollWidth,
-    }))
-    expect(titleMetrics.content).toBeLessThanOrEqual(titleMetrics.width + 1)
-    for (const button of await page.locator('.page-header .actions button').all()) {
+    for (const label of [heading, title]) {
+      const metrics = await label.evaluate((el) => ({
+        width: el.clientWidth,
+        content: el.scrollWidth,
+      }))
+      expect(metrics.content).toBeLessThanOrEqual(metrics.width + 1)
+    }
+    const buttons = page.locator('.page-header .actions button')
+    await expect(buttons).not.toHaveCount(0)
+    for (const button of await buttons.all()) {
       await expect(button).toBeInViewport()
     }
   })

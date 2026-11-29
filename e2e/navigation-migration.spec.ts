@@ -228,14 +228,29 @@ test('test_object_breadcrumbs_use_loaded_identity_and_link_to_owner @navigation 
   )
   await expect(crumbs(page)).toHaveText(['图谱与证据', '实体实例', objectName])
   await expect(selectedMenu(page)).toHaveText('实体实例')
-  await page.goto(`/knowledge-bases/${base.id}?doc=${base.documentId}`)
-  // The modal document drawer makes the correctly rendered background inert.
-  await expect(
-    page.getByRole('heading', { name: base.name, exact: true, includeHidden: true }),
-  ).toBeVisible()
-  await expect(crumbs(page)).toHaveText(['知识库', base.name, `文档 ${base.documentId}`])
-  await expect(page.getByRole('dialog').and(page.locator('.ui-sheet'))).toBeVisible()
-  await page.keyboard.press('Escape')
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`/knowledge-bases/${base.id}?doc=${base.documentId}`)
+    // The narrow modal makes the rendered background inert; desktop uses an inline inspector.
+    await expect(
+      page.getByRole('heading', { name: base.name, exact: true, includeHidden: true }),
+    ).toBeVisible()
+    await expect(crumbs(page)).toHaveText(['知识库', base.name, `文档 ${base.documentId}`])
+    const document =
+      width > 1200
+        ? page.getByRole('complementary', { name: '文档详情', exact: true })
+        : page.getByRole('dialog').and(page.locator('.ui-sheet'))
+    await expect(document).toBeVisible()
+    await expect(
+      document.locator('header').getByRole('heading', { name: /navigation-evidence\.txt/ }),
+    ).toBeVisible()
+    await document.getByRole('button', { name: '关闭', exact: true }).focus()
+    await page.keyboard.press('Escape')
+    await expect(document).toBeHidden()
+    await expectLocation(page, `/knowledge-bases/${base.id}`)
+    await expect(crumbs(page)).toHaveText(['知识库', base.name])
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/knowledge-bases/${base.id}/search`)
   await expect(crumbs(page)).toHaveText(['知识库', base.name, '知识检索与证据'])
   await expect(selectedMenu(page)).toHaveText('知识库')

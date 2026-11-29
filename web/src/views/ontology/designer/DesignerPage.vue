@@ -2834,8 +2834,8 @@ onBeforeUnmount(() => {
   position: absolute;
   z-index: 2;
   top: 16px;
-  left: 16px;
-  max-width: calc(100% - 32px);
+  left: calc(16px + var(--canvas-overlay-left, 0px));
+  max-width: calc(100% - 32px - var(--canvas-overlay-left, 0px) - var(--canvas-overlay-right, 0px));
   flex-wrap: nowrap;
   overflow-x: auto;
   padding: 0;
@@ -3072,7 +3072,8 @@ onBeforeUnmount(() => {
   min-height: 0;
   border: 1px solid var(--border-default);
   border-radius: var(--radius-panel);
-  overflow: hidden;
+  /* The camera owns movement; focusing controls must never scroll the world. */
+  overflow: clip;
   cursor: grab;
   background-color: var(--canvas);
   background-image: radial-gradient(var(--border-default) 1px, transparent 1px);
@@ -3241,7 +3242,7 @@ onBeforeUnmount(() => {
 .canvas-tools {
   position: absolute;
   bottom: 14px;
-  left: 14px;
+  left: calc(14px + var(--canvas-overlay-left, 0px));
   display: flex;
   gap: var(--space-1);
   align-items: center;
@@ -3250,7 +3251,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-control);
   opacity: 0.94;
-  max-width: calc(100% - 28px);
+  max-width: calc(100% - 28px - var(--canvas-overlay-left, 0px) - var(--canvas-overlay-right, 0px));
   flex-wrap: wrap;
 }
 
@@ -3291,7 +3292,7 @@ onBeforeUnmount(() => {
 
 .legend {
   position: absolute;
-  right: 14px;
+  right: calc(14px + var(--canvas-overlay-right, 0px));
   bottom: 66px;
   display: flex;
   flex-direction: column;
@@ -3303,6 +3304,8 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-control);
   opacity: 0.94;
+  box-sizing: border-box;
+  max-width: calc(100% - 28px - var(--canvas-overlay-left, 0px) - var(--canvas-overlay-right, 0px));
 }
 
 .legend > div {
@@ -3568,6 +3571,15 @@ onBeforeUnmount(() => {
   border-radius: 50%;
 }
 @container designer-workspace (max-width: 960px) {
+  .body:has(> .pool) {
+    --canvas-overlay-left: 224px;
+  }
+  .body:has(> .inspector) {
+    --canvas-overlay-right: 282px;
+  }
+  .body:has(> .pool, > .inspector) .legend {
+    bottom: 110px;
+  }
   .inspector {
     position: absolute;
     inset: 0 0 0 auto;
@@ -3607,8 +3619,10 @@ onBeforeUnmount(() => {
   }
   .view-toolbar {
     top: 12px;
-    left: 12px;
-    max-width: calc(100% - 24px);
+    left: calc(12px + var(--canvas-overlay-left, 0px));
+    max-width: calc(
+      100% - 24px - var(--canvas-overlay-left, 0px) - var(--canvas-overlay-right, 0px)
+    );
   }
   .canvas-status {
     gap: var(--space-1);
