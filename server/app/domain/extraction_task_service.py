@@ -44,6 +44,8 @@ class _TaskControl:
 @dataclass
 class _EngineRuntime:
     engine: Engine
+    # At most one waiting slot per worker; additional work stays durable PENDING.
+    capacity: int = field(default_factory=lambda: _MAX_WORKERS * 2)
     stopping: threading.Event = field(default_factory=threading.Event)
     executor: ThreadPoolExecutor = field(
         default_factory=lambda: ThreadPoolExecutor(
@@ -243,19 +245,27 @@ def cancel_task(session: Session, task_id: int) -> ExtractionTask:
     )
 
 
-def _submit(task_id: int, engine: Engine) -> None:
+def _submit(task_id: int, engine: Engine) -> bool:
     key = (engine, task_id)
     with _runtime_lock:
         runtime = _runtimes.get(engine)
         if runtime is None or runtime.stopping.is_set() or key in _controls:
-            return
+            return False
+        if sum(bind is engine for bind, _ in _controls) >= runtime.capacity:
+            return False
         control = _TaskControl(threading.Event())
         _controls[key] = control
         try:
             runtime.executor.submit(_run_task, task_id, control.cancel, engine)
         except Exception:
-            _controls.pop(key, None)
+            # submit() may enqueue before Thread.start() fails. Quarantine this
+            # executor instead of releasing a slot whose work may already exist.
+            # Keep bounded controls until stop_engine joins and clears them.
+            runtime.stopping.set()
+            control.cancel.set()
+            runtime.executor.shutdown(wait=False, cancel_futures=True)
             raise
+        return True
 
 
 def _ensure_scheduler() -> None:
@@ -270,7 +280,7 @@ def _dispatch_due_tasks(engine: Engine | None = None) -> None:
     """把到期 PENDING 任务提交线程池。
 
     调度语义：run_after 为空视为立即执行；非空则到期后执行。
-    已提交（RUNNING）任务不再出现在 PENDING 集合，不会重复分发。
+    已接纳但未开始的任务仍是 PENDING；排除其 ID 并按剩余容量查询。
     """
     now = datetime.now(UTC)
     with _runtime_lock:
@@ -281,15 +291,29 @@ def _dispatch_due_tasks(engine: Engine | None = None) -> None:
         ]
     for runtime in runtimes:
         engine = runtime.engine
+        with _runtime_lock:
+            if runtime.stopping.is_set() or _runtimes.get(engine) is not runtime:
+                continue
+            submitted = [task_id for (bind, task_id) in _controls if bind is engine]
+            available = runtime.capacity - len(submitted)
+        if available <= 0:
+            continue
         try:
             with sessionmaker(bind=engine, expire_on_commit=False)() as session:
                 due = list(
                     session.scalars(
-                        select(ExtractionTask.id).where(
+                        select(ExtractionTask.id)
+                        .where(
                             ExtractionTask.status == "PENDING",
+                            ExtractionTask.id.not_in(submitted),
                             (ExtractionTask.run_after.is_(None))
                             | (ExtractionTask.run_after <= now),
                         )
+                        .order_by(
+                            ExtractionTask.run_after.asc().nulls_first(),
+                            ExtractionTask.id,
+                        )
+                        .limit(available)
                     )
                 )
         except Exception:
