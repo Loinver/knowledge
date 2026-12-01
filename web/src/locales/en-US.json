@@ -259,6 +259,7 @@
     }
   },
   "common": {
+    "resourceNotFound": "The requested resource does not exist or is no longer available.",
     "save": "Save",
     "cancel": "Cancel",
     "close": "Close",

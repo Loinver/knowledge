@@ -14,6 +14,7 @@ import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 const web = fileURLToPath(new URL('../../../../..', import.meta.url))
+const messages = JSON.parse(await readFile(path.join(web, 'src/locales/en-US.json'), 'utf8'))
 const requirePackage = createRequire(path.join(web, 'package.json'))
 registerTS(() => requirePackage('typescript'))
 const exposed =
@@ -154,7 +155,7 @@ test('list errors are visible and refresh can recover', async (t) => {
     },
   })
   await settle()
-  assert.match(vm.error, /KG.SOURCE_UNREACHABLE/)
+  assert.equal(vm.error, messages.errors.KG.SOURCE_UNREACHABLE)
   assert.equal(vm.loading, false)
   fails = false
   vm.reload()

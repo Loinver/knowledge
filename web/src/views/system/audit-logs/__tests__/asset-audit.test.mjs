@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 import { deferred, mount, settle } from '../../../../testing/view-harness.mjs'
+
+const messages = JSON.parse(
+  await readFile(new URL('../../../../locales/en-US.json', import.meta.url), 'utf8'),
+)
 
 const entry = 'views/system/audit-logs/components/AssetAuditLogs.vue'
 const expose =
@@ -113,7 +118,7 @@ test('failed audit reads clear previous records and allow an explicit retry', as
   ctx.vm.reload()
   await settle()
   assert.equal(ctx.vm.data, null)
-  assert.match(ctx.vm.error, /AUTH.FORBIDDEN/)
+  assert.equal(ctx.vm.error, messages.errors.AUTH.FORBIDDEN)
   assert.equal(ctx.vm.loading, false)
   ctx.vm.reload()
   await settle()

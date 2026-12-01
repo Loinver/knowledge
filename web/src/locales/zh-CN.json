@@ -259,6 +259,7 @@
     }
   },
   "common": {
+    "resourceNotFound": "请求的资源不存在或已不可用。",
     "save": "保存",
     "cancel": "取消",
     "close": "关闭",

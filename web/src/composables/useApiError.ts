@@ -1,5 +1,21 @@
 import { useI18n } from 'vue-i18n'
 
+import type { ApiError } from '@/api/client'
+
+export type ApiErrorDetails = Pick<ApiError, 'code' | 'params'>
+
+/** Keep the transport code and interpolation values; never display a backend message. */
+export function apiErrorDetails(error: unknown): ApiErrorDetails {
+  const body = typeof error === 'object' && error !== null ? (error as Partial<ApiError>) : null
+  return {
+    code: typeof body?.code === 'string' ? body.code : '',
+    params:
+      body?.params && typeof body.params === 'object' && !Array.isArray(body.params)
+        ? body.params
+        : {},
+  }
+}
+
 /**
  * 把后端错误码翻译成界面文案。
  *
@@ -10,11 +26,14 @@ export function useApiError() {
   const { t, te } = useI18n()
 
   function toMessage(err: unknown): string {
-    const body = err as { code?: unknown; params?: Record<string, unknown> } | undefined
-    const code = typeof body?.code === 'string' ? body.code : ''
+    const { code, params } = apiErrorDetails(err)
     if (!code) return t('errors.network')
+    // Existing endpoints also use iri/run_id or omit an identifier altogether.
+    if (code === 'KG.RESOURCE_NOT_FOUND' && params.id == null) {
+      return t('common.resourceNotFound')
+    }
     const key = `errors.${code}`
-    if (te(key)) return t(key, body?.params ?? {})
+    if (te(key)) return t(key, params)
     return t('errors.unknown', { code })
   }
 

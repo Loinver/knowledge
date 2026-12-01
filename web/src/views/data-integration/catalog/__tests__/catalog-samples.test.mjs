@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 import { deferred, mount, settle } from './catalog-harness.mjs'
+
+const messages = JSON.parse(
+  await readFile(new URL('../../../../locales/en-US.json', import.meta.url), 'utf8'),
+)
 
 const props = { datasourceId: 7, schema: 'main', table: 'employees', snapshotId: 1 }
 const expose = 'requested,data,error,loading,reload'
@@ -77,7 +82,7 @@ test('sample errors remain errors, retry recovers, and unmount prevents a late s
   t.after(view.stop)
   view.vm.requested = true
   await settle()
-  assert.match(view.vm.error, /KG.SOURCE_UNREACHABLE/)
+  assert.equal(view.vm.error, messages.errors.KG.SOURCE_UNREACHABLE)
   assert.equal(view.vm.data, null)
   assert.equal(view.vm.loading, false)
   fails = false
