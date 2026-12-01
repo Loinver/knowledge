@@ -43,6 +43,87 @@ jobs:
       - name: OpenAPI types
         run: pnpm run check:api
 
+  api-compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      KG_DATABASE_URL: 'sqlite:///:memory:'
+      API_REPORT_DIR: ${{ runner.temp }}/api-compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Select exact event baseline
+        id: baseline
+        run: node scripts/ci-api-baseline.mjs
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.baseline.outputs.base }}
+          path: .api-compat-base
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Export baseline with its own dependencies
+        working-directory: .api-compat-base/server
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -e .
+          mkdir -p "$API_REPORT_DIR"
+          .venv/bin/python -c 'import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))' > "$API_REPORT_DIR/base.json"
+      - name: Export proposed contract with its own dependencies
+        working-directory: server
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -e .
+          .venv/bin/python -c 'import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))' > "$API_REPORT_DIR/head.json"
+      - name: Strict compatibility and exact review gate
+        run: |
+          node scripts/api-compatibility-gate.mjs \
+            --base "$API_REPORT_DIR/base.json" \
+            --head "$API_REPORT_DIR/head.json" \
+            --reviews .github/api-compatibility-reviews.json \
+            --output "$API_REPORT_DIR/report.json"
+      - name: Retain raw contracts and compatibility report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-compatibility
+          path: ${{ env.API_REPORT_DIR }}/
+          if-no-files-found: warn
+          retention-days: 7
+
+  components:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TMPDIR: ${{ runner.temp }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install component browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Isolated component tests
+        run: pnpm run test:components
+      - name: Retain component failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: component-test-failures
+          path: ${{ runner.temp }}/knowledge-components-*/
+          if-no-files-found: ignore
+          retention-days: 7
+
   server:
     runs-on: ubuntu-latest
     steps:

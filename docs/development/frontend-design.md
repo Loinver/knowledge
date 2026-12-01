@@ -64,6 +64,8 @@
 
 组件DOM试点的显式入口为 `pnpm run test:components`，仅启动隔离Vite组件夹具并复用已安装Chromium。UiButton、UiPopconfirm、useOwnedMutation和ValidationPanel的15项用例覆盖原生禁用与键盘、Teleport焦点、异步确认、对象切换及四态显示；不加载应用路由、后端或E2E配置。没有新增依赖，原Node竞态测试保留。此结果不能替代设计器、映射完整业务流程及主题/窄屏验收。
 
+2026-12-01 补充独立 `components` CI 任务，安装工作流所需Chromium后执行相同组件入口，失败时保存临时目录中的截图和trace。本机复用现有Chromium重跑15项通过；未执行远端CI，完整业务E2E不在此组件任务范围内。
+
 ## 维护与验证
 
 本轮人工核对 [41 个路由](../../web/src/router/index.ts)、[菜单与导航身份](../../web/src/layout/navigation/)、共享布局和对应页面。新增正式工作台文案进入两份 locale 的 `workbenchDashboard`，原型 `p` 命名空间不用于正式业务页面。
