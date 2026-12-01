@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     embedding_version: str = "1"
     embedding_timeout_seconds: float = Field(default=30.0, ge=1, le=120)
     knowledge_workers_enabled: bool = True
+    # Finite extraction ownership lease; checked again before publication.
+    extraction_task_timeout_seconds: int = Field(default=1800, ge=1, le=86400)
 
     # 前置反向代理的层数。0 表示直连，忽略 X-Forwarded-For，
     # 否则客户端可以伪造来源地址绕过限流并污染审计。

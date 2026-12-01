@@ -187,7 +187,10 @@ class ExtractionTask(Base):
     """
 
     __tablename__ = "extraction_task"
-    __table_args__ = (Index("ix_task_status", "status"),)
+    __table_args__ = (
+        Index("ix_task_status", "status"),
+        Index("ix_task_lease", "status", "lease_expires_at"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     mapping_revision_id: Mapped[int] = mapped_column(
@@ -198,6 +201,10 @@ class ExtractionTask(Base):
     )
     namespace: Mapped[str] = mapped_column(String(512), nullable=False)
     status: Mapped[str] = mapped_column(String(16), default="PENDING", nullable=False)
+    owner_id: Mapped[str | None] = mapped_column(String(64), default=None)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
     run_id: Mapped[int | None] = mapped_column(
         ForeignKey("extraction_run.id"), default=None
     )

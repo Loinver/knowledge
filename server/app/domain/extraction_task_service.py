@@ -9,17 +9,21 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from weakref import WeakKeyDictionary, WeakSet
 
 from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.config import get_settings
 from app.core.db import bound_scope
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
+from app.domain import extraction_task_ownership as ownership
 from app.domain.extraction_incremental import invalid_incremental
 from app.domain.extraction_service import (
     ExtractionCancelledError,
@@ -34,11 +38,20 @@ _POLL_SECONDS = 2.0
 _MAX_WORKERS = 2
 
 
+class _OwnershipLostError(Exception):
+    """A replaced or expired worker cannot publish or overwrite its successor."""
+
+
+class _DeadlineExceededError(Exception):
+    """Roll back the candidate before recording the task timeout."""
+
+
 @dataclass
 class _TaskControl:
     cancel: threading.Event
     lock: threading.RLock = field(default_factory=threading.RLock)
     finished: bool = False
+    owner_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
 
 @dataclass
@@ -291,6 +304,15 @@ def _dispatch_due_tasks(engine: Engine | None = None) -> None:
         ]
     for runtime in runtimes:
         engine = runtime.engine
+        try:
+            with bound_scope(sessionmaker(bind=engine)) as session:
+                ownership.expire_tasks(session, now)
+        except Exception:
+            # A locked/unavailable engine must not block another engine's queue.
+            logging.getLogger(__name__).warning(
+                "task lease recovery failed", exc_info=True
+            )
+            continue
         with _runtime_lock:
             if runtime.stopping.is_set() or _runtimes.get(engine) is not runtime:
                 continue
@@ -369,27 +391,34 @@ def _run_task(task_id: int, cancel_flag: threading.Event, engine: Engine) -> Non
     with _runtime_lock:
         control = _controls.setdefault(key, _TaskControl(cancel_flag))
     claimed = False
+    timeout = get_settings().extraction_task_timeout_seconds
+    started = datetime.now(UTC)
+    expires_at = started + timedelta(seconds=timeout)
+    deadline = time.monotonic() + timeout
+
+    def expired() -> bool:
+        return time.monotonic() >= deadline or datetime.now(UTC) >= expires_at
+
     try:
         if cancel_flag.is_set():
             return
         with bound_scope(factory) as session:
-            claimed = (
-                session.scalar(
-                    update(ExtractionTask)
-                    .where(
-                        ExtractionTask.id == task_id, ExtractionTask.status == "PENDING"
-                    )
-                    .values(status="RUNNING", started_at=datetime.now(UTC))
-                    .returning(ExtractionTask.id)
-                )
-                is not None
+            claimed = ownership.claim_task(
+                session, task_id, control.owner_id, started, expires_at
             )
         if not claimed:
             return
 
         watermark_out: dict = {}
+        outcome = "FAILED"
 
         def finalize(session: Session) -> None:
+            if expired():
+                raise _DeadlineExceededError
+            if not ownership.fence_task(
+                session, task_id, control.owner_id, datetime.now(UTC)
+            ):
+                raise _OwnershipLostError
             task = get_task(session, task_id)
             run = session.get(ExtractionRun, task.run_id) if task.run_id else None
             if control.cancel.is_set():
@@ -399,15 +428,24 @@ def _run_task(task_id: int, cancel_flag: threading.Event, engine: Engine) -> Non
                     run.status = RunResult.CANCELLED
                     run.finished_at = datetime.now(UTC)
                     run.counts = {**run.counts, "error": "extraction_cancelled"}
-            elif run is not None and run.status in (
-                RunResult.SUCCESS,
-                RunResult.PARTIAL,
+            elif (
+                outcome in ("SUCCESS", "PARTIAL")
+                and run is not None
+                and run.status in (RunResult.SUCCESS, RunResult.PARTIAL)
             ):
                 if not run.counts.get("no_op"):
                     _publish_graph_revision(session, run)
                 task.progress = {"phase": "done", **run.counts}
                 task.watermark = watermark_out or None
+            elif outcome == "FAILED" and run is not None:
+                run.status = RunResult.FAILED
+                run.finished_at = datetime.now(UTC)
+            if not control.cancel.is_set():
+                task.status = outcome
             task.finished_at = datetime.now(UTC)
+            session.flush()
+            if expired():
+                raise _DeadlineExceededError
             control.finished = True
 
         with bound_scope(
@@ -418,6 +456,8 @@ def _run_task(task_id: int, cancel_flag: threading.Event, engine: Engine) -> Non
 
             def progress(phase: str, extra: dict) -> None:
                 _progress_memory[key] = {"phase": phase, **extra}
+                if expired():
+                    raise _DeadlineExceededError
 
             try:
                 session.execute(
@@ -432,7 +472,7 @@ def _run_task(task_id: int, cancel_flag: threading.Event, engine: Engine) -> Non
                     task.datasource_id,
                     task.namespace,
                     progress=progress,
-                    cancel_check=control.cancel.is_set,
+                    cancel_check=lambda: control.cancel.is_set() or expired(),
                     watermarks=watermarks,
                     watermark_out=watermark_out,
                     publish=False,
@@ -440,25 +480,31 @@ def _run_task(task_id: int, cancel_flag: threading.Event, engine: Engine) -> Non
                     base_graph_revision_id=base_id,
                 )
                 task.run_id = run.id
-                task.status = run.status.value
+                outcome = run.status.value
             except KGError as exc:
                 run_id = exc.params.get("run_id")
                 task.run_id = run_id if isinstance(run_id, int) else None
-                task.status = (
+                outcome = (
                     "CANCELLED"
                     if isinstance(exc, ExtractionCancelledError)
                     else "FAILED"
                 )
                 task.error = str(exc.params.get("reason", exc.code.value))
+    except _OwnershipLostError:
+        # The fenced transaction rolled back; the current owner is authoritative.
+        pass
     except Exception:
         # The candidate transaction has rolled back. Persist an honest terminal
         # status in a fresh transaction, including commit/database failures.
         if claimed:
             with bound_scope(factory) as session:
-                task = get_task(session, task_id)
-                task.status = "FAILED"
-                task.error = "task_execution_failed"
-                task.finished_at = datetime.now(UTC)
+                ownership.fail_owned_task(
+                    session,
+                    task_id,
+                    control.owner_id,
+                    datetime.now(UTC),
+                    "task_deadline_exceeded" if expired() else "task_execution_failed",
+                )
     finally:
         if claimed:
             _progress_memory.pop(key, None)

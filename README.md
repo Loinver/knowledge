@@ -44,6 +44,7 @@ make dev
 - **权限范围**：ADMIN、EDITOR、VIEWER全局角色；没有多租户或逐知识库ACL，不承诺SSO、MFA、计费与SLA。
 - **知识库范围**：UTF-8 TXT/Markdown/CSV；不支持PDF、Word或OCR。模型能力需管理员配置可用的CHAT/EMBEDDING默认服务。关键词检索不要求模型。
 - **连接范围**：SQLite源可用于本地验证；PostgreSQL/MySQL源连接器实现存在，但默认安装不包含全部所需源驱动，目标环境需验证。元数据库驱动与源库驱动不同。
+- **抽取调度**：进程内有界线程池与持久化有限租约；超时不发布，过期任务记为失败且不自动重跑。预算配置及升级前停机要求见[部署说明](docs/operations/deployment.md)。
 - **商业采用**：标准条款关联和校验报告不等于第三方认证。容量、生产PostgreSQL、真实模型效果与高可用尚不能作为承诺，部署要求见[安装与部署](docs/operations/deployment.md)。
 
 ## 架构与目录

@@ -4,15 +4,16 @@
 
 ## 服务与数据库
 
-| 配置                           | 默认                       | 作用与使用约束                                                      |
-| ------------------------------ | -------------------------- | ------------------------------------------------------------------- |
-| `KG_ENVIRONMENT`               | `development`              | production 会检查数据库、密钥、自动建表与重置令牌暴露               |
-| `KG_DATABASE_URL`              | `sqlite:///./knowledge.db` | 相对进程工作目录；隔离环境用绝对地址；生产需 PostgreSQL             |
-| `KG_CRYPTO_KEY`                | 固定开发值                 | 生产必须换成独立且至少32字符值；用于连接/模型凭据解密，必须稳定保存 |
-| `KG_CREATE_TABLES_ON_STARTUP`  | `true`                     | 开发自动建表；生产必须 false，并使用 Alembic                        |
-| `KG_KNOWLEDGE_WORKERS_ENABLED` | `true`                     | 是否启动知识库后台处理；关闭会使新任务不能自动完成                  |
-| `KG_TRUSTED_PROXY_COUNT`       | `0`                        | 直连忽略 X-Forwarded-For；只有真实可信反向代理拓扑才设置层数        |
-| `KG_API_PROXY_TARGET`          | `http://127.0.0.1:4000`    | Vite 开发代理变量，非后端 Settings 字段；独立预览指向对应 API       |
+| 配置                                 | 默认                       | 作用与使用约束                                                      |
+| ------------------------------------ | -------------------------- | ------------------------------------------------------------------- |
+| `KG_ENVIRONMENT`                     | `development`              | production 会检查数据库、密钥、自动建表与重置令牌暴露               |
+| `KG_DATABASE_URL`                    | `sqlite:///./knowledge.db` | 相对进程工作目录；隔离环境用绝对地址；生产需 PostgreSQL             |
+| `KG_CRYPTO_KEY`                      | 固定开发值                 | 生产必须换成独立且至少32字符值；用于连接/模型凭据解密，必须稳定保存 |
+| `KG_CREATE_TABLES_ON_STARTUP`        | `true`                     | 开发自动建表；生产必须 false，并使用 Alembic                        |
+| `KG_KNOWLEDGE_WORKERS_ENABLED`       | `true`                     | 是否启动知识库后台处理；关闭会使新任务不能自动完成                  |
+| `KG_EXTRACTION_TASK_TIMEOUT_SECONDS` | `1800`                     | 抽取领取后的租约与执行预算，1至86400秒；到期回滚候选，不自动重跑    |
+| `KG_TRUSTED_PROXY_COUNT`             | `0`                        | 直连忽略 X-Forwarded-For；只有真实可信反向代理拓扑才设置层数        |
+| `KG_API_PROXY_TARGET`                | `http://127.0.0.1:4000`    | Vite 开发代理变量，非后端 Settings 字段；独立预览指向对应 API       |
 
 `KG_API_PREFIX`、`KG_LOG_LEVEL` 虽可被 Settings 解析，当前路由注册常量仍为 `/api/v1`，Uvicorn 日志级别也需核对启动参数。不要仅修改这些字段就宣称 API 前缀或服务日志已变更。
 

@@ -1300,7 +1300,9 @@
       "cancelled_before_start": "任务已在开始前取消。",
       "cancelled_by_request": "任务已按请求取消。",
       "extraction_cancelled": "抽取已取消。",
-      "task_execution_failed": "抽取任务执行失败，请检查来源连接与运行记录。"
+      "task_execution_failed": "抽取任务执行失败，请检查来源连接与运行记录。",
+      "task_deadline_exceeded": "抽取任务已超时，候选结果已回滚，当前结果集保持不变。",
+      "task_lease_expired": "抽取任务执行租约已过期，未自动重跑；请核对来源与运行记录后新建任务。"
     }
   },
   "dataAccess": {

@@ -1300,7 +1300,9 @@
       "cancelled_before_start": "The task was cancelled before it started.",
       "cancelled_by_request": "The task was cancelled as requested.",
       "extraction_cancelled": "Extraction was cancelled.",
-      "task_execution_failed": "Task execution failed. Check the source connection and run records."
+      "task_execution_failed": "Task execution failed. Check the source connection and run records.",
+      "task_deadline_exceeded": "The extraction task timed out. Candidate results were rolled back and the current result set was preserved.",
+      "task_lease_expired": "The extraction task lease expired without an automatic retry. Check the source and run records before creating a new task."
     }
   },
   "dataAccess": {
