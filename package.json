@@ -20,6 +20,7 @@
     "test": "pnpm run test:web && pnpm run test:server",
     "test:web": "pnpm -C web test && pnpm run test:tools",
     "test:tools": "node --test scripts/__tests__/*.test.mjs",
+    "test:components": "node web/component-tests/run.mjs",
     "test:server": "cd server && .venv/bin/pytest",
     "test:e2e": "playwright test",
     "test:e2e:ai": "playwright test --config=e2e/knowledge-ai.config.ts",
