@@ -21,7 +21,7 @@ export async function load(entry, seed = '', ssr = true, stubs = {}) {
   globalThis[id] = stubs
   const result = await build({
     stdin: {
-      contents: `export { default } from ${JSON.stringify(filename)}; export { default as FormContainer } from '@/components/business/FormContainer.vue'; export { default as FormField } from '@/components/business/FormField.vue'`,
+      contents: `export { default } from ${JSON.stringify(filename)}; export { default as FormContainer } from '@/components/business/FormContainer.vue'; export { default as FormField } from '@/components/business/FormField.vue'; export { messageKey, dialogKey } from '@/components/ui/feedback'`,
       resolveDir: root,
       loader: 'ts',
     },
@@ -34,6 +34,14 @@ export async function load(entry, seed = '', ssr = true, stubs = {}) {
       {
         name: 'designer-real-sfc',
         setup(builder) {
+          builder.onResolve({ filter: /^reka-ui$/ }, ({ importer }) =>
+            !ssr && importer === filename && entry.endsWith('/DesignerPage.vue')
+              ? { path: 'focus-scope', namespace: 'designer-host' }
+              : undefined,
+          )
+          builder.onLoad({ filter: /.*/, namespace: 'designer-host' }, () => ({
+            contents: `export const FocusScope = {inheritAttrs:false, emits:['mountAutoFocus','unmountAutoFocus'], setup(_, {slots}) {return () => slots.default?.()}}`,
+          }))
           builder.onResolve({ filter: /^@\// }, ({ path: value }) =>
             stubs[value] ? { path: value, namespace: 'designer-api' } : undefined,
           )
@@ -60,7 +68,7 @@ export async function load(entry, seed = '', ssr = true, stubs = {}) {
           })
           builder.onLoad({ filter: /\.vue$/ }, async ({ path: file }) => {
             // Client tests retain real Form/Field/Input/Checkbox/Button; overlay/combobox
-            // browser behavior is verified by Chief, outside this host renderer.
+            // and focus behavior require separate browser checks, outside this host renderer.
             if (!ssr && file.endsWith('/UiSelect.vue'))
               return {
                 contents: `import {h} from 'vue'; import {useControlField} from './useControlField'; export default {props:['value','options','disabled'],emits:['update:value'],setup(p,{emit}) {const {attributes,disabled}=useControlField(p);return()=>h('select',{...attributes.value,disabled:disabled.value,value:p.value,onChange:e=>emit('update:value',e.target.value)},p.options?.map(o=>h('option',{value:o.value},o.label)))}}`,

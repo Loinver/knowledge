@@ -19,12 +19,10 @@ import type { RelationTypeBrief, RelationTypeDetail } from '@/api/relations'
 import { relationsApi } from '@/api/relations'
 import type { ValidationReport, ValidationResultItem } from '@/api/validation'
 import { validationApi } from '@/api/validation'
-import FormActions from '@/components/business/FormActions.vue'
+import { FormActions, FormContainer, FormField } from '@/components/business'
 import { fieldRules, readField, validateFieldValue } from '@/components/business/formValidation'
 import { dragPosition, isDrag, wheelCamera, zoomAt } from '@/components/graph/viewport'
 import {
-  FormContainer,
-  FormField,
   UiAlert,
   UiButton,
   UiDrawer,
@@ -43,7 +41,10 @@ import { useAuthStore } from '@/stores/auth'
 import AiSuggestions from '@/views/ontology/designer/components/AiSuggestions.vue'
 import { designerEdges } from '@/views/ontology/designer/components/designerGeometry'
 import AiModeling from '@/views/ontology/designer/components/modeling/AiModeling.vue'
+import ResourcePool from '@/views/ontology/designer/components/ResourcePool.vue'
 import { useDesignerHistory } from '@/views/ontology/designer/composables/useDesignerHistory'
+import type { PoolKind } from '@/views/ontology/designer/composables/useResourcePool'
+import { useResourcePool } from '@/views/ontology/designer/composables/useResourcePool'
 
 const { t, te, locale } = useI18n()
 const message = useMessage()
@@ -80,7 +81,6 @@ const legendButton = ref<HTMLButtonElement | null>(null)
 function setLegendButton(value: Element | ComponentPublicInstance | null) {
   legendButton.value = (value && '$el' in value ? value.$el : value) as HTMLButtonElement | null
 }
-const poolSearch = ref('')
 function onViewportResize() {
   if (window.innerWidth < 1024) poolOpen.value = false
   if (window.innerWidth < 768) inspectorOpen.value = false
@@ -561,116 +561,41 @@ function relationLabel(label: string) {
   }
 }
 
-const availableTypes = computed(() =>
-  entityTypes.value.filter((tp) => !canvasTypeIds.value.includes(tp.id)),
-)
-const availableRelations = computed(() =>
-  relations.value.filter((r) => !canvasRelationIds.value.includes(r.id)),
-)
-const availableDomains = computed(() =>
-  domains.value.filter((domain) => !canvasDomainIds.value.includes(domain.id)),
-)
-
 /** 端点没有全部在画布上的关系：画不出连线，标成「未配置」而不是静默丢掉。 */
 const unconfiguredRelationIds = computed(() =>
   canvasRelationIds.value.filter((id) => !edges.value.some((edge) => edge.id === id)),
 )
 
-type PoolItem = { id: number; label: string; status: ResourceStatus; unconfigured: boolean }
-type PoolCategory = { kind: 'type' | 'relation' | 'domain'; label: string; items: PoolItem[] }
-
-function poolLabel(labels: Record<string, string> | null | undefined, fallback: string): string {
-  return pickLabel(labels, fallback)
-}
-
-/** 资源池按「类型 / 关系 / 域」分类并计数 —— 一眼看出还剩哪类没装配。 */
-const canvasCategories = computed<PoolCategory[]>(() => [
-  {
-    kind: 'type',
-    label: t('designer.categoryTypes'),
-    items: canvasTypeIds.value.map((id) => {
-      const tp = typeById.value[id]
-      return {
-        id,
-        label: poolLabel(tp?.label_i18n, String(id)),
-        status: tp?.status ?? 'DRAFT',
-        unconfigured: false,
-      }
-    }),
-  },
-  {
-    kind: 'relation',
-    label: t('designer.categoryRelations'),
-    items: canvasRelationIds.value.map((id) => {
-      const rel = relationById.value[id]
-      return {
-        id,
-        label: poolLabel(rel?.label_i18n, String(id)),
-        status: rel?.status ?? 'DRAFT',
-        unconfigured: unconfiguredRelationIds.value.includes(id),
-      }
-    }),
-  },
-  {
-    kind: 'domain',
-    label: t('designer.categoryDomains'),
-    items: canvasDomainIds.value.map((id) => {
-      const domain = domainById.value[id]
-      return {
-        id,
-        label: poolLabel(domain?.label_i18n, String(id)),
-        status: domain?.status ?? 'DRAFT',
-        unconfigured: false,
-      }
-    }),
-  },
-])
-
-const availableCategories = computed<PoolCategory[]>(() => [
-  {
-    kind: 'type',
-    label: t('designer.categoryTypes'),
-    items: availableTypes.value.map((tp) => ({
-      id: tp.id,
-      label: poolLabel(tp.label_i18n, tp.name),
-      status: tp.status,
-      unconfigured: false,
-    })),
-  },
-  {
-    kind: 'relation',
-    label: t('designer.categoryRelations'),
-    items: availableRelations.value.map((r) => ({
-      id: r.id,
-      label: poolLabel(r.label_i18n, r.name),
-      status: r.status,
-      unconfigured: false,
-    })),
-  },
-  {
-    kind: 'domain',
-    label: t('designer.categoryDomains'),
-    items: availableDomains.value.map((domain) => ({
-      id: domain.id,
-      label: poolLabel(domain.label_i18n, domain.name),
-      status: domain.status,
-      unconfigured: false,
-    })),
-  },
-])
-
-const canvasTotal = computed(() =>
-  canvasCategories.value.reduce((sum, cat) => sum + cat.items.length, 0),
+const {
+  search: poolSearch,
+  canvasTotal,
+  canvasCategories: filteredCanvasCategories,
+  availableCategories: filteredAvailableCategories,
+} = useResourcePool(
+  () => [
+    {
+      kind: 'type',
+      resources: entityTypes.value,
+      byId: typeById.value,
+      canvasIds: canvasTypeIds.value,
+    },
+    {
+      kind: 'relation',
+      resources: relations.value,
+      byId: relationById.value,
+      canvasIds: canvasRelationIds.value,
+      unconfiguredIds: unconfiguredRelationIds.value,
+    },
+    {
+      kind: 'domain',
+      resources: domains.value,
+      byId: domainById.value,
+      canvasIds: canvasDomainIds.value,
+      canAdd: (id) => !!domainById.value[id]?.current_revision,
+    },
+  ],
+  pickLabel,
 )
-function filterPool(categories: PoolCategory[]) {
-  const query = poolSearch.value.trim().toLocaleLowerCase()
-  return categories.map((category) => ({
-    ...category,
-    items: category.items.filter((item) => item.label.toLocaleLowerCase().includes(query)),
-  }))
-}
-const filteredCanvasCategories = computed(() => filterPool(canvasCategories.value))
-const filteredAvailableCategories = computed(() => filterPool(availableCategories.value))
 const inspectedProperties = computed(() => {
   if (frozenRevision.value !== null) {
     return selected.value?.kind === 'entity'
@@ -742,17 +667,11 @@ async function changeRevision(version: number) {
 }
 
 /** 池子里点一下：类型/域直接选中，关系要补详情。 */
-function selectPoolItem(kind: PoolCategory['kind'], id: number) {
+function selectPoolItem(kind: PoolKind, id: number) {
   inspectorOpen.value = true
   if (kind === 'relation') selectRelation(id)
   else if (kind === 'domain') selectNode(`domain-${id}`)
   else selectNode(String(id))
-}
-
-function isPoolItemActive(kind: PoolCategory['kind'], id: number): boolean {
-  if (kind === 'relation') return selectedKey.value === `rel-${id}`
-  if (kind === 'domain') return selectedKey.value === `domain-${id}`
-  return selectedKey.value === String(id)
 }
 
 type SelectedInspector =
@@ -1489,7 +1408,7 @@ async function addToCanvas(resourceId: number) {
   )
 }
 
-async function addPoolItem(kind: PoolCategory['kind'], id: number) {
+async function addPoolItem(kind: PoolKind, id: number) {
   if (kind !== 'domain') {
     await addToCanvas(id)
     return
@@ -1777,7 +1696,7 @@ function checkLabel(code: string): string {
 
 const unconfiguredLabels = computed(() =>
   unconfiguredRelationIds.value.map((rid) =>
-    poolLabel(relationById.value[rid]?.label_i18n, String(rid)),
+    pickLabel(relationById.value[rid]?.label_i18n, String(rid)),
   ),
 )
 usePageIdentity(() => detail.value?.name)
@@ -2002,14 +1921,19 @@ onBeforeUnmount(() => {
 
       <div v-else-if="ontologies.length" class="body">
         <!-- 左：资源面板 -->
-        <aside
+        <ResourcePool
           v-if="poolOpen && !focusMode"
-          id="designer-resources"
-          class="panel pool"
-          :aria-label="t('designer.resourcePool')"
+          v-model:search="poolSearch"
+          :canvas-categories="filteredCanvasCategories"
+          :available-categories="filteredAvailableCategories"
+          :canvas-total="canvasTotal"
+          :selected-key="selectedKey"
+          :busy="!canEdit"
+          :frozen="frozenRevision !== null"
+          @select="selectPoolItem"
+          @add="addPoolItem"
         >
-          <div class="panel-head">
-            <span>{{ t('designer.resourcePool') }}</span>
+          <template #header-actions>
             <UiButton size="tiny" :disabled="!canEdit" @click="openCreate">
               {{ t('designer.createOnCanvas') }}
             </UiButton>
@@ -2023,118 +1947,37 @@ onBeforeUnmount(() => {
             >
               {{ t('common.close') }}
             </UiButton>
-          </div>
-          <div class="identity-context">
-            <UiSelect
-              :value="ontologyId"
-              :options="ontologies.map((o) => ({ label: o.name, value: o.id }))"
-              :placeholder="t('designer.selectOntology')"
-              :loading="catalogLoading"
-              :disabled="catalogLoading || !!catalogError"
-              class="onto-select"
-              :aria-label="t('designer.selectOntology')"
-              @update:value="selectOntology"
-            />
-            <UiSelect
-              v-if="detail"
-              :value="frozenRevision ?? 0"
-              :options="revisionOptions"
-              :aria-label="t('designerUi.versionView')"
-              :disabled="saving || working"
-              size="small"
-              class="revision-select"
-              @update:value="changeRevision"
-            />
-          </div>
-          <UiInput
-            v-model:value="poolSearch"
-            class="pool-search"
-            clearable
-            :placeholder="t('designerUi.searchResources')"
-            :aria-label="t('designerUi.searchResources')"
-          />
-          <div class="pool-body">
+          </template>
+          <template #identity>
+            <div class="identity-context">
+              <UiSelect
+                :value="ontologyId"
+                :options="ontologies.map((o) => ({ label: o.name, value: o.id }))"
+                :placeholder="t('designer.selectOntology')"
+                :loading="catalogLoading"
+                :disabled="catalogLoading || !!catalogError"
+                class="onto-select"
+                :aria-label="t('designer.selectOntology')"
+                @update:value="selectOntology"
+              />
+              <UiSelect
+                v-if="detail"
+                :value="frozenRevision ?? 0"
+                :options="revisionOptions"
+                :aria-label="t('designerUi.versionView')"
+                :disabled="saving || working"
+                size="small"
+                class="revision-select"
+                @update:value="changeRevision"
+              />
+            </div>
+          </template>
+          <template #actions>
             <UiButton size="small" :disabled="!canEdit" @click="openRules">{{
               t('designer.configureRules')
             }}</UiButton>
-            <div class="pool-group">
-              <span>{{ t('designer.inCanvas') }}</span>
-              <span class="mono pool-count">{{ canvasTotal }}</span>
-            </div>
-            <template v-for="cat in filteredCanvasCategories" :key="`c-${cat.kind}`">
-              <div v-if="cat.items.length" class="pool-subgroup">
-                <span>{{ cat.label }}</span>
-                <span class="mono">{{ cat.items.length }}</span>
-              </div>
-              <UiButton
-                v-for="item in cat.items"
-                :key="`c-${cat.kind}-${item.id}`"
-                variant="ghost"
-                size="small"
-                attr-type="button"
-                class="pool-item on"
-                :class="{ active: isPoolItemActive(cat.kind, item.id) }"
-                @click="selectPoolItem(cat.kind, item.id)"
-              >
-                <i
-                  class="dot"
-                  :style="{
-                    background:
-                      cat.kind === 'type'
-                        ? 'var(--graph-entity)'
-                        : cat.kind === 'relation'
-                          ? 'var(--graph-relation)'
-                          : 'var(--foreground-secondary)',
-                  }"
-                />
-                <span class="pool-name">{{ item.label }}</span>
-                <!-- 端点没全部入画布的关系画不出连线，明确标出来而不是静默消失 -->
-                <span v-if="item.unconfigured" class="pool-tag">
-                  {{ t('designer.legendUnconfigured') }}
-                </span>
-              </UiButton>
-            </template>
-            <div v-if="!canvasTotal" class="pool-empty">{{ t('common.empty') }}</div>
-
-            <div v-if="frozenRevision === null" class="pool-group">
-              {{ t('designer.notInCanvas') }}
-            </div>
-            <template
-              v-for="cat in frozenRevision === null ? filteredAvailableCategories : []"
-              :key="`a-${cat.kind}`"
-            >
-              <div v-if="cat.items.length" class="pool-subgroup">
-                <span>{{ cat.label }}</span>
-                <span class="mono">{{ cat.items.length }}</span>
-              </div>
-              <UiButton
-                v-for="item in cat.items"
-                :key="`a-${cat.kind}-${item.id}`"
-                variant="ghost"
-                size="small"
-                attr-type="button"
-                class="pool-item addable"
-                :disabled="
-                  !canEdit || (cat.kind === 'domain' && !domainById[item.id]?.current_revision)
-                "
-                :title="cat.kind === 'domain' ? t('designer.addDomainMembersHint') : undefined"
-                @click="addPoolItem(cat.kind, item.id)"
-              >
-                <i class="dot" :style="{ background: STATUS_VAR[item.status] }" />
-                <span class="pool-name">{{ item.label }}</span>
-                <span
-                  class="plus"
-                  :aria-label="
-                    t(cat.kind === 'domain' ? 'designer.addDomainMembers' : 'designer.addToCanvas')
-                  "
-                />
-              </UiButton>
-            </template>
-          </div>
-          <div class="pool-foot">
-            {{ t(frozenRevision === null ? 'designerUi.workingHint' : 'designerUi.frozenHint') }}
-          </div>
-        </aside>
+          </template>
+        </ResourcePool>
         <!-- B-7 画布直接建模：新建实体类型弹窗 -->
         <UiModal
           :show="showCreate"
@@ -2905,10 +2748,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-.pool {
-  width: 224px;
-}
-
 .inspector {
   width: 282px;
   overflow: auto;
@@ -2926,13 +2765,6 @@ onBeforeUnmount(() => {
 .panel-head > span:first-child {
   flex: 1;
 }
-.pool .panel-head {
-  flex-wrap: wrap;
-}
-.pool .panel-head :deep(button:not(.panel-close)) {
-  order: 3;
-  flex: 0 0 100%;
-}
 .panel-close {
   border: 0;
   background: transparent;
@@ -2941,127 +2773,12 @@ onBeforeUnmount(() => {
   cursor: pointer;
   padding: var(--space-1);
 }
-.pool-search {
-  margin: 10px;
-  width: calc(100% - 20px);
-}
 .resource-context {
   margin: 0;
   padding: 10px;
   background: var(--surface-muted);
   border-radius: var(--radius-control);
   font-size: var(--font-caption);
-}
-
-.pool-body {
-  flex: 1;
-  padding: 10px;
-  overflow: auto;
-}
-
-.pool-group {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 6px;
-  color: var(--foreground-muted);
-  font-size: var(--font-caption);
-}
-
-/* 类型 / 关系 / 域 三个子分组，各带计数 */
-.pool-subgroup {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 6px 2px 10px;
-  color: var(--foreground-secondary);
-  font-size: var(--font-caption);
-}
-
-.pool-count {
-  color: var(--foreground-muted);
-  font-size: var(--font-caption);
-}
-
-.pool-item {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  width: 100%;
-  padding: 7px 10px;
-  margin-bottom: var(--space-1);
-  font: inherit;
-  font-size: var(--font-caption);
-  color: var(--foreground-secondary);
-  text-align: left;
-  cursor: pointer;
-  background: var(--surface-raised);
-  border: 1px solid var(--border-muted);
-  border-radius: var(--radius-control);
-  transition: border-color var(--duration-fast) var(--ease-out);
-}
-
-.pool-item:hover {
-  border-color: var(--action-primary);
-}
-
-/* on = 已在画布；active = 当前选中。两者语义不同，样式也分开 */
-.pool-item.on {
-  color: var(--foreground-primary);
-  background: transparent;
-  border-color: transparent;
-}
-
-.pool-item.active {
-  background: var(--action-soft);
-  border-color: var(--action-primary);
-}
-
-.pool-tag {
-  flex: none;
-  margin-left: auto;
-  padding: 1px 6px;
-  font-size: var(--font-caption);
-  color: var(--status-not-run);
-  border: 1px solid var(--status-not-run);
-  border-radius: var(--radius-pill);
-}
-
-.pool-item.addable {
-  background: transparent;
-  border-color: transparent;
-}
-.pool-item:disabled {
-  cursor: default;
-  opacity: 0.65;
-}
-
-.pool-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.plus {
-  margin-left: auto;
-  color: var(--foreground-disabled);
-}
-.plus::before {
-  content: '+';
-}
-
-.pool-empty {
-  padding: 8px 6px;
-  color: var(--foreground-disabled);
-  font-size: var(--font-caption);
-}
-
-.pool-foot {
-  padding: 10px 14px;
-  color: var(--foreground-muted);
-  font-size: var(--font-caption);
-  line-height: 1.7;
-  border-top: 1px solid var(--border-muted);
 }
 
 /* ── 画布 ───────────────────────────────────────────────── */
@@ -3583,13 +3300,6 @@ onBeforeUnmount(() => {
   .inspector {
     position: absolute;
     inset: 0 0 0 auto;
-    z-index: 4;
-    box-shadow: var(--shadow-raised);
-    max-width: 90%;
-  }
-  .pool {
-    position: absolute;
-    inset: 0 auto 0 0;
     z-index: 4;
     box-shadow: var(--shadow-raised);
     max-width: 90%;
