@@ -42,11 +42,12 @@ import AiSuggestions from '@/views/ontology/designer/components/AiSuggestions.vu
 import { designerEdges } from '@/views/ontology/designer/components/designerGeometry'
 import AiModeling from '@/views/ontology/designer/components/modeling/AiModeling.vue'
 import ResourcePool from '@/views/ontology/designer/components/ResourcePool.vue'
+import ValidationPanel from '@/views/ontology/designer/components/ValidationPanel.vue'
 import { useDesignerHistory } from '@/views/ontology/designer/composables/useDesignerHistory'
 import type { PoolKind } from '@/views/ontology/designer/composables/useResourcePool'
 import { useResourcePool } from '@/views/ontology/designer/composables/useResourcePool'
 
-const { t, te, locale } = useI18n()
+const { t, locale } = useI18n()
 const message = useMessage()
 const { toMessage } = useApiError()
 const route = useRoute()
@@ -1678,22 +1679,6 @@ const VALIDATION_STATE_VAR: Record<string, string> = {
   NOT_RUN: 'var(--status-not-run)',
 }
 
-function validationSummaryText(report: ValidationReport): string {
-  const s = report.summary
-  return t('designer.validationSummary', {
-    pass: s.pass,
-    violation: s.violation,
-    na: s.na,
-    notRun: s.not_run,
-  })
-}
-
-/** 校验项名称走 i18n（A01–A08 文案在 report.checks 里）；未见过的码原样显示。 */
-function checkLabel(code: string): string {
-  const key = `report.checks.${code}`
-  return te(key) ? t(key) : code
-}
-
 const unconfiguredLabels = computed(() =>
   unconfiguredRelationIds.value.map((rid) =>
     pickLabel(relationById.value[rid]?.label_i18n, String(rid)),
@@ -1843,41 +1828,14 @@ onBeforeUnmount(() => {
       </header>
 
       <!-- 资产层校验结果：装配完在这里就能看出能不能发布 -->
-      <section v-if="showValidation" class="validation">
-        <header class="validation-head">
-          <b>{{ t('designer.validationTitle') }}</b>
-          <span v-if="validationReport" class="validation-summary mono">
-            {{ validationSummaryText(validationReport) }}
-          </span>
-          <span class="spacer" />
-          <UiButton
-            variant="ghost"
-            size="small"
-            attr-type="button"
-            class="validation-close"
-            @click="showValidation = false"
-          >
-            {{ t('common.close') }}
-          </UiButton>
-        </header>
-        <UiAlert v-if="validationError" type="error" role="alert">{{ validationError }}</UiAlert>
-        <p v-else-if="validating && !validationResults.length" role="status">
-          {{ t('common.loading') }}
-        </p>
-        <ul v-else-if="validationResults.length" class="validation-list">
-          <li
-            v-for="(item, index) in validationResults"
-            :key="`${item.check_code}-${item.focus_node ?? 'root'}-${index}`"
-          >
-            <span class="check-tag" :style="{ '--dot': VALIDATION_STATE_VAR[item.state] }">
-              <i class="status-dot" />
-              {{ t(`report.states.${item.state}`) }}
-            </span>
-            <span class="check-name">{{ checkLabel(item.check_code) }}</span>
-            <span v-if="item.message" class="check-msg">{{ item.message }}</span>
-          </li>
-        </ul>
-      </section>
+      <ValidationPanel
+        v-if="showValidation"
+        :report="validationReport"
+        :results="validationResults"
+        :loading="validating"
+        :error="validationError"
+        @close="showValidation = false"
+      />
 
       <UiAlert v-if="catalogError" type="error" role="alert">
         {{ catalogError }}
@@ -3072,78 +3030,6 @@ onBeforeUnmount(() => {
   fill: var(--foreground-secondary);
 }
 
-/* ── 资产层校验 ─────────────────────────────────────────── */
-.validation {
-  flex: none;
-  /* 8 项检查 + 标题刚好放得下，再多才滚动 */
-  max-height: 280px;
-  padding: 10px var(--space-4) 12px;
-  overflow: auto;
-  background: var(--surface-panel);
-  border-bottom: 1px solid var(--border-muted);
-}
-
-.validation-head {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  margin-bottom: var(--space-2);
-  font-size: var(--font-small);
-}
-
-.validation-summary {
-  color: var(--foreground-secondary);
-  font-size: var(--font-caption);
-}
-
-.validation-close {
-  padding: 2px 8px;
-  font: inherit;
-  font-size: var(--font-caption);
-  color: var(--foreground-secondary);
-  cursor: pointer;
-  background: transparent;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-small);
-}
-
-.validation-list {
-  display: grid;
-  gap: 5px;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-  font-size: var(--font-caption);
-}
-
-.validation-list li {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.check-tag {
-  display: inline-flex;
-  flex: none;
-  gap: 6px;
-  align-items: center;
-  width: 78px;
-  padding: 1px 8px;
-  color: var(--foreground-secondary);
-  border: 1px solid var(--border-muted);
-  border-radius: var(--radius-pill);
-}
-
-.check-name {
-  flex: none;
-  min-width: 96px;
-  color: var(--foreground-primary);
-}
-
-.check-msg {
-  color: var(--foreground-muted);
-}
-
 /* ── 检查器 ─────────────────────────────────────────────── */
 .inspect-body {
   display: flex;
@@ -3339,9 +3225,6 @@ onBeforeUnmount(() => {
   }
 }
 @media (max-height: 720px) {
-  .validation {
-    max-height: 160px;
-  }
   .object-bar,
   .toolbar {
     padding-block: 6px;

@@ -44,6 +44,7 @@ import { useAuthStore } from '@/stores/auth'
 import ExtractionSuggestions from '@/views/data-integration/mapping/components/ExtractionSuggestions.vue'
 import FrozenMapping from '@/views/data-integration/mapping/components/FrozenMapping.vue'
 import FusionPolicyEditor from '@/views/data-integration/mapping/components/FusionPolicyEditor.vue'
+import MappingSourcePanel from '@/views/data-integration/mapping/components/MappingSourcePanel.vue'
 import { useMappingPreview } from '@/views/data-integration/mapping/composables/useMappingPreview'
 
 type S = components['schemas']
@@ -1779,60 +1780,19 @@ usePageIdentity(() =>
             </div>
 
             <div v-else-if="step === 2" class="step-content">
-              <UiCard :title="t('dataAccess.mapping.sourceDatasource')" size="small">
-                <div class="form-grid datasource-form">
-                  <FormField
-                    class="field-group"
-                    path="selectedDatasourceId"
-                    :label="t('dataAccess.mapping.datasourceSelector')"
-                  >
-                    <UiSelect
-                      :value="selectedDatasourceId"
-                      :options="datasources.map(datasourceOption)"
-                      :placeholder="t('dataAccess.mapping.chooseDatasource')"
-                      :disabled="working"
-                      filterable
-                      @update:value="chooseDatasource"
-                    />
-                  </FormField>
-                  <div class="field-group">
-                    <span>{{ t('dataAccess.mapping.metadataSnapshot') }}</span>
-                    <div class="inline-actions">
-                      <UiTag v-if="metadataRevision !== null" type="success" size="small">{{
-                        t('dataAccess.mapping.snapshotRevision', { revision: metadataRevision })
-                      }}</UiTag>
-                      <span v-else class="muted-copy">{{
-                        t('dataAccess.mapping.metadataMissing')
-                      }}</span>
-                      <UiButton
-                        size="small"
-                        :disabled="!canWrite || !selectedDatasourceId || working"
-                        :loading="working"
-                        @click="captureMetadata"
-                        >{{ t('dataAccess.mapping.captureMetadata') }}</UiButton
-                      >
-                    </div>
-                  </div>
-                </div>
-                <div v-if="catalog" class="catalog-summary">
-                  <span>{{
-                    t('dataAccess.mapping.catalogTables', { count: metadataTableCount })
-                  }}</span
-                  ><span>{{
-                    t('dataAccess.mapping.catalogColumns', { count: metadataColumnCount })
-                  }}</span>
-                </div>
-                <UiEmpty
-                  v-else-if="!loading && selectedDatasourceId && !working"
-                  class="inline-empty"
-                  :description="t('dataAccess.mapping.captureRequired')"
-                />
-                <UiEmpty
-                  v-else-if="!loading && datasources.length === 0"
-                  class="inline-empty"
-                  :description="t('dataAccess.mapping.noDatasources')"
-                />
-              </UiCard>
+              <MappingSourcePanel
+                :datasource-id="selectedDatasourceId"
+                :datasource-options="datasources.map(datasourceOption)"
+                :metadata-revision="metadataRevision"
+                :has-catalog="!!catalog"
+                :table-count="metadataTableCount"
+                :column-count="metadataColumnCount"
+                :loading="loading"
+                :working="working"
+                :can-write="canWrite"
+                @select="chooseDatasource"
+                @capture="captureMetadata"
+              />
               <UiCard v-if="catalog" :title="t('dataAccess.mapping.sampleTable')" size="small">
                 <div class="sample-toolbar">
                   <UiSelect
@@ -2964,7 +2924,6 @@ usePageIdentity(() =>
 .wizard-footer,
 .footer-progress,
 .resource-summary,
-.catalog-summary,
 .relation-result {
   display: flex;
   align-items: center;
@@ -3054,8 +3013,7 @@ usePageIdentity(() =>
 .field-group > span {
   color: var(--text-secondary);
 }
-.resource-summary,
-.catalog-summary {
+.resource-summary {
   flex-wrap: wrap;
   margin-top: var(--space-4);
   color: var(--text-secondary);
@@ -3076,9 +3034,6 @@ usePageIdentity(() =>
 }
 .inline-actions {
   flex-wrap: wrap;
-}
-.datasource-form {
-  align-items: end;
 }
 .sample-toolbar {
   justify-content: space-between;

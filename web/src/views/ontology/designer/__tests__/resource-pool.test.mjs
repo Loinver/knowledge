@@ -157,6 +157,33 @@ const category = (kind, id, label, extra = {}) => ({
 })
 const poolComponent = load('views/ontology/designer/components/ResourcePool.vue', '', false)
 
+test('test_resource_pool_locale_search_and_frozen_props_update_the_real_rendered_controls', async (t) => {
+  const { default: Component } = await poolComponent
+  const ctx = await mount(t, Component, {
+    canvasCategories: freeze([category('type', 7, 'Employee')]),
+    availableCategories: freeze([category('type', 8, 'Department')]),
+    canvasTotal: 1,
+    selectedKey: null,
+    search: '',
+    busy: false,
+    frozen: false,
+  })
+  for (const locale of ['en-US', 'zh-CN']) {
+    ctx.i18n.global.locale.value = locale
+    await settle()
+    assert.equal(pool(ctx.tree).props['aria-label'], ctx.i18n.global.t('designer.resourcePool'))
+    const input = find(pool(ctx.tree), (target) => target.type === 'input')[0]
+    assert.equal(input.props['aria-label'], ctx.i18n.global.t('designerUi.searchResources'))
+    assert.ok(text(pool(ctx.tree)).includes(ctx.i18n.global.t('designerUi.workingHint')))
+  }
+  ctx.props.search = 'Employee'
+  ctx.props.frozen = true
+  await settle()
+  assert.equal(find(pool(ctx.tree), (target) => target.type === 'input')[0].value, 'Employee')
+  assert.equal(find(pool(ctx.tree), (target) => hasClass(target, 'addable')).length, 0)
+  assert.ok(text(pool(ctx.tree)).includes(ctx.i18n.global.t('designerUi.frozenHint')))
+})
+
 test('test_resource_pool_emits_typed_identity_and_search_without_mutating_props', async (t) => {
   const { default: Component } = await poolComponent
   const canvasCategories = freeze([

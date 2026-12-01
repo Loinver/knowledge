@@ -89,7 +89,13 @@ make check-api
 
 该批租约改动以 `67f3769` 为基线：新增9项归属测试、43项已有任务生命周期/容量/抽取/迁移回归、201项架构与错误码检查通过；Ruff和Mypy通过。首次测试发现SQLite朴素时间与带时区时间在ORM会话同步时比较失败，改为数据库条件匹配后定向重跑通过。已有抽取测试夹具在删表后留下调度轮询告警，属于后续测试资源清理项；不把退出码通过描述成零告警。未执行E2E、真实PostgreSQL或远端CI。
 
-本轮按能力推进，任务分页、组件行为试点及设计器/映射后续区域继续分批验收；认证存储迁移仍需要专门安全ADR与兼容方案。其余大页面随对应能力修改继续拆分，不以目录搬迁代替职责调整。
+设计器新增 [ValidationPanel](../../web/src/views/ontology/designer/components/ValidationPanel.vue)，只负责报告四态、摘要、加载/错误和关闭事件；父页继续持有校验请求、目标身份、修订和冻结版本。映射新增 [MappingSourcePanel](../../web/src/views/data-integration/mapping/components/MappingSourcePanel.vue)，只消费来源/快照/忙碌/权限属性并发出选择与采集事件，父页保留来源切换、采集、预览归属、保存发布和运行编排。样式随对应展示区域移动，保留主题变量和窄屏规则。
+
+组件行为试点复用已安装Vue compiler/runtime，以真实SFC和host renderer验证UiButton、ResourcePool、ValidationPanel的props更新、双语、禁用/加载和事件；映射来源面板另有定向行为验证。没有新增依赖或替换已有逻辑竞态测试。host tree不是浏览器DOM，组合框/弹层部分沿用显式替身，焦点、原生事件、CSS布局与完整DOM行为仍为NOT_RUN，不将此描述为QA-02全部完成。
+
+完成这批区域拆分后，正式前端全量771项、原型15项通过，包含映射来源面板新增测试；ESLint与Vue类型检查通过。测试仍有既有route/SSR等harness提示，未把它们过滤成零告警；本轮遵从不执行E2E的约束。
+
+本轮按能力推进。其余设计器画布/检查器、映射实体/关系编辑和大页面随对应能力修改继续拆分；样式合并仍先要求确认重复语义及主题/窄屏验收。认证存储仅形成[迁移提案](../adr/0007-browser-session-storage-proposal.md)，状态为待确认和未实施；不改变现有登录协议。OpenAPI兼容工具的CI基线与人工项处理仍待确定。
 
 P2 测试治理首先处理本轮实际触及的抽取能力：旧 `test_m5_extraction_tasks.py` 更名为 [test_extraction_tasks.py](../../server/tests/test_extraction_tasks.py)，同步生命周期测试和子进程中的导入，19项原断言保持不变。fixture退出先关闭调用方会话，再停止并排空本引擎调度，最后删临时表并释放引擎；两个源库辅助函数也显式释放引擎。相关43项测试在文件名归一化前后发现集合一致，执行43项通过且本批没有告警，原先删表后继续轮询的 `no such table` 已消除。没有全仓改名，也没有隐藏或全局过滤其他依赖告警。
 
