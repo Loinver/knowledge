@@ -7,11 +7,10 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import TypeAdapter, ValidationError
 from rdflib import OWL, RDF, RDFS, SKOS, XSD, BNode, Graph, Literal, Namespace, URIRef
 
 from app.core.error_codes import ErrorCode
@@ -20,6 +19,15 @@ from app.models.enums import ResourceKind
 from app.schemas.ontology import OntologyExportFormat
 from app.schemas.ontology_import import ImportFormat, ImportResourcePreview
 from app.schemas.type import Synonym, Synonyms
+from app.semantics.ontology_documents import (
+    OntologyRdfMetadata as OntologyRdfMetadata,
+)
+from app.semantics.ontology_documents import (
+    OntologyRdfResource as OntologyRdfResource,
+)
+from app.semantics.ontology_documents import (
+    ParsedOntologyRdf as ParsedOntologyRdf,
+)
 from app.semantics.ontology_rules import compile_ontology_rules
 
 _MAX_BYTES = 64 * 1024
@@ -51,41 +59,6 @@ _DATATYPES = {
     "date": XSD.date,
     "anyURI": XSD.anyURI,
 }
-
-
-class _StructureRef(BaseModel):
-    target_id: int
-    role: str
-
-
-class OntologyRdfMetadata(BaseModel):
-    name: str
-    iri: str
-    label_i18n: dict[str, str] | None
-    definition_i18n: dict[str, str] | None
-    synonyms: Synonyms = Field(default_factory=list)
-
-
-class OntologyRdfResource(BaseModel):
-    name: str | None = None
-    iri: str
-    kind: ResourceKind
-    label_i18n: dict[str, str] | None = None
-    definition_i18n: dict[str, str] | None = None
-    synonyms: Synonyms = Field(default_factory=list)
-    namespace: dict[str, str]
-    parent_ids: list[int]
-    resource_refs: list[_StructureRef]
-    datatype_props: list[dict[str, object]] = Field(default_factory=list)
-    object_prop: dict[str, object] | None = None
-
-
-@dataclass(frozen=True)
-class ParsedOntologyRdf:
-    root_iri: str | None
-    triple_count: int
-    resources: list[ImportResourcePreview]
-    root_synonyms: list[Synonym] | None = None
 
 
 def _invalid_import(reason: str, **params: object) -> KGError:

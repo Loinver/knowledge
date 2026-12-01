@@ -37,7 +37,7 @@ from app.schemas.ontology_restore import (
     RestoreResourceOut,
 )
 from app.schemas.relation import CardinalitySpec
-from app.semantics.ontology_restore import RestoreDocument, parse_restore_document
+from app.semantics.ontology_documents import OntologyDocuments, RestoreDocument
 
 
 def content_digest(rdf_format: ImportFormat, content: str) -> str:
@@ -102,9 +102,13 @@ def _lock_restore_transaction(session: Session) -> None:
 
 
 def inspect_restore(
-    session: Session, rdf_format: ImportFormat, content: str
+    session: Session,
+    rdf_format: ImportFormat,
+    content: str,
+    *,
+    documents: OntologyDocuments,
 ) -> tuple[RestoreDocument, OntologyRestorePreview]:
-    document = parse_restore_document(rdf_format, content)
+    document = documents.parse_restore(rdf_format, content)
     conflicts = list(document.issues)
 
     def conflict(iri: str, code: str, **params: object) -> None:
@@ -256,7 +260,7 @@ def inspect_restore(
 
 
 def restore_ontology(
-    session: Session, payload: OntologyRestoreRequest
+    session: Session, payload: OntologyRestoreRequest, *, documents: OntologyDocuments
 ) -> OntologyRestoreResult:
     """Recheck the reviewed file and create a complete local revision without overwrite.
 
@@ -267,7 +271,9 @@ def restore_ontology(
     if payload.ontology_id is not None:
         raise KGError(ErrorCode.INVALID_REQUEST, {"reason": "restore_creates_ontology"})
     _lock_restore_transaction(session)
-    document, preview = inspect_restore(session, payload.format, payload.content)
+    document, preview = inspect_restore(
+        session, payload.format, payload.content, documents=documents
+    )
     if preview.preview_digest != payload.preview_digest:
         raise KGError(ErrorCode.REVISION_CONFLICT, {"reason": "restore_preview_stale"})
     if not preview.can_apply or document.metadata is None:

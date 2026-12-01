@@ -59,6 +59,7 @@ from app.semantics.ontology_rdf import (
     serialize_ontology_rdf,
 )
 from app.semantics.ontology_restore import parse_restore_document
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -99,7 +100,9 @@ def test_legacy_import_rejects_unapplied_root_synonyms(
     )
     session.commit()
     content = graph.serialize(format="turtle")
-    preview = preview_import(session, "turtle", content, ontology.id)
+    preview = preview_import(
+        session, "turtle", content, ontology.id, documents=RdflibOntologyDocuments()
+    )
     assert preview.synonyms is not None
     assert preview.synonyms[0].text == "People records"
     with pytest.raises(KGError) as error:
@@ -112,6 +115,7 @@ def test_legacy_import_rejects_unapplied_root_synonyms(
             ),
             revision=0,
             if_edit_match=0,
+            documents=RdflibOntologyDocuments(),
         )
     assert error.value.params["reason"] == "ontology_metadata_requires_restore"
     session.rollback()
@@ -126,7 +130,12 @@ def test_legacy_import_requires_explicit_alias_conflict_resolution(
     graph = Graph()
     graph.add((subject, RDF.type, OWL.Class))
     graph.add((subject, SKOS.altLabel, Literal("Human", lang="en-US")))
-    preview = preview_import(session, "turtle", graph.serialize(format="turtle"))
+    preview = preview_import(
+        session,
+        "turtle",
+        graph.serialize(format="turtle"),
+        documents=RdflibOntologyDocuments(),
+    )
     assert preview.requires_resolution
     assert preview.resources[0].synonyms_present
     assert any(conflict.code == "SYNONYMS_MISMATCH" for conflict in preview.conflicts)
@@ -770,7 +779,9 @@ def test_ontology_synonyms_digest_freeze_export_and_restore(
     session.commit()
     ontology.synonyms = []
     session.commit()
-    exported = export_ontology(session, ontology.id, rdf_format).content
+    exported = export_ontology(
+        session, ontology.id, rdf_format, documents=RdflibOntologyDocuments()
+    ).content
     parsed = parse_restore_document(rdf_format.value, exported)
     assert parsed.metadata is not None
     assert [item.model_dump() for item in parsed.metadata.synonyms] == aliases
@@ -778,7 +789,12 @@ def test_ontology_synonyms_digest_freeze_export_and_restore(
     Base.metadata.create_all(engine)
     try:
         with Session(engine, expire_on_commit=False) as destination:
-            _, preview = inspect_restore(destination, rdf_format.value, exported)
+            _, preview = inspect_restore(
+                destination,
+                rdf_format.value,
+                exported,
+                documents=RdflibOntologyDocuments(),
+            )
             assert preview.can_apply, preview.conflicts
             restored = restore_ontology(
                 destination,
@@ -787,11 +803,17 @@ def test_ontology_synonyms_digest_freeze_export_and_restore(
                     content=exported,
                     preview_digest=preview.preview_digest,
                 ),
+                documents=RdflibOntologyDocuments(),
             )
             destination.commit()
             roundtrip = parse_restore_document(
                 rdf_format.value,
-                export_ontology(destination, restored.ontology_id, rdf_format).content,
+                export_ontology(
+                    destination,
+                    restored.ontology_id,
+                    rdf_format,
+                    documents=RdflibOntologyDocuments(),
+                ).content,
             )
             assert roundtrip.metadata is not None
             assert roundtrip.metadata.synonyms == parsed.metadata.synonyms

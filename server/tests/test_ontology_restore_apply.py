@@ -34,6 +34,7 @@ from app.schemas.ontology import OntologyCreate, OntologyExportFormat
 from app.schemas.ontology_restore import OntologyRestoreRequest
 from app.schemas.relation import CardinalitySpec, EndpointSpec, RelationTypeCreate
 from app.schemas.type import DataTypePropCreate, EntityTypeCreate
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from rdflib import OWL, SH, BNode, Graph, Literal, URIRef
@@ -163,7 +164,9 @@ def source_content(tmp_path: Path, rdf_format: OntologyExportFormat) -> str:
         ontology.status = ResourceStatus.DRAFT
         publish_ontology(db, ontology, ontology.edit_revision)
         db.commit()
-        content = export_ontology(db, ontology.id, rdf_format).content
+        content = export_ontology(
+            db, ontology.id, rdf_format, documents=RdflibOntologyDocuments()
+        ).content
     engine.dispose()
     return content
 
@@ -204,7 +207,9 @@ def test_export_restore_reexport_between_independent_databases(
     destination: Session, tmp_path: Path, rdf_format: OntologyExportFormat
 ) -> None:
     content = source_content(tmp_path, rdf_format)
-    _, preview = inspect_restore(destination, rdf_format.value, content)
+    _, preview = inspect_restore(
+        destination, rdf_format.value, content, documents=RdflibOntologyDocuments()
+    )
     assert preview.can_apply, preview.model_dump()
     result = restore_ontology(
         destination,
@@ -213,6 +218,7 @@ def test_export_restore_reexport_between_independent_databases(
             content=content,
             preview_digest=preview.preview_digest,
         ),
+        documents=RdflibOntologyDocuments(),
     )
     destination.commit()
     assert result.current_revision == 1 and result.source_revision == 2
@@ -226,14 +232,18 @@ def test_export_restore_reexport_between_independent_databases(
     assert all(
         rev.revision == 1 for rev in destination.scalars(select(ResourceRevision))
     )
-    exported = export_ontology(destination, result.ontology_id, rdf_format).content
+    exported = export_ontology(
+        destination, result.ontology_id, rdf_format, documents=RdflibOntologyDocuments()
+    ).content
     before = normalized_graph(content, rdf_format.value)
     after = normalized_graph(exported, rdf_format.value)
     assert isomorphic(before, after), (
         set(before) - set(after),
         set(after) - set(before),
     )
-    _, second = inspect_restore(destination, rdf_format.value, exported)
+    _, second = inspect_restore(
+        destination, rdf_format.value, exported, documents=RdflibOntologyDocuments()
+    )
     assert not second.can_apply
 
 

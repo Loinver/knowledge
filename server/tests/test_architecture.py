@@ -30,6 +30,7 @@ FORBIDDEN = {
         "sqlalchemy.create_engine",
         "app.semantics.rdflib_backend",
         "app.semantics.RdflibBackend",
+        "app.semantics.rdflib_documents",
     ),
     "connectors": ("app.api", "app.domain", "app.models", "app.core.db"),
     "semantics": ("app.api", "app.domain", "app.core.db", "sqlalchemy"),
@@ -142,6 +143,15 @@ def violations(source: str, path: Path) -> list[str]:
     forbidden = FORBIDDEN.get(layer, ())
     if layer == "domain" and relative.as_posix() != LEGACY_RUNTIME:
         forbidden += RUNTIME_IMPORTS
+    if relative.as_posix() in {
+        "domain/ontology_import_service.py",
+        "domain/ontology_export_service.py",
+        "domain/ontology_restore_service.py",
+    }:
+        forbidden += (
+            "app.semantics.ontology_rdf",
+            "app.semantics.ontology_restore",
+        )
     if layer != "semantics":
         forbidden += ("rdflib", "pyshacl", "owlrl")
     errors: list[str] = []
@@ -243,6 +253,18 @@ def test_backend_dependency_direction(path: Path) -> None:
         ("domain/example.py", "import asyncio as aio\naio.create_task(work())"),
         ("domain/example.py", "import sqlalchemy as sa\nsa.create_engine(url)"),
         ("domain/example.py", "from concurrent.futures import ThreadPoolExecutor"),
+        (
+            "domain/example.py",
+            "from app.semantics.rdflib_documents import RdflibOntologyDocuments",
+        ),
+        (
+            "domain/ontology_import_service.py",
+            "from app.semantics.ontology_rdf import parse_ontology_rdf",
+        ),
+        (
+            "domain/ontology_restore_service.py",
+            "from app.semantics.ontology_restore import parse_restore_document",
+        ),
     ],
 )
 def test_boundary_guard_rejects_reverse_dependencies(module: str, source: str) -> None:

@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.v1.asset_audit_context import audit_asset, audit_created
+from app.api.v1.deps import ontology_documents
 from app.core.db import get_session
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
@@ -19,6 +20,7 @@ from app.schemas.ontology_restore import (
     OntologyRestoreResult,
 )
 from app.schemas.response import ApiResponse
+from app.semantics.ontology_documents import OntologyDocuments
 
 router = APIRouter(prefix="/ontologies/import", tags=["ontologies"])
 
@@ -27,10 +29,13 @@ router = APIRouter(prefix="/ontologies/import", tags=["ontologies"])
 def preview_restore_endpoint(
     payload: OntologyImportPreviewRequest,
     session: Session = Depends(get_session),
+    documents: OntologyDocuments = Depends(ontology_documents),
 ) -> OntologyRestorePreview:
     if payload.ontology_id is not None:
         raise KGError(ErrorCode.INVALID_REQUEST, {"reason": "restore_creates_ontology"})
-    return inspect_restore(session, payload.format, payload.content)[1]
+    return inspect_restore(
+        session, payload.format, payload.content, documents=documents
+    )[1]
 
 
 @router.post("/restore", response_model=ApiResponse[OntologyRestoreResult])
@@ -38,9 +43,10 @@ def preview_restore_endpoint(
 def restore_endpoint(
     payload: OntologyRestoreRequest,
     session: Session = Depends(get_session),
+    documents: OntologyDocuments = Depends(ontology_documents),
 ) -> OntologyRestoreResult:
     try:
-        result = restore_ontology(session, payload)
+        result = restore_ontology(session, payload, documents=documents)
         audit_created(session, result.ontology_id)
         session.commit()
         return result

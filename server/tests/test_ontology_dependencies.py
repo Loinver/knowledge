@@ -29,6 +29,7 @@ from app.models.resource import ModelResource, ResourceRef
 from app.schemas.ontology import OntologyCreate
 from app.schemas.relation import EndpointSpec, RelationTypeCreate
 from app.schemas.type import DataTypePropCreate, EntityTypeCreate, EntityTypeUpdate
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from rdflib import Graph
 from rdflib.compare import isomorphic
 from sqlalchemy import create_engine, select
@@ -95,7 +96,10 @@ def test_ui_publication_freezes_owned_and_external_dependency_closure(
         "WorksWithAssociation.Since",
     }
     before = Graph().parse(
-        data=export_ontology(session, ontology.id).content, format="turtle"
+        data=export_ontology(
+            session, ontology.id, documents=RdflibOntologyDocuments()
+        ).content,
+        format="turtle",
     )
     name_id = next(
         item.resource_id for item in contents.resources if item.name == "Employee.Name"
@@ -119,7 +123,10 @@ def test_ui_publication_freezes_owned_and_external_dependency_closure(
     session.commit()
     assert get_revision_resource(session, ontology.id, 1, name_id).revision == 1
     after = Graph().parse(
-        data=export_ontology(session, ontology.id).content, format="turtle"
+        data=export_ontology(
+            session, ontology.id, documents=RdflibOntologyDocuments()
+        ).content,
+        format="turtle",
     )
     assert isomorphic(before, after)
     root = get_revision_resource(session, ontology.id, 1, employee.id)

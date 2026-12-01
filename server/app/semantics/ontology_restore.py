@@ -12,7 +12,7 @@ import re
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import ValidationError
 from rdflib import OWL, RDF, RDFS, SKOS, XSD, BNode, Graph, Literal, URIRef
 from rdflib.term import Node
 
@@ -20,12 +20,26 @@ from app.core.errors import KGError
 from app.models.enums import ResourceKind
 from app.schemas.enum_dictionary import EnumDictionaryInput
 from app.schemas.ontology_import import ImportFormat, OntologyImportConflict
-from app.schemas.type import DataTypePropCreate, Synonym, Synonyms
+from app.schemas.type import DataTypePropCreate, Synonym
+from app.semantics.ontology_documents import (
+    OntologyRdfMetadata,
+)
+from app.semantics.ontology_documents import (
+    RestoreDocument as RestoreDocument,
+)
+from app.semantics.ontology_documents import (
+    RestoreEnum as RestoreEnum,
+)
+from app.semantics.ontology_documents import (
+    RestoreRef as RestoreRef,
+)
+from app.semantics.ontology_documents import (
+    RestoreResource as RestoreResource,
+)
 from app.semantics.ontology_rdf import (
     _DATATYPES,
     _MAX_TRIPLES,
     _REF,
-    OntologyRdfMetadata,
     _invalid_import,
     _parse_graph,
     _synonyms,
@@ -36,44 +50,6 @@ from app.semantics.ontology_rdf import (
 from app.semantics.ontology_rdf import (
     _SH as SH,
 )
-
-
-class RestoreRef(BaseModel):
-    role: str
-    target_iri: str
-
-
-class RestoreEnum(BaseModel):
-    iri: str
-    source_revision: int
-    definition: EnumDictionaryInput
-
-
-class RestoreResource(BaseModel):
-    iri: str
-    name: str
-    kind: ResourceKind
-    namespace_iri: str
-    namespace_prefix: str
-    label_i18n: dict[str, str] | None = None
-    definition_i18n: dict[str, str] | None = None
-    synonyms: Synonyms = Field(default_factory=list)
-    parent_iris: list[str] = Field(default_factory=list)
-    refs: list[RestoreRef] = Field(default_factory=list)
-    datatype: DataTypePropCreate | None = None
-    enum_iri: str | None = None
-    object_prop: dict[str, object] | None = None
-
-
-class RestoreDocument(BaseModel):
-    metadata: OntologyRdfMetadata | None = None
-    source_revision: int | None = None
-    resources: list[RestoreResource] = Field(default_factory=list)
-    enums: list[RestoreEnum] = Field(default_factory=list)
-    unsupported_triples: list[str] = Field(default_factory=list)
-    issues: list[OntologyImportConflict] = Field(default_factory=list)
-    triple_count: int
-
 
 _KINDS = {
     OWL.Class: ResourceKind.ENTITY,

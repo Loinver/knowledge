@@ -15,10 +15,10 @@ from app.domain.status_service import get_revision
 from app.models.domain import Ontology, OntologyRevision
 from app.models.enums import ResourceKind
 from app.schemas.ontology import OntologyExportFormat
-from app.semantics.ontology_rdf import (
+from app.semantics.ontology_documents import (
+    OntologyDocuments,
     OntologyRdfMetadata,
     OntologyRdfResource,
-    serialize_ontology_rdf,
 )
 
 
@@ -41,6 +41,8 @@ def export_ontology(
     ontology_id: int,
     rdf_format: OntologyExportFormat = OntologyExportFormat.TURTLE,
     revision: int | None = None,
+    *,
+    documents: OntologyDocuments,
 ) -> OntologyExport:
     """默认导出最近发布版本；草稿修改不影响历史导出。"""
     onto = session.get(Ontology, ontology_id)
@@ -116,7 +118,7 @@ def export_ontology(
                 raise _violation(rid, "invalid_parent_kind", target_id=parent_id)
         validate_resource_references(rid, snapshot, snapshots)
 
-    content = serialize_ontology_rdf(
+    content = documents.serialize(
         metadata,
         snapshots,
         revision=revision,

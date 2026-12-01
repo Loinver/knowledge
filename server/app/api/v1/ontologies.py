@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy.orm import Session
 
 from app.api.v1.asset_audit_context import audit_asset, audit_created
-from app.api.v1.deps import semantic_backend
+from app.api.v1.deps import ontology_documents, semantic_backend
 from app.api.v1.governance_common import (
     governance_session,
     required_draft_revision,
@@ -59,6 +59,7 @@ from app.schemas.ontology_import import (
 from app.schemas.response import ApiResponse
 from app.schemas.template import TemplateLink
 from app.semantics.backend import SemanticBackend
+from app.semantics.ontology_documents import OntologyDocuments
 
 router = APIRouter(prefix="/ontologies", tags=["ontologies"])
 
@@ -254,8 +255,11 @@ def export_onto_endpoint(
     ),
     revision: int | None = Query(None, ge=1),
     session: Session = Depends(get_session),
+    documents: OntologyDocuments = Depends(ontology_documents),
 ) -> Response:
-    result = export_ontology(session, ontology_id, rdf_format, revision)
+    result = export_ontology(
+        session, ontology_id, rdf_format, revision, documents=documents
+    )
     return Response(
         content=result.content,
         media_type=result.media_type,
@@ -267,8 +271,15 @@ def export_onto_endpoint(
 def preview_import_endpoint(
     payload: OntologyImportPreviewRequest,
     session: Session = Depends(governance_session),
+    documents: OntologyDocuments = Depends(ontology_documents),
 ) -> OntologyImportPreview:
-    return preview_import(session, payload.format, payload.content, payload.ontology_id)
+    return preview_import(
+        session,
+        payload.format,
+        payload.content,
+        payload.ontology_id,
+        documents=documents,
+    )
 
 
 @router.post("/{ontology_id}/import", response_model=ApiResponse[OntologyImportResult])
@@ -279,8 +290,11 @@ def apply_import_endpoint(
     revision: int = Depends(required_draft_revision),
     if_edit_match: int | None = Header(None, ge=0),
     session: Session = Depends(governance_session),
+    documents: OntologyDocuments = Depends(ontology_documents),
 ) -> OntologyImportResult:
     if payload.ontology_id != ontology_id:
         raise KGError(ErrorCode.INVALID_REQUEST, {"reason": "ontology_id_mismatch"})
     with session.begin():
-        return apply_import(session, payload, revision, if_edit_match=if_edit_match)
+        return apply_import(
+            session, payload, revision, if_edit_match=if_edit_match, documents=documents
+        )

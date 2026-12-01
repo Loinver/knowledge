@@ -87,6 +87,10 @@ make check-api
 
 后续 P1 为抽取增加唯一owner与有限租约，领取、到期回收和发布校验位于 [extraction_task_ownership](../../server/app/domain/extraction_task_ownership.py)，事务仍由执行器调用方拥有。发布前以owner、RUNNING状态和截止时间锁定任务，超时回滚候选，失去归属不覆盖新owner；过期回收只终结有租约任务，不重跑，也不改无租约旧任务。配置、迁移兼容和长事务限制见 [ADR 0006](../adr/0006-extraction-task-ownership.md)。任务执行器仍保留原模块的限定豁免，未合并知识库与抽取执行器。
 
+2026-12-01 以 `071b4a8` 为基线继续 BE-06：本体导入预览/应用、冻结导出和完整恢复通过 [OntologyDocuments](../../server/app/semantics/ontology_documents.py) 接收纯值文档能力。HTTP依赖选择 [RdflibOntologyDocuments](../../server/app/semantics/rdflib_documents.py)，领域入口必须显式接收 `documents`；直接调用的测试同步注入。文档模型从RDF实现中独立，原模块保留已有公开模型的重导出，现有解析安全限制、序列化算法和HTTP契约保持。导出仍先选择并校验冻结快照；恢复仍在调用方事务内锁定、重验和写入，适配器不接收Session。架构守卫阻止这三个服务重新依赖具体解析模块。建模、规则和校验的其他语义适配仍按能力渐进处理，不能据此宣称全部BE-06完成。
+
+该文档能力批次的直接验证：导入/导出/恢复和输入冻结回归176项通过，另有适配器注入、跨进程恢复锁及架构边界218项通过；Mypy、Ruff和生成类型漂移检查通过。首次运行的6个旧并发夹具因新增关键字未转发失败，修正替身后原跨进程锁断言通过。新增HTTP注入测试使用5个实际路由和替代适配器验证失败传播，未连接真实语义服务或PostgreSQL。QA-04随此能力将 `test_m4_import.py`、`test_m4_export.py` 改名为 [test_ontology_import.py](../../server/tests/test_ontology_import.py)、[test_ontology_export.py](../../server/tests/test_ontology_export.py)，63个用例的发现集合在文件名归一化后完全一致，未改变断言。
+
 该批租约改动以 `67f3769` 为基线：新增9项归属测试、43项已有任务生命周期/容量/抽取/迁移回归、201项架构与错误码检查通过；Ruff和Mypy通过。首次测试发现SQLite朴素时间与带时区时间在ORM会话同步时比较失败，改为数据库条件匹配后定向重跑通过。已有抽取测试夹具在删表后留下调度轮询告警，属于后续测试资源清理项；不把退出码通过描述成零告警。未执行E2E、真实PostgreSQL或远端CI。
 
 设计器新增 [ValidationPanel](../../web/src/views/ontology/designer/components/ValidationPanel.vue)，只负责报告四态、摘要、加载/错误和关闭事件；父页继续持有校验请求、目标身份、修订和冻结版本。映射新增 [MappingSourcePanel](../../web/src/views/data-integration/mapping/components/MappingSourcePanel.vue)，只消费来源/快照/忙碌/权限属性并发出选择与采集事件，父页保留来源切换、采集、预览归属、保存发布和运行编排。样式随对应展示区域移动，保留主题变量和窄屏规则。
