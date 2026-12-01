@@ -22,9 +22,11 @@ from app.domain.account_service import resolve_session
 from app.models.account import User
 from app.models.enums import UserRole
 from app.semantics.backend import SemanticBackend
+from app.semantics.modeling import ModelingSemantics
 from app.semantics.ontology_documents import OntologyDocuments
 from app.semantics.rdflib_backend import RdflibBackend
 from app.semantics.rdflib_documents import RdflibOntologyDocuments
+from app.semantics.rdflib_modeling import RdflibModelingSemantics
 
 # auto_error=False：缺令牌时自己抛统一错误码，而不是 FastAPI 默认的 403 裸响应。
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -38,6 +40,11 @@ def semantic_backend() -> SemanticBackend:
 def ontology_documents() -> OntologyDocuments:
     """本体文档能力独立于校验/推理后端，领域层仅接收纯值协议。"""
     return RdflibOntologyDocuments()
+
+
+def modeling_semantics() -> ModelingSemantics:
+    """候选校验和应用重验使用同一建模能力，领域层不选择执行器。"""
+    return RdflibModelingSemantics()
 
 
 def client_ip(request: Request) -> str | None:

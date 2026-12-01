@@ -37,7 +37,7 @@ from app.schemas.ontology_modeling_candidate import (
     OntologyCandidate,
     parse_candidate_json,
 )
-from app.semantics.ontology_modeling_validation import validate_candidate_semantics
+from app.semantics.modeling import ModelingSemantics
 
 
 def record_failed_application(
@@ -267,6 +267,8 @@ def validate_proposal(
     proposal: ModelingProposal,
     expected_rev: int,
     candidate_digest: str,
+    *,
+    semantics: ModelingSemantics,
 ) -> ModelingValidationOut:
     if (
         proposal.state != ModelingProposalState.READY
@@ -295,7 +297,7 @@ def validate_proposal(
     ]
     checks.extend(
         ModelingCheck.model_validate(check)
-        for check in validate_candidate_semantics(plan, proposal.context)
+        for check in semantics.validate(plan, proposal.context)
     )
     checks.extend(
         [

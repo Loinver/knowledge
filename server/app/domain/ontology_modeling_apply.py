@@ -47,7 +47,7 @@ from app.schemas.ontology_modeling import (
     ModelingValidationOut,
 )
 from app.schemas.ontology_modeling_candidate import OntologyCandidate
-from app.semantics.ontology_modeling import axiom_rules, constraint_rules
+from app.semantics.modeling import ModelingSemantics
 
 _KINDS = {
     "CLASS": ResourceKind.ENTITY,
@@ -325,8 +325,9 @@ def _persist_constraints(
     proposal: ModelingProposal,
     plan: dict,
     report: ModelingValidationOut,
+    semantics: ModelingSemantics,
 ) -> None:
-    bodies = {rule["candidate_id"]: rule for rule in constraint_rules(plan)}
+    bodies = {rule["candidate_id"]: rule for rule in semantics.constraint_rules(plan)}
     examples: dict[str, Any] = next(
         (
             check.params.get("examples", {})
@@ -369,8 +370,13 @@ def _persist_constraints(
         )
 
 
-def _persist_axioms(session: Session, proposal: ModelingProposal, plan: dict) -> None:
-    for body in axiom_rules(plan):
+def _persist_axioms(
+    session: Session,
+    proposal: ModelingProposal,
+    plan: dict,
+    semantics: ModelingSemantics,
+) -> None:
+    for body in semantics.axiom_rules(plan):
         definition = RuleCreate(
             identifier=f"modeling:{proposal.id}:{body['candidate_id']}",
             name_i18n={"zh-CN": body["candidate_id"]},
@@ -399,6 +405,7 @@ def apply_proposal(
     proposal_revision: int,
     actor_id: str,
     idempotency_key: str,
+    semantics: ModelingSemantics,
 ) -> ModelingApplyOut:
     """Apply a confirmed revision; caller commits once or rolls back."""
     from app.domain.ontology_modeling_service import (
@@ -527,7 +534,11 @@ def apply_proposal(
     accepted = ModelingValidationOut.model_validate(stored.report)
     _report_current(accepted, proposal, candidate_revision.candidate_digest, plan)
     rechecked = validate_proposal(
-        session, proposal, proposal_revision, candidate_revision.candidate_digest
+        session,
+        proposal,
+        proposal_revision,
+        candidate_revision.candidate_digest,
+        semantics=semantics,
     )
     _report_current(rechecked, proposal, candidate_revision.candidate_digest, plan)
     if rechecked.model_dump(exclude={"id"}) != accepted.model_dump(exclude={"id"}):
@@ -572,8 +583,8 @@ def apply_proposal(
                     ErrorCode.REVISION_CONFLICT, "working_member_cannot_be_replaced"
                 )
             ref.pinned_revision = pin
-    _persist_constraints(session, proposal, plan, accepted)
-    _persist_axioms(session, proposal, plan)
+    _persist_constraints(session, proposal, plan, accepted, semantics)
+    _persist_axioms(session, proposal, plan, semantics)
     if plan["metadata"] is not None:
         _metadata(onto, plan["metadata"])
     correlation_id = uuid4().hex

@@ -31,6 +31,9 @@ FORBIDDEN = {
         "app.semantics.rdflib_backend",
         "app.semantics.RdflibBackend",
         "app.semantics.rdflib_documents",
+        "app.semantics.rdflib_modeling",
+        "app.semantics.ontology_modeling",
+        "app.semantics.ontology_modeling_validation",
     ),
     "connectors": ("app.api", "app.domain", "app.models", "app.core.db"),
     "semantics": ("app.api", "app.domain", "app.core.db", "sqlalchemy"),
@@ -256,6 +259,19 @@ def test_backend_dependency_direction(path: Path) -> None:
         (
             "domain/example.py",
             "from app.semantics.rdflib_documents import RdflibOntologyDocuments",
+        ),
+        (
+            "domain/ontology_modeling_service.py",
+            "from app.semantics.ontology_modeling_validation "
+            "import validate_candidate_semantics",
+        ),
+        (
+            "domain/ontology_modeling_apply.py",
+            "from app.semantics.ontology_modeling import constraint_rules",
+        ),
+        (
+            "domain/example.py",
+            "from app.semantics.rdflib_modeling import RdflibModelingSemantics",
         ),
         (
             "domain/ontology_import_service.py",

@@ -47,6 +47,7 @@ from app.schemas.ontology_modeling_candidate import OntologyCandidate
 from app.semantics.ontology_modeling import axiom_rules, constraint_rules
 from app.semantics.ontology_modeling_examples import validate_modeling_examples
 from app.semantics.ontology_rules import compile_ontology_rules
+from app.semantics.rdflib_modeling import RdflibModelingSemantics
 from app.semantics.rule_examples import run_examples
 from rdflib import OWL, RDFS, XSD, Graph, URIRef
 from rdflib.compare import isomorphic
@@ -247,7 +248,11 @@ def _prepare(
         )
         revision = service.get_candidate_revision(session, proposal)
         report = service.validate_proposal(
-            session, proposal, 1, revision.candidate_digest
+            session,
+            proposal,
+            1,
+            revision.candidate_digest,
+            semantics=RdflibModelingSemantics(),
         )
         assert report.can_apply, report.model_dump()
         payload = ModelingApply(
@@ -271,6 +276,7 @@ def _apply(
             proposal_revision=1,
             actor_id=h.actor_id,
             idempotency_key=key,
+            semantics=RdflibModelingSemantics(),
         )
 
 
@@ -305,6 +311,7 @@ def test_basic_apply_allocates_formal_ids_metadata_and_inverse_links(
             proposal_revision=1,
             actor_id=h.actor_id,
             idempotency_key="basic",
+            semantics=RdflibModelingSemantics(),
         )
         assert commits == []
         assert result.state == "APPLIED_TO_DRAFT"
@@ -524,7 +531,13 @@ def test_mismatches_cannot_write_draft(h: Harness, change: str) -> None:
         kwargs["actor_id"] = "other-actor"
     with h.sessions() as session:
         with pytest.raises(KGError):
-            executor.apply_proposal(session, proposal_id, payload, **kwargs)
+            executor.apply_proposal(
+                session,
+                proposal_id,
+                payload,
+                semantics=RdflibModelingSemantics(),
+                **kwargs,
+            )
         session.rollback()
     _assert_unapplied(h, proposal_id)
 
@@ -557,6 +570,7 @@ def test_failure_and_outer_rollback_leave_no_partial_asset_or_receipt(
                     proposal_revision=1,
                     actor_id=h.actor_id,
                     idempotency_key="fail",
+                    semantics=RdflibModelingSemantics(),
                 )
             session.rollback()
     finally:
@@ -583,6 +597,7 @@ def test_duplicate_concurrent_key_produces_one_apply_and_same_receipt(
                 proposal_revision=1,
                 actor_id=h.actor_id,
                 idempotency_key="concurrent",
+                semantics=RdflibModelingSemantics(),
             )
             session.commit()
             return result

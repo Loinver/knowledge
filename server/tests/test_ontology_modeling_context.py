@@ -34,6 +34,7 @@ from app.schemas.ontology_modeling import ModelingCreate
 from app.schemas.ontology_modeling_candidate import OntologyCandidate
 from app.schemas.relation import EndpointSpec, OwlFeatures, RelationTypeCreate
 from app.schemas.type import DataTypePropCreate, EntityTypeCreate
+from app.semantics.rdflib_modeling import RdflibModelingSemantics
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 
@@ -355,7 +356,13 @@ def test_numeric_reuse_constraint_is_validated_with_real_fixed_context(
         model_provenance={"model": "offline-fixture"},
     )
     revision = get_candidate_revision(session, proposal)
-    report = validate_proposal(session, proposal, 1, revision.candidate_digest)
+    report = validate_proposal(
+        session,
+        proposal,
+        1,
+        revision.candidate_digest,
+        semantics=RdflibModelingSemantics(),
+    )
     assert report.can_apply, report.model_dump()
     assert all(
         check.state == ValidationState.PASS for check in report.checks if check.required
