@@ -52,6 +52,8 @@
 
 后续拆出 [DesignerInspector](../../web/src/views/ontology/designer/components/DesignerInspector.vue)，消费选中资源的展示值、数据属性、冻结上下文和校验摘要，通过关闭、移除和报告展开事件与父页交互。资源请求、选择代次、移除时的编辑修订号与关闭后的焦点恢复仍在父页。组件自身保留属性列表、四态摘要与局部主题样式，不接收页面控制器或直接请求API。
 
+[DesignerScene](../../web/src/views/ontology/designer/components/DesignerScene.vue) 接收父页计算完成的节点、连线、业务域分区及选中状态，绘制SVG和节点卡片；原始指针事件与节点/关系身份通过三个事件传回父页。画布容器、相机、指针捕获与取消、布局保存、选中对象和异步请求继续由页面持有，几何算法及存档格式保持。该批Designer相关92项测试、全前端类型检查及定向lint/格式通过；196条非导入脚本语句一致，78项CSS规则/声明在父子组件合并后与基线一致，scoped编译通过。Node host验证了公开事件、键盘修饰符与状态更新，但不代表真实浏览器拖拽、焦点和布局验收。
+
 映射的 [useMappingPreview](../../web/src/views/data-integration/mapping/composables/useMappingPreview.ts) 管理只读编译预览、取消、错误和结果统计。页面提供 mapping、数据源、样本数、草稿签名和选择代次；结果必须同时匹配对象、编辑修订号、发布状态、代次与签名才能接受。保存草稿、发布、运行与离开保护仍由页面负责；同内容保存导致修订号推进时，只允许将原来匹配的预览重新绑定，草稿修改后的旧预览不能用于发布或运行。
 
 映射第4步复核与第5步发布/运行由 [MappingReviewRunPanel](../../web/src/views/data-integration/mapping/components/MappingReviewRunPanel.vue) 展示预览行、字段错误、冻结版本和运行结果；组件通过显式props读取状态，通过更新、修正、预览、发布、运行及导航事件表达操作。父页继续持有对象、草稿、版本与异步命令，历史/图谱导航由父页附加 `kbReturn` 上下文。`sampleLimit`、`namespace` 仍注册到父级表单，禁用条件和主题/响应式样式声明保持。该批75项Mapping测试（含6项新增公开行为回归）、全前端类型检查、定向lint/格式通过；CSS进行了声明对账和scoped编译核对，未执行真实浏览器布局、焦点或E2E验收。

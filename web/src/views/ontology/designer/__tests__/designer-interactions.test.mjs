@@ -167,7 +167,9 @@ test('designer canvas binds pointer movement, completion and both cancellation e
     lostpointercapture: 'onPointerCancel',
   }))
     assert.ok(source.includes(`@${event}="${handler}"`), `${event} is wired to the canvas`)
-  assert.ok(source.includes('@pointerdown="onNodeDown(node.key, $event)"'))
+  assert.ok(source.includes('@node-pointer-down="onNodeDown"'))
+  const scene = await readFile(new URL('../components/DesignerScene.vue', import.meta.url), 'utf8')
+  assert.ok(scene.includes('@pointerdown="emit(\'nodePointerDown\', node.key, $event)"'))
   assert.match(source, /touch-action: none/)
   assert.doesNotMatch(source, /@mousedown|addEventListener\('mouse(?:move|up)'/)
 })
