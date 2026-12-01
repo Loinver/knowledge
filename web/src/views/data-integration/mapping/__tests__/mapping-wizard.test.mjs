@@ -14,7 +14,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 const web = fileURLToPath(new URL('../../../../..', import.meta.url))
 const exposed =
-  'mappings,selectedMappingId,selectedMapping,selectedOntologyId,selectedDatasourceId,mappingName,entityMaps,draftRevision,publishedRevision,catalog,preview,previewSignature,draftSignature,working,notice,actionError,canSaveDraft,canPublish,selectMapping,newMapping,handleSaveDraft,publishMapping,removeMapping,runCompile,copyPublishedMapping,serializeDraft,entityTypes,relationMaps,sampleLimit,metadataRevision,canWrite,auth,previewInvalidated,readOnly,chooseDatasource,selectionFailed,validating,mappingForm,formModel,formRules,step,samplePreview,sampleRows,sampleColumns,sampleQuery,appliedSampleQuery,samplePage,searchSample,resetSampleSearch'
+  'mappings,selectedMappingId,selectedMapping,selectedOntologyId,selectedDatasourceId,mappingName,entityMaps,draftRevision,publishedRevision,catalog,preview,previewSignature:mappingPreview.previewSignature,draftSignature,working,notice,actionError,canSaveDraft,canPublish,selectMapping,newMapping,handleSaveDraft,publishMapping,removeMapping,runCompile,startRun,copyPublishedMapping,serializeDraft,entityTypes,relationMaps,sampleLimit,metadataRevision,canWrite,auth,previewInvalidated,readOnly,chooseDatasource,selectionFailed,validating,mappingForm,formModel,formRules,step,samplePreview,sampleRows,sampleColumns,sampleQuery,appliedSampleQuery,samplePage,searchSample,resetSampleSearch'
 const renderer = createRenderer({
   createElement: () => ({}),
   createText: () => ({}),

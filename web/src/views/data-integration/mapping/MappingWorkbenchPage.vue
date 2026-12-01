@@ -11,20 +11,17 @@ import type { EntityType, EntityTypeBrief } from '@/api/entity-types'
 import { entityTypesApi } from '@/api/entity-types'
 import type { RunStartResponse } from '@/api/extraction'
 import { extractionApi } from '@/api/extraction'
-import type { FusionPolicy, Mapping, MappingPreview, MappingRevision } from '@/api/mappings'
+import type { FusionPolicy, Mapping, MappingRevision } from '@/api/mappings'
 import { mappingsApi } from '@/api/mappings'
 import type { Ontology } from '@/api/ontology'
 import { ontologyApi } from '@/api/ontology'
 import type { RelationTypeBrief, RelationTypeDetail } from '@/api/relations'
 import { relationsApi } from '@/api/relations'
 import type { components } from '@/api/schema'
+import { FormContainer, FormField, SearchPanel, SearchTable } from '@/components/business'
 import { fieldRules, readField, validateFieldValue } from '@/components/business/formValidation'
 import PageHeader from '@/components/PageHeader.vue'
 import {
-  FormContainer,
-  FormField,
-  SearchPanel,
-  SearchTable,
   UiAlert,
   UiButton,
   UiCard,
@@ -47,6 +44,7 @@ import { useAuthStore } from '@/stores/auth'
 import ExtractionSuggestions from '@/views/data-integration/mapping/components/ExtractionSuggestions.vue'
 import FrozenMapping from '@/views/data-integration/mapping/components/FrozenMapping.vue'
 import FusionPolicyEditor from '@/views/data-integration/mapping/components/FusionPolicyEditor.vue'
+import { useMappingPreview } from '@/views/data-integration/mapping/composables/useMappingPreview'
 
 type S = components['schemas']
 type Datasource = components['schemas']['DatasourceBrief']
@@ -118,7 +116,7 @@ const isPublished = computed(() => selectedMapping.value?.status === 'PUBLISHED'
 const readOnly = computed(() => !canWrite.value || isPublished.value)
 const step = ref(1)
 const loading = ref(false)
-const working = ref(false)
+const mutationWorking = ref(false)
 const validating = ref(false)
 const mappingForm = ref<FormInst | null>(null)
 const loadError = ref('')
@@ -140,15 +138,21 @@ const relationTypes = ref<RelationDetail[]>([])
 const ontologyRefs = ref<S['OntologyRefOut'][]>([])
 const entityMaps = ref<EntityDraft[]>([])
 const relationMaps = ref<RelationDraft[]>([])
-const preview = ref<MappingPreview | null>(null)
-const previewSignature = ref('')
-function draftSignature(): string {
+function draftContentSignature(): string {
   return JSON.stringify([
     selectedDatasourceId.value,
     selectedOntologyId.value,
     metadataRevision.value,
     sampleLimit.value,
     serializeDraft(),
+  ])
+}
+function draftSignature(): string {
+  return JSON.stringify([
+    selectionGeneration,
+    selectedMappingId.value,
+    selectedMapping.value?.edit_revision,
+    draftContentSignature(),
   ])
 }
 const draftRevision = ref<MappingRevision | null>(null)
@@ -195,7 +199,6 @@ const viewMode = ref<'graph' | 'table'>('table')
 const showAi = ref(false)
 const selectionLoading = ref(false)
 const selectionFailed = ref(false)
-const previewInvalidated = ref(false)
 const savedContentSignature = ref('')
 const hasUnsavedChanges = computed(
   () => savedContentSignature.value !== JSON.stringify(serializeDraft()),
@@ -235,6 +238,40 @@ let nextLocalId = 1
 const selectedMapping = computed(
   () => mappings.value.find((item) => item.id === selectedMappingId.value) ?? null,
 )
+const mappingPreview = useMappingPreview({
+  getMapping: () => selectedMapping.value,
+  getDatasourceId: () => selectedDatasourceId.value,
+  getLimit: () => sampleLimit.value,
+  getSignature: draftSignature,
+  getGeneration: () => selectionGeneration,
+})
+const {
+  preview,
+  previewInvalidated,
+  loading: previewLoading,
+  error: previewError,
+  resultErrorCount,
+  currentPreviewIsClean,
+  previewEntityRows,
+  previewRelationRows,
+  clear: clearMappingPreview,
+  invalidate: invalidateMappingPreview,
+  execute: executeMappingPreview,
+  acceptSavedDraft: acceptPreviewSavedDraft,
+} = mappingPreview
+const working = computed({
+  get: () => mutationWorking.value || previewLoading.value,
+  set: (value: boolean) => {
+    mutationWorking.value = value
+  },
+})
+watch(
+  previewError,
+  (error) => {
+    if (error && !isCanceled(error)) actionError.value = describeError(error)
+  },
+  { flush: 'sync' },
+)
 const selectedOntology = computed(
   () => ontologies.value.find((item) => item.id === selectedOntologyId.value) ?? null,
 )
@@ -255,27 +292,6 @@ const entityOptions = computed(() =>
 const relationOptions = computed(() =>
   relationTypes.value.map((item) => ({ value: item.name, label: resourceLabel(item) })),
 )
-const resultErrorCount = computed(() => {
-  if (!preview.value) return 0
-  const entityErrors = preview.value.entities.reduce((count, item) => count + item.errors.length, 0)
-  const relationErrors = preview.value.relations.reduce(
-    (count, item) => count + item.errors.length,
-    0,
-  )
-  const cellErrors = preview.value.entities.reduce(
-    (count, item) =>
-      count +
-      item.rows.reduce(
-        (rowCount, row) => rowCount + row.cells.filter((cell) => cell.status === 'error').length,
-        0,
-      ),
-    0,
-  )
-  return Math.max(
-    entityErrors + relationErrors + cellErrors,
-    Number(preview.value.summary?.error_count ?? 0),
-  )
-})
 const canSaveDraft = computed(() => {
   if (readOnly.value) return false
   if (!mappingName.value.trim() || !selectedOntologyId.value || entityMaps.value.length === 0)
@@ -343,11 +359,6 @@ const canSaveDraft = computed(() => {
   })
   return entitiesComplete && relationsComplete
 })
-const currentPreviewIsClean = computed(() =>
-  Boolean(
-    preview.value && previewSignature.value === draftSignature() && resultErrorCount.value === 0,
-  ),
-)
 const canPublish = computed(() =>
   Boolean(
     selectedMapping.value &&
@@ -368,8 +379,6 @@ const savedRevisionLabel = computed(() =>
       ? t('dataAccess.mapping.draft')
       : t('dataAccess.mapping.unsaved'),
 )
-const previewEntityRows = computed(() => preview.value?.entities ?? [])
-const previewRelationRows = computed(() => preview.value?.relations ?? [])
 const metadataTableCount = computed(() => catalog.value?.table_count ?? 0)
 const metadataColumnCount = computed(() => catalog.value?.column_count ?? 0)
 
@@ -579,8 +588,7 @@ function refTableOptions() {
   }))
 }
 function invalidatePreview(): void {
-  if (preview.value) previewInvalidated.value = true
-  preview.value = null
+  invalidateMappingPreview()
   samplePreview.value = null
 }
 function fieldKey(map: EntityDraft, attribute: string): string {
@@ -923,7 +931,7 @@ async function chooseOntology(value: number | null): Promise<void> {
   entityMaps.value = []
   relationMaps.value = []
   draftRevision.value = null
-  preview.value = null
+  clearMappingPreview()
   if (!value) {
     entityTypes.value = []
     relationTypes.value = []
@@ -964,7 +972,7 @@ function resetMapping(): void {
   relationMaps.value = []
   draftRevision.value = null
   publishedRevision.value = null
-  preview.value = null
+  clearMappingPreview()
   runResult.value = null
   samplePreview.value = null
   step.value = 1
@@ -1016,7 +1024,7 @@ async function selectMapping(value: number | null): Promise<void> {
   ontologyRefs.value = []
   actionError.value = ''
   notice.value = ''
-  preview.value = null
+  clearMappingPreview()
   runResult.value = null
   samplePreview.value = null
   entityMaps.value = []
@@ -1170,6 +1178,9 @@ async function saveDraft(): Promise<MappingRevision | null> {
   const generation = selectionGeneration
   const draft = serializeDraft()
   const contentSignature = JSON.stringify(draft)
+  const previewContentSignature = draftContentSignature()
+  const previousPreviewSignature = draftSignature()
+  const previousPreview = preview.value
   let mapping = selectedMapping.value
   let revision: MappingRevision | null
   if (!mapping) {
@@ -1210,6 +1221,14 @@ async function saveDraft(): Promise<MappingRevision | null> {
   )
   draftRevision.value = revision
   savedContentSignature.value = contentSignature
+  if (
+    previousPreview &&
+    preview.value === previousPreview &&
+    selectedMappingId.value === mapping.id &&
+    previewContentSignature === draftContentSignature() &&
+    contentSignature === JSON.stringify(serializeDraft())
+  )
+    acceptPreviewSavedDraft(previousPreviewSignature)
   notice.value = t('dataAccess.mapping.draftSaved')
   return revision
 }
@@ -1343,37 +1362,34 @@ async function runCompile(): Promise<void> {
     working.value
   )
     return
-  const datasourceId = selectedDatasourceId.value
-  const signature = draftSignature()
+  const signature = draftContentSignature()
+  let preparing = true
   working.value = true
   actionError.value = ''
   notice.value = ''
-  preview.value = null
+  clearMappingPreview()
   try {
     if (selectedMapping.value?.status !== 'PUBLISHED' && !(await saveDraft())) return
     if (
       generation !== selectionGeneration ||
-      signature !== draftSignature() ||
+      signature !== draftContentSignature() ||
       !canWrite.value ||
       !selectedMapping.value
     )
       return
-    const mapping = selectedMapping.value
-    const result = await mappingsApi.compile(mapping.id, {
-      datasource_id: datasourceId,
-      limit: Math.max(1, Math.min(100, sampleLimit.value ?? 20)),
-      use_draft: mapping.status !== 'PUBLISHED',
-    })
-    if (generation !== selectionGeneration || signature !== draftSignature()) return
-    previewSignature.value = signature
-    preview.value = result
-    previewInvalidated.value = false
-    step.value = 4
+    // The page releases its save lock before the composable owns the read-only request.
+    preparing = false
+    working.value = false
+    if (await executeMappingPreview()) step.value = 4
   } catch (error: unknown) {
-    if (generation === selectionGeneration && !isCanceled(error))
+    if (
+      generation === selectionGeneration &&
+      signature === draftContentSignature() &&
+      !isCanceled(error)
+    )
       actionError.value = describeError(error)
   } finally {
-    if (generation === selectionGeneration) working.value = false
+    if (preparing && generation === selectionGeneration) working.value = false
   }
 }
 async function publishMapping(): Promise<void> {
@@ -1382,7 +1398,7 @@ async function publishMapping(): Promise<void> {
   if (!(await validateMapping()) || !canPublish.value || !selectedMapping.value) return
   if (generation !== selectionGeneration || working.value) return
   const mapping = selectedMapping.value
-  const signature = draftSignature()
+  const signature = draftContentSignature()
   working.value = true
   actionError.value = ''
   notice.value = ''
@@ -1392,7 +1408,7 @@ async function publishMapping(): Promise<void> {
       !saved ||
       !canWrite.value ||
       generation !== selectionGeneration ||
-      signature !== draftSignature() ||
+      signature !== draftContentSignature() ||
       !currentPreviewIsClean.value
     )
       return
