@@ -25,7 +25,6 @@ import {
   UiAlert,
   UiButton,
   UiCard,
-  UiCheckbox,
   UiDrawer,
   UiDrawerContent,
   UiEmpty,
@@ -41,11 +40,21 @@ import type { FormInst, FormRules } from '@/components/ui/formTypes'
 import { useApiError } from '@/composables/useApiError'
 import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
 import { useAuthStore } from '@/stores/auth'
+import EntityMappingEditor from '@/views/data-integration/mapping/components/EntityMappingEditor.vue'
 import ExtractionSuggestions from '@/views/data-integration/mapping/components/ExtractionSuggestions.vue'
 import FrozenMapping from '@/views/data-integration/mapping/components/FrozenMapping.vue'
-import FusionPolicyEditor from '@/views/data-integration/mapping/components/FusionPolicyEditor.vue'
 import MappingSourcePanel from '@/views/data-integration/mapping/components/MappingSourcePanel.vue'
+import RelationMappingEditor from '@/views/data-integration/mapping/components/RelationMappingEditor.vue'
 import { useMappingPreview } from '@/views/data-integration/mapping/composables/useMappingPreview'
+import type {
+  EndpointCandidate,
+  EntityDraft,
+  EntityEditorPatch,
+  FieldMap,
+  RelationDraft,
+  RelationEditorPatch,
+  RelationMode,
+} from '@/views/data-integration/mapping/mappingDraft'
 
 type S = components['schemas']
 type Datasource = components['schemas']['DatasourceBrief']
@@ -53,59 +62,8 @@ type EntityBrief = EntityTypeBrief
 type EntityDetail = EntityType
 type RelationBrief = RelationTypeBrief
 type RelationDetail = RelationTypeDetail
-type FieldMap = S['FieldMap']
 type TransformKind = S['TransformKind']
 type NullPolicy = S['NullPolicy']
-type RelationMode = S['RelMode']
-
-interface EntityDraft {
-  localId: number
-  entity_type: string
-  table: string
-  schema: string
-  field_maps: FieldMap[]
-  key_fields: string[]
-  incremental_field: string | null
-  /** 跨表业务键：多表映射同一类型时按业务键值融合为同一稳定 IRI */
-  match_keys: string[]
-  fusion: FusionPolicy | null
-}
-interface RelationAttributeMap {
-  attr: string
-  field: string
-}
-interface EndpointCandidate {
-  field: string
-  ref_table: string
-  when: string
-  ref_entity_type: string
-}
-interface RelationDraft {
-  localId: number
-  relation_type: string
-  mode: RelationMode
-  table: string
-  schema: string
-  fk_field: string
-  source_field: string
-  source_ref_table: string
-  source_ref_field: string
-  /** 多态端点：判别字段 + 候选列表（可二跳经由） */
-  source_type_field: string
-  source_candidates: EndpointCandidate[]
-  source_via_table: string
-  source_via_field: string
-  source_via_ref_field: string
-  target_field: string
-  target_ref_table: string
-  target_ref_field: string
-  target_type_field: string
-  target_candidates: EndpointCandidate[]
-  target_via_table: string
-  target_via_field: string
-  target_via_ref_field: string
-  attributes: RelationAttributeMap[]
-}
 
 const { t, locale } = useI18n()
 const { toMessage: describeError } = useApiError()
@@ -576,6 +534,11 @@ function fieldOptions(schema: string, table: string) {
     value: column.name,
   }))
 }
+function incrementalFieldOptions(map: EntityDraft) {
+  return tableColumns(map.schema, map.table)
+    .filter((column) => /INT/i.test(column.type))
+    .map((column) => ({ label: column.name, value: column.name }))
+}
 function relationFieldOptions(map: RelationDraft) {
   return tableColumns(map.schema, map.table).map((column) => ({
     label: column.name,
@@ -594,6 +557,39 @@ function invalidatePreview(): void {
 }
 function fieldKey(map: EntityDraft, attribute: string): string {
   return `${map.localId}:${attribute}`
+}
+function registerFieldRow(key: string, element: HTMLElement | null): void {
+  if (element) fieldRows.set(key, element)
+  else fieldRows.delete(key)
+}
+function registerRelationRow(localId: number, element: HTMLElement | null): void {
+  if (element) relationRows.set(localId, element)
+  else relationRows.delete(localId)
+}
+function updateEntityField(map: EntityDraft, index: number, patch: Partial<FieldMap>): void {
+  Object.assign(map.field_maps[index], patch)
+  invalidatePreview()
+}
+function updateEntityMap(map: EntityDraft, patch: EntityEditorPatch): void {
+  Object.assign(map, patch)
+  invalidatePreview()
+}
+function updateRelationMap(map: RelationDraft, patch: RelationEditorPatch): void {
+  Object.assign(map, patch)
+  invalidatePreview()
+}
+function updateEndpointCandidate(
+  map: RelationDraft,
+  side: 'source' | 'target',
+  index: number,
+  patch: Partial<EndpointCandidate>,
+): void {
+  Object.assign(map[`${side}_candidates`][index], patch)
+  invalidatePreview()
+}
+function updateRelationAttribute(map: RelationDraft, index: number, value: string): void {
+  map.attributes[index].field = value
+  invalidatePreview()
 }
 async function correctField(type: string, table: string, attribute: string): Promise<void> {
   const map = entityMaps.value.find((item) => item.entity_type === type && item.table === table)
@@ -1933,233 +1929,38 @@ usePageIdentity(() =>
                   :label="t('dataAccess.mapping.entityMappings')"
                   class="editors"
                 >
-                  <section
+                  <EntityMappingEditor
                     v-for="(map, mapIndex) in entityMaps"
                     :key="map.localId"
-                    class="editor-card"
-                    data-testid="entity-mapping"
-                  >
-                    <div class="editor-heading">
-                      <div>
-                        <strong>{{
-                          t('dataAccess.mapping.entityTarget', { name: map.entity_type })
-                        }}</strong
-                        ><span class="subtle-copy">{{
-                          entityTypes.find((item) => item.name === map.entity_type)?.iri
-                        }}</span>
-                      </div>
-                      <UiButton
-                        v-if="!readOnly"
-                        size="small"
-                        quaternary
-                        type="error"
-                        @click="removeEntityMap(map.localId)"
-                        >{{ t('common.delete') }}</UiButton
-                      >
-                    </div>
-                    <div class="map-selectors">
-                      <FormField
-                        class="field-group"
-                        :path="`entityMaps.${mapIndex}.entity_type`"
-                        :label="t('dataAccess.mapping.targetType')"
-                        ><UiSelect
-                          :value="map.entity_type"
-                          data-testid="entity-type"
-                          :aria-label="t('dataAccess.mapping.targetType')"
-                          :options="entityOptions"
-                          :disabled="readOnly || working"
-                          @update:value="(value) => changeEntityType(map, value)"
-                      /></FormField>
-                      <FormField
-                        class="field-group"
-                        :path="`entityMaps.${mapIndex}.table`"
-                        :label="t('dataAccess.mapping.sourceTable')"
-                        ><UiSelect
-                          :value="tableValue(map.schema, map.table)"
-                          data-testid="entity-source-table"
-                          :aria-label="t('dataAccess.mapping.sourceTable')"
-                          :options="tableOptions"
-                          :disabled="readOnly || working"
-                          :placeholder="t('dataAccess.mapping.chooseTable')"
-                          filterable
-                          @update:value="(value) => setEntityTable(map, value)"
-                      /></FormField>
-                    </div>
-                    <div v-if="getTable(map.schema, map.table)" class="table-scroll field-table">
-                      <UiTable>
-                        <thead>
-                          <tr>
-                            <th>{{ t('dataAccess.mapping.sourceField') }}</th>
-                            <th>{{ t('dataAccess.mapping.targetAttribute') }}</th>
-                            <th>{{ t('dataAccess.mapping.transform') }}</th>
-                            <th>{{ t('dataAccess.mapping.nullPolicy') }}</th>
-                            <th>{{ t('dataAccess.mapping.defaultValue') }}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr
-                            v-for="(field, fieldIndex) in map.field_maps"
-                            :key="field.target_attr"
-                            :ref="
-                              (element) => {
-                                if (element)
-                                  fieldRows.set(
-                                    fieldKey(map, field.target_attr),
-                                    element as HTMLElement,
-                                  )
-                                else fieldRows.delete(fieldKey(map, field.target_attr))
-                              }
-                            "
-                            :class="{
-                              'focused-field': focusedField === fieldKey(map, field.target_attr),
-                            }"
-                          >
-                            <td>
-                              <FormField
-                                :path="`entityMaps.${mapIndex}.field_maps.${fieldIndex}.source_field`"
-                                :label="`${t('dataAccess.mapping.sourceField')} ${field.target_attr}`"
-                                ><UiSelect
-                                  v-model:value="field.source_field"
-                                  data-testid="field-source"
-                                  :aria-label="`${t('dataAccess.mapping.sourceField')} ${field.target_attr}`"
-                                  :options="fieldOptions(map.schema, map.table)"
-                                  :disabled="readOnly || working"
-                                  :placeholder="t('dataAccess.mapping.chooseSourceField')"
-                                  clearable
-                                  filterable
-                                  @update:value="invalidatePreview"
-                              /></FormField>
-                            </td>
-                            <td>
-                              <span class="mono">{{ field.target_attr }}</span>
-                            </td>
-                            <td>
-                              <FormField
-                                :path="`entityMaps.${mapIndex}.field_maps.${fieldIndex}.transform`"
-                                :label="`${t('dataAccess.mapping.transform')} ${field.target_attr}`"
-                                ><UiSelect
-                                  v-model:value="field.transform"
-                                  :options="transformOptions()"
-                                  :disabled="readOnly || working"
-                                  @update:value="invalidatePreview"
-                              /></FormField>
-                            </td>
-                            <td>
-                              <FormField
-                                :path="`entityMaps.${mapIndex}.field_maps.${fieldIndex}.null_policy`"
-                                :label="`${t('dataAccess.mapping.nullPolicy')} ${field.target_attr}`"
-                                ><UiSelect
-                                  v-model:value="field.null_policy"
-                                  :options="nullPolicyOptions()"
-                                  :disabled="readOnly || working"
-                                  @update:value="invalidatePreview"
-                              /></FormField>
-                            </td>
-                            <td>
-                              <FormField
-                                v-if="field.null_policy === 'DEFAULT'"
-                                :path="`entityMaps.${mapIndex}.field_maps.${fieldIndex}.default_value`"
-                                :label="`${t('dataAccess.mapping.defaultValue')} ${field.target_attr}`"
-                                ><UiInput
-                                  v-model:value="field.default_value"
-                                  :disabled="readOnly || working"
-                                  :placeholder="t('dataAccess.mapping.defaultValue')"
-                                  @update:value="invalidatePreview" /></FormField
-                              ><span v-else class="muted-copy">{{
-                                t('dataAccess.mapping.notApplicable')
-                              }}</span>
-                            </td>
-                          </tr>
-                        </tbody>
-                      </UiTable>
-                    </div>
-                    <FormField
-                      v-if="getTable(map.schema, map.table)"
-                      :path="`entityMaps.${mapIndex}.key_fields`"
-                      :label="t('dataAccess.mapping.keyFields')"
-                      class="key-fields"
-                    >
-                      <span>{{ t('dataAccess.mapping.keyFields') }}</span>
-                      <div
-                        v-for="column in tableColumns(map.schema, map.table)"
-                        :key="column.name"
-                        class="key-option"
-                      >
-                        <FormField :show-feedback="false"
-                          ><UiCheckbox
-                            :checked="map.key_fields.includes(column.name)"
-                            data-testid="entity-row-key"
-                            :aria-label="`${t('dataAccess.mapping.keyFields')} ${column.name}`"
-                            :disabled="readOnly || working"
-                            @update:checked="
-                              (checked) => toggleKeyField(map, column.name, checked)
-                            " /></FormField
-                        ><span class="mono">{{ column.name }}</span
-                        ><span v-if="column.primary_key" class="muted-copy">{{
-                          t('dataAccess.mapping.primaryKey')
-                        }}</span>
-                      </div>
-                      <span v-if="map.key_fields.length === 0" class="warning-copy">{{
-                        t('dataAccess.mapping.noStableKey')
-                      }}</span>
-                    </FormField>
-                    <div class="mapping-advanced">
-                      <FormField
-                        :path="`entityMaps.${mapIndex}.incremental_field`"
-                        :label="t('dataAccess.mapping.incrementalField')"
-                      >
-                        <UiSelect
-                          v-model:value="map.incremental_field"
-                          :options="
-                            tableColumns(map.schema, map.table)
-                              .filter((column) => /INT/i.test(column.type))
-                              .map((column) => ({ label: column.name, value: column.name }))
-                          "
-                          :disabled="readOnly || working"
-                          clearable
-                          :aria-label="t('dataAccess.mapping.incrementalField')"
-                        />
-                      </FormField>
-                      <p class="muted-copy">{{ t('dataAccess.mapping.incrementalHint') }}</p>
-                    </div>
-                    <div v-if="getTable(map.schema, map.table)" class="key-fields">
-                      <span>{{ t('dataAccess.mapping.matchKeys') }}</span>
-                      <div
-                        v-for="column in tableColumns(map.schema, map.table)"
-                        :key="'mk-' + column.name"
-                        class="key-option"
-                      >
-                        <FormField :show-feedback="false"
-                          ><UiCheckbox
-                            :checked="map.match_keys.includes(column.name)"
-                            data-testid="entity-match-key"
-                            :aria-label="`${t('dataAccess.mapping.matchKeys')} ${column.name}`"
-                            :disabled="readOnly || working"
-                            @update:checked="
-                              (checked) => toggleMatchKey(map, column.name, checked)
-                            " /></FormField
-                        ><span class="mono">{{ column.name }}</span>
-                      </div>
-                      <span v-if="map.match_keys.length" class="muted-copy">{{
-                        t('dataAccess.mapping.matchKeysHint')
-                      }}</span>
-                    </div>
-                    <FormField
-                      v-if="map.match_keys.length"
-                      :path="`entityMaps.${mapIndex}.fusion`"
-                      :label="t('fusion.policyTitle')"
-                    >
-                      <FusionPolicyEditor
-                        v-model="map.fusion"
-                        :path="`entityMaps.${mapIndex}.fusion`"
-                        :disabled="readOnly || working"
-                      />
-                    </FormField>
-                  </section>
+                    :map="map"
+                    :index="mapIndex"
+                    :entity-iri="entityTypes.find((item) => item.name === map.entity_type)?.iri"
+                    :entity-options="entityOptions"
+                    :table-value="tableValue(map.schema, map.table)"
+                    :table-options="tableOptions"
+                    :has-table="Boolean(getTable(map.schema, map.table))"
+                    :columns="tableColumns(map.schema, map.table)"
+                    :field-options="fieldOptions(map.schema, map.table)"
+                    :transform-options="transformOptions()"
+                    :null-policy-options="nullPolicyOptions()"
+                    :incremental-options="incrementalFieldOptions(map)"
+                    :read-only="readOnly"
+                    :working="working"
+                    :focused-field="focusedField"
+                    @remove="removeEntityMap"
+                    @change-type="(value) => changeEntityType(map, value)"
+                    @change-table="(value) => setEntityTable(map, value)"
+                    @update-field="(index, patch) => updateEntityField(map, index, patch)"
+                    @update-map="(patch) => updateEntityMap(map, patch)"
+                    @toggle-key="(field, checked) => toggleKeyField(map, field, checked)"
+                    @toggle-match-key="(field, checked) => toggleMatchKey(map, field, checked)"
+                    @field-row="registerFieldRow"
+                  />
                   <UiButton
                     v-if="!readOnly"
                     secondary
                     data-testid="add-entity-mapping"
+                    :disabled="working"
                     @click="addEntityMap"
                     >{{ t('dataAccess.mapping.addEntityMapping') }}</UiButton
                   >
@@ -2173,357 +1974,38 @@ usePageIdentity(() =>
                   size="small"
                 />
                 <div v-else class="editors">
-                  <section
+                  <RelationMappingEditor
                     v-for="(map, relationIndex) in relationMaps"
                     :key="map.localId"
-                    :ref="
-                      (element) => {
-                        if (element) relationRows.set(map.localId, element as HTMLElement)
-                        else relationRows.delete(map.localId)
-                      }
+                    :map="map"
+                    :index="relationIndex"
+                    :relation-options="relationOptions"
+                    :mode-options="relationModeOptions()"
+                    :table-value="tableValue(map.schema, map.table)"
+                    :table-options="tableOptions"
+                    :field-options="relationFieldOptions(map)"
+                    :ref-table-options="refTableOptions()"
+                    :source-candidate-options="candidateFieldOptions(map, map.source_via_table)"
+                    :target-candidate-options="candidateFieldOptions(map, map.target_via_table)"
+                    :read-only="readOnly"
+                    :working="working"
+                    @remove="removeRelationMap"
+                    @change-type="(value) => changeRelationType(map, value)"
+                    @change-table="(value) => setRelationTable(map, value)"
+                    @update-map="(patch) => updateRelationMap(map, patch)"
+                    @add-candidate="(side) => addEndpointCandidate(map, side)"
+                    @remove-candidate="(side, index) => removeEndpointCandidate(map, side, index)"
+                    @update-candidate="
+                      (side, index, patch) => updateEndpointCandidate(map, side, index, patch)
                     "
-                    class="editor-card relation-editor"
-                    tabindex="-1"
-                  >
-                    <div class="editor-heading">
-                      <strong>{{
-                        t('dataAccess.mapping.relationTarget', { name: map.relation_type })
-                      }}</strong
-                      ><UiButton
-                        v-if="!readOnly"
-                        size="small"
-                        quaternary
-                        type="error"
-                        @click="removeRelationMap(map.localId)"
-                        >{{ t('common.delete') }}</UiButton
-                      >
-                    </div>
-                    <div class="map-selectors three-columns">
-                      <FormField
-                        class="field-group"
-                        :path="`relationMaps.${relationIndex}.relation_type`"
-                        :label="t('dataAccess.mapping.relationType')"
-                        ><UiSelect
-                          :value="map.relation_type"
-                          :options="relationOptions"
-                          :disabled="readOnly || working"
-                          @update:value="(value) => changeRelationType(map, value)"
-                      /></FormField>
-                      <FormField
-                        class="field-group"
-                        :path="`relationMaps.${relationIndex}.mode`"
-                        :label="t('dataAccess.mapping.relationMode')"
-                        ><UiSelect
-                          :value="map.mode"
-                          :options="relationModeOptions()"
-                          :disabled="readOnly || working"
-                          @update:value="
-                            (value) => {
-                              map.mode = value
-                              invalidatePreview()
-                            }
-                          "
-                      /></FormField>
-                      <FormField
-                        class="field-group"
-                        :path="`relationMaps.${relationIndex}.table`"
-                        :label="t('dataAccess.mapping.sourceTable')"
-                        ><UiSelect
-                          :value="tableValue(map.schema, map.table)"
-                          :options="tableOptions"
-                          :disabled="readOnly || working"
-                          :placeholder="t('dataAccess.mapping.chooseTable')"
-                          filterable
-                          @update:value="(value) => setRelationTable(map, value)"
-                      /></FormField>
-                    </div>
-                    <div v-if="map.mode === 'FK'" class="endpoint-grid">
-                      <FormField
-                        class="field-group"
-                        :path="`relationMaps.${relationIndex}.fk_field`"
-                        :label="t('dataAccess.mapping.foreignKeyField')"
-                        ><UiSelect
-                          v-model:value="map.fk_field"
-                          :options="relationFieldOptions(map)"
-                          :disabled="readOnly || working"
-                          :placeholder="t('dataAccess.mapping.chooseSourceField')"
-                          clearable
-                          @update:value="invalidatePreview"
-                      /></FormField>
-                    </div>
-                    <div v-else class="endpoint-grid">
-                      <div class="endpoint-card">
-                        <strong>{{ t('dataAccess.mapping.sourceEndpoint') }}</strong
-                        ><FormField
-                          class="field-group"
-                          :path="`relationMaps.${relationIndex}.source_field`"
-                          :label="t('dataAccess.mapping.endpointField')"
-                          ><UiSelect
-                            v-model:value="map.source_field"
-                            :options="relationFieldOptions(map)"
-                            :disabled="readOnly || working"
-                            :placeholder="t('dataAccess.mapping.chooseSourceField')"
-                            clearable
-                            @update:value="invalidatePreview" /></FormField
-                        ><FormField
-                          class="field-group"
-                          :path="`relationMaps.${relationIndex}.source_ref_table`"
-                          :label="t('dataAccess.mapping.referencedTable')"
-                          ><UiSelect
-                            v-model:value="map.source_ref_table"
-                            :options="refTableOptions()"
-                            :disabled="readOnly || working"
-                            filterable
-                            @update:value="invalidatePreview" /></FormField
-                        ><FormField
-                          class="field-group"
-                          :path="`relationMaps.${relationIndex}.source_ref_field`"
-                          :label="t('dataAccess.mapping.referencedField')"
-                          ><UiInput
-                            v-model:value="map.source_ref_field"
-                            :disabled="readOnly || working"
-                            @update:value="invalidatePreview"
-                        /></FormField>
-                        <details class="poly-editor">
-                          <summary>{{ t('dataAccess.mapping.polyEndpoint') }}</summary>
-                          <FormField
-                            class="field-group"
-                            :path="`relationMaps.${relationIndex}.source_type_field`"
-                            :label="t('dataAccess.mapping.discriminator')"
-                            ><UiInput
-                              v-model:value="map.source_type_field"
-                              :disabled="readOnly || working"
-                              :placeholder="t('dataAccess.mapping.discriminatorHint')"
-                              @update:value="invalidatePreview"
-                          /></FormField>
-                          <FormField
-                            class="field-group"
-                            :path="`relationMaps.${relationIndex}.source_via_table`"
-                            :label="t('dataAccess.mapping.viaTable')"
-                            ><UiSelect
-                              v-model:value="map.source_via_table"
-                              :options="refTableOptions()"
-                              :disabled="readOnly || working"
-                              clearable
-                              filterable
-                              @update:value="invalidatePreview" /></FormField
-                          ><FormField
-                            class="field-group"
-                            :path="`relationMaps.${relationIndex}.source_via_field`"
-                            :label="t('dataAccess.mapping.viaField')"
-                            ><UiInput
-                              v-model:value="map.source_via_field"
-                              :disabled="readOnly || working || !map.source_via_table"
-                              @update:value="invalidatePreview"
-                          /></FormField>
-                          <div class="candidate-rows">
-                            <span>{{ t('dataAccess.mapping.candidates') }}</span>
-                            <div
-                              v-for="(candidate, candidateIndex) in map.source_candidates"
-                              :key="candidateIndex"
-                              class="candidate-row"
-                            >
-                              <FormField
-                                :path="`relationMaps.${relationIndex}.source_candidates.${candidateIndex}.field`"
-                                :label="t('dataAccess.mapping.endpointField')"
-                                ><UiSelect
-                                  v-model:value="candidate.field"
-                                  :options="candidateFieldOptions(map, map.source_via_table)"
-                                  :disabled="readOnly || working"
-                                  :placeholder="t('dataAccess.mapping.endpointField')"
-                                  @update:value="invalidatePreview"
-                              /></FormField>
-                              <FormField
-                                :path="`relationMaps.${relationIndex}.source_candidates.${candidateIndex}.ref_table`"
-                                :label="t('dataAccess.mapping.referencedTable')"
-                                ><UiSelect
-                                  v-model:value="candidate.ref_table"
-                                  :options="refTableOptions()"
-                                  :disabled="readOnly || working"
-                                  :placeholder="t('dataAccess.mapping.referencedTable')"
-                                  filterable
-                                  @update:value="invalidatePreview"
-                              /></FormField>
-                              <FormField
-                                :path="`relationMaps.${relationIndex}.source_candidates.${candidateIndex}.when`"
-                                :label="t('dataAccess.mapping.whenValue')"
-                                ><UiInput
-                                  v-model:value="candidate.when"
-                                  :disabled="readOnly || working"
-                                  :placeholder="t('dataAccess.mapping.whenValue')"
-                                  @update:value="invalidatePreview"
-                              /></FormField>
-                              <UiButton
-                                quaternary
-                                size="tiny"
-                                :disabled="readOnly || working"
-                                @click="removeEndpointCandidate(map, 'source', candidateIndex)"
-                                >{{ t('dataAccess.mapping.removeCandidate') }}</UiButton
-                              >
-                            </div>
-                            <UiButton
-                              size="tiny"
-                              secondary
-                              :disabled="readOnly || working"
-                              @click="addEndpointCandidate(map, 'source')"
-                              >{{ t('dataAccess.mapping.addCandidate') }}</UiButton
-                            >
-                          </div>
-                        </details>
-                      </div>
-                      <div class="endpoint-card">
-                        <strong>{{ t('dataAccess.mapping.targetEndpoint') }}</strong
-                        ><FormField
-                          class="field-group"
-                          :path="`relationMaps.${relationIndex}.target_field`"
-                          :label="t('dataAccess.mapping.endpointField')"
-                          ><UiSelect
-                            v-model:value="map.target_field"
-                            :options="relationFieldOptions(map)"
-                            :disabled="readOnly || working"
-                            :placeholder="t('dataAccess.mapping.chooseSourceField')"
-                            clearable
-                            @update:value="invalidatePreview" /></FormField
-                        ><FormField
-                          class="field-group"
-                          :path="`relationMaps.${relationIndex}.target_ref_table`"
-                          :label="t('dataAccess.mapping.referencedTable')"
-                          ><UiSelect
-                            v-model:value="map.target_ref_table"
-                            :options="refTableOptions()"
-                            :disabled="readOnly || working"
-                            filterable
-                            @update:value="invalidatePreview" /></FormField
-                        ><FormField
-                          class="field-group"
-                          :path="`relationMaps.${relationIndex}.target_ref_field`"
-                          :label="t('dataAccess.mapping.referencedField')"
-                          ><UiInput
-                            v-model:value="map.target_ref_field"
-                            :disabled="readOnly || working"
-                            @update:value="invalidatePreview"
-                        /></FormField>
-                        <details class="poly-editor">
-                          <summary>{{ t('dataAccess.mapping.polyEndpoint') }}</summary>
-                          <FormField
-                            class="field-group"
-                            :path="`relationMaps.${relationIndex}.target_type_field`"
-                            :label="t('dataAccess.mapping.discriminator')"
-                            ><UiInput
-                              v-model:value="map.target_type_field"
-                              :disabled="readOnly || working"
-                              :placeholder="t('dataAccess.mapping.discriminatorHint')"
-                              @update:value="invalidatePreview"
-                          /></FormField>
-                          <FormField
-                            class="field-group"
-                            :path="`relationMaps.${relationIndex}.target_via_table`"
-                            :label="t('dataAccess.mapping.viaTable')"
-                            ><UiSelect
-                              v-model:value="map.target_via_table"
-                              :options="refTableOptions()"
-                              :disabled="readOnly || working"
-                              clearable
-                              filterable
-                              @update:value="invalidatePreview" /></FormField
-                          ><FormField
-                            class="field-group"
-                            :path="`relationMaps.${relationIndex}.target_via_field`"
-                            :label="t('dataAccess.mapping.viaField')"
-                            ><UiInput
-                              v-model:value="map.target_via_field"
-                              :disabled="readOnly || working || !map.target_via_table"
-                              @update:value="invalidatePreview"
-                          /></FormField>
-                          <div class="candidate-rows">
-                            <span>{{ t('dataAccess.mapping.candidates') }}</span>
-                            <div
-                              v-for="(candidate, candidateIndex) in map.target_candidates"
-                              :key="candidateIndex"
-                              class="candidate-row"
-                            >
-                              <FormField
-                                :path="`relationMaps.${relationIndex}.target_candidates.${candidateIndex}.field`"
-                                :label="t('dataAccess.mapping.endpointField')"
-                                ><UiSelect
-                                  v-model:value="candidate.field"
-                                  :options="candidateFieldOptions(map, map.target_via_table)"
-                                  :disabled="readOnly || working"
-                                  :placeholder="t('dataAccess.mapping.endpointField')"
-                                  @update:value="invalidatePreview"
-                              /></FormField>
-                              <FormField
-                                :path="`relationMaps.${relationIndex}.target_candidates.${candidateIndex}.ref_table`"
-                                :label="t('dataAccess.mapping.referencedTable')"
-                                ><UiSelect
-                                  v-model:value="candidate.ref_table"
-                                  :options="refTableOptions()"
-                                  :disabled="readOnly || working"
-                                  :placeholder="t('dataAccess.mapping.referencedTable')"
-                                  filterable
-                                  @update:value="invalidatePreview"
-                              /></FormField>
-                              <FormField
-                                :path="`relationMaps.${relationIndex}.target_candidates.${candidateIndex}.when`"
-                                :label="t('dataAccess.mapping.whenValue')"
-                                ><UiInput
-                                  v-model:value="candidate.when"
-                                  :disabled="readOnly || working"
-                                  :placeholder="t('dataAccess.mapping.whenValue')"
-                                  @update:value="invalidatePreview"
-                              /></FormField>
-                              <UiButton
-                                quaternary
-                                size="tiny"
-                                :disabled="readOnly || working"
-                                @click="removeEndpointCandidate(map, 'target', candidateIndex)"
-                                >{{ t('dataAccess.mapping.removeCandidate') }}</UiButton
-                              >
-                            </div>
-                            <UiButton
-                              size="tiny"
-                              secondary
-                              :disabled="readOnly || working"
-                              @click="addEndpointCandidate(map, 'target')"
-                              >{{ t('dataAccess.mapping.addCandidate') }}</UiButton
-                            >
-                          </div>
-                        </details>
-                      </div>
-                    </div>
-                    <div
-                      v-if="map.mode === 'ASSOCIATIVE' && map.attributes.length"
-                      class="attribute-maps"
-                    >
-                      <span class="node-kicker">{{
-                        t('dataAccess.mapping.associativeAttributes')
-                      }}</span
-                      ><FormField
-                        v-for="(attribute, attributeIndex) in map.attributes"
-                        :key="attribute.attr"
-                        class="field-group attribute-row"
-                        :path="`relationMaps.${relationIndex}.attributes.${attributeIndex}.field`"
-                        :label="attribute.attr"
-                        ><UiSelect
-                          :value="attribute.field || null"
-                          :options="relationFieldOptions(map)"
-                          :disabled="readOnly || working"
-                          :placeholder="t('dataAccess.mapping.chooseSourceField')"
-                          clearable
-                          @update:value="
-                            (value) => {
-                              attribute.field = value ?? ''
-                              invalidatePreview()
-                            }
-                          "
-                      /></FormField>
-                    </div>
-                  </section>
+                    @update-attribute="(index, value) => updateRelationAttribute(map, index, value)"
+                    @relation-row="registerRelationRow"
+                  />
                 </div>
                 <UiButton
                   v-if="relationTypes.length && !readOnly"
                   secondary
-                  :disabled="relationMaps.length >= relationTypes.length"
+                  :disabled="working || relationMaps.length >= relationTypes.length"
                   @click="addRelationMap"
                   >{{ t('dataAccess.mapping.addRelationMapping') }}</UiButton
                 >
@@ -2917,7 +2399,6 @@ usePageIdentity(() =>
 }
 .wizard-title,
 .card-heading,
-.editor-heading,
 .inline-actions,
 .sample-toolbar,
 .preview-toolbar,
@@ -2994,14 +2475,10 @@ usePageIdentity(() =>
   min-height: 340px;
   padding: var(--space-5);
 }
-.form-grid,
-.map-selectors {
+.form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
-}
-.three-columns {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .field-group {
   display: grid;
@@ -3023,7 +2500,6 @@ usePageIdentity(() =>
   color: var(--s-notrun);
 }
 .muted-copy,
-.subtle-copy,
 .table-footnote {
   color: var(--text-tertiary);
   font-size: var(--font-small);
@@ -3084,6 +2560,9 @@ usePageIdentity(() =>
 }
 .table-footnote {
   padding: var(--space-2) var(--space-3);
+}
+.mono {
+  font-family: var(--font-mono);
 }
 .card-heading {
   justify-content: space-between;
@@ -3165,107 +2644,6 @@ usePageIdentity(() =>
   display: grid;
   gap: var(--space-4);
   margin-bottom: var(--space-4);
-}
-.editor-card {
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-lg);
-  background: var(--bg-base);
-}
-.editor-heading {
-  justify-content: space-between;
-}
-.editor-heading > div {
-  display: grid;
-  gap: 4px;
-}
-.editor-heading strong {
-  color: var(--text);
-  font-size: var(--font-body);
-  font-weight: 550;
-}
-.subtle-copy {
-  overflow-wrap: anywhere;
-  font-family: var(--font-mono);
-}
-.field-table {
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-md);
-}
-.field-table :deep(.ui-select),
-.field-table :deep(.ui-input-wrap) {
-  min-width: 150px;
-}
-.mono {
-  font-family: var(--font-mono);
-}
-.key-fields {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  color: var(--text-secondary);
-  font-size: var(--font-small);
-}
-.key-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--text);
-}
-.relation-editor {
-  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
-}
-.endpoint-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4);
-}
-.endpoint-card {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-}
-.endpoint-card > strong {
-  color: var(--text);
-  font-size: var(--font-small);
-  font-weight: 550;
-}
-.poly-editor {
-  display: grid;
-  gap: 8px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-  padding: 8px;
-}
-.poly-editor summary {
-  cursor: pointer;
-  color: var(--text-secondary);
-}
-.candidate-rows {
-  display: grid;
-  gap: 6px;
-  color: var(--text-secondary);
-  font-size: var(--font-caption);
-}
-.candidate-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr 0.8fr auto;
-  gap: 6px;
-  align-items: center;
-}
-.attribute-maps {
-  display: grid;
-  gap: var(--space-2);
-}
-.attribute-row {
-  grid-template-columns: minmax(120px, 1fr) minmax(220px, 2fr);
-  align-items: center;
 }
 .preview-toolbar {
   justify-content: space-between;
@@ -3385,9 +2763,7 @@ usePageIdentity(() =>
   .wizard-heading {
     padding: var(--space-3);
   }
-  .form-grid,
-  .three-columns,
-  .endpoint-grid {
+  .form-grid {
     grid-template-columns: 1fr;
   }
   .mapping-page > :deep(.page-header) {
@@ -3409,10 +2785,6 @@ usePageIdentity(() =>
   gap: 12px;
   align-items: center;
   color: var(--text-secondary);
-}
-.focused-field {
-  outline: 2px solid var(--pri);
-  outline-offset: -2px;
 }
 .wizard-step {
   min-height: 36px;
