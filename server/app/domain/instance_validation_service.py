@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
+from app.core.iri import is_valid_any_uri
 from app.domain.ontology_snapshot import (
     ResourceSnapshot,
     SnapshotProperty,
@@ -23,7 +24,6 @@ from app.domain.ontology_snapshot import (
     load_ontology_snapshot,
     relation_endpoints,
 )
-from app.iri import is_valid_any_uri
 from app.models.data_access import Mapping, MappingRevision
 from app.models.enums import ResourceKind, ValidationState
 from app.models.extraction import (

@@ -14,8 +14,8 @@ from typing import Literal
 from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session
 
-from app.core import knowledge_ai
 from app.core.errors import ErrorCode, KGError
+from app.domain.knowledge_embedding import embedding_version
 from app.domain.knowledge_parser import ParsedDocument, validate_knowledge_upload
 from app.models.knowledge import (
     KnowledgeBase,
@@ -383,7 +383,7 @@ def embedding_state(session: Session) -> EmbeddingState:
         return EmbeddingState()
     return EmbeddingState(
         model=model.model,
-        version=knowledge_ai.embedding_version(
+        version=embedding_version(
             ModelEndpoint(model.base_url, "", model.model, version=model.model_version)
         ),
     )

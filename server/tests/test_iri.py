@@ -1,7 +1,14 @@
 from __future__ import annotations
 
 import pytest
-from app.iri import build_iri, is_valid_name, is_valid_namespace
+from app import iri as legacy_iri
+from app.core import iri
+from app.core.iri import build_iri, is_valid_name, is_valid_namespace
+
+
+def test_legacy_entrypoint_preserves_lexical_contract() -> None:
+    for name in legacy_iri.__all__:
+        assert getattr(legacy_iri, name) is getattr(iri, name)
 
 
 def test_iri_is_namespace_plus_name() -> None:

@@ -17,10 +17,10 @@ from app.core.errors import KGError
 from app.core.knowledge_ai import (
     chat_client,
     embedding_client,
-    embedding_version,
 )
 from app.domain.ai_model_service import get_default_model, resolve_default
 from app.domain.knowledge_answering import EvidencePassage, answer_from_evidence
+from app.domain.knowledge_embedding import embedding_version
 from app.domain.knowledge_retrieval import (
     assert_answer_sources_current,
     evidence_detail,

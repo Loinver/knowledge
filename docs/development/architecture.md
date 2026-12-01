@@ -91,6 +91,8 @@ make check-api
 
 该文档能力批次的直接验证：导入/导出/恢复和输入冻结回归176项通过，另有适配器注入、跨进程恢复锁及架构边界218项通过；Mypy、Ruff和生成类型漂移检查通过。首次运行的6个旧并发夹具因新增关键字未转发失败，修正替身后原跨进程锁断言通过。新增HTTP注入测试使用5个实际路由和替代适配器验证失败传播，未连接真实语义服务或PostgreSQL。QA-04随此能力将 `test_m4_import.py`、`test_m4_export.py` 改名为 [test_ontology_import.py](../../server/tests/test_ontology_import.py)、[test_ontology_export.py](../../server/tests/test_ontology_export.py)，63个用例的发现集合在文件名归一化后完全一致，未改变断言。
 
+BE-04 的职责收敛将嵌入索引身份策略放入 [knowledge_embedding](../../server/app/domain/knowledge_embedding.py)，知识库写入与检索共同使用；核心层只根据已解析端点创建客户端。版本摘要算法和既有索引值保持，凭据轮转不触发重建，端点、模型或显式版本变化仍使旧索引失配。IRI 纯词法工具归入 [core/iri](../../server/app/core/iri.py)，原 `app.iri` 保留公开名称的兼容重导出。治理路由继续使用 `governance_session` 依赖入口，但会话创建和关闭仅由 `get_session` 拥有，去除重复关闭；事务提交仍属于原HTTP边界。相关验证覆盖固定历史摘要、调用方行为、兼容入口以及成功/异常请求只关闭一次，没有改变持久化格式或对外API。
+
 该批租约改动以 `67f3769` 为基线：新增9项归属测试、43项已有任务生命周期/容量/抽取/迁移回归、201项架构与错误码检查通过；Ruff和Mypy通过。首次测试发现SQLite朴素时间与带时区时间在ORM会话同步时比较失败，改为数据库条件匹配后定向重跑通过。已有抽取测试夹具在删表后留下调度轮询告警，属于后续测试资源清理项；不把退出码通过描述成零告警。未执行E2E、真实PostgreSQL或远端CI。
 
 设计器新增 [ValidationPanel](../../web/src/views/ontology/designer/components/ValidationPanel.vue)，只负责报告四态、摘要、加载/错误和关闭事件；父页继续持有校验请求、目标身份、修订和冻结版本。映射新增 [MappingSourcePanel](../../web/src/views/data-integration/mapping/components/MappingSourcePanel.vue)，只消费来源/快照/忙碌/权限属性并发出选择与采集事件，父页保留来源切换、采集、预览归属、保存发布和运行编排。样式随对应展示区域移动，保留主题变量和窄屏规则。

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.asset_audit_context import audit_asset, audit_created
 from app.core.db import get_session
+from app.core.iri import build_iri, is_valid_name, is_valid_namespace
 from app.domain.iri_service import (
     delete_namespace,
     namespace_usage,
@@ -16,7 +17,6 @@ from app.domain.iri_service import (
 from app.domain.iri_service import (
     list_namespaces as list_registered_namespaces,
 )
-from app.iri import build_iri, is_valid_name, is_valid_namespace
 from app.models.asset_audit import AssetAuditAction, AssetType
 from app.models.resource import Namespace
 from app.schemas.common import (

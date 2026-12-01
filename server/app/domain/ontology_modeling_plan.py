@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.iri import NAME_PATTERN, PROPERTY_NAME_PATTERN, is_valid_namespace
+from app.core.iri import NAME_PATTERN, PROPERTY_NAME_PATTERN, is_valid_namespace
 from app.schemas.ontology_modeling_candidate import (
     CandidateErrorCode,
     CandidateParseError,

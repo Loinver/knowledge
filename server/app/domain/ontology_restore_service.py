@@ -12,11 +12,11 @@ from sqlalchemy.orm import Session
 
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
+from app.core.iri import is_valid_name, is_valid_namespace, is_valid_property_name
 from app.domain.enum_dictionary_service import create_dictionary
 from app.domain.iri_service import PREFIX_PATTERN
 from app.domain.ontology_service import create_ontology, publish_ontology
 from app.domain.status_service import publish_resource
-from app.iri import is_valid_name, is_valid_namespace, is_valid_property_name
 from app.models.domain import Ontology
 from app.models.enum_dictionary import EnumDictionary
 from app.models.enums import ResourceKind, ResourceStatus

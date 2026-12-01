@@ -17,7 +17,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.iri import is_valid_any_uri, is_valid_property_name
+from app.core.iri import is_valid_any_uri, is_valid_property_name
 from app.models.enums import ResourceKind, ResourceStatus
 
 
