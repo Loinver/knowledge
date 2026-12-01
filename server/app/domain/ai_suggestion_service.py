@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 from copy import deepcopy
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -24,7 +25,7 @@ from app.core import llm
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
 from app.domain import ontology_snapshot
-from app.domain.ai_model_service import ResolvedModel, resolve_default
+from app.domain.ai_model_service import ResolvedModel, is_current, resolve_default
 from app.domain.asset_audit_service import record_asset_audit
 from app.domain.mapping_service import get_draft_revision, get_mapping, save_draft
 from app.domain.metadata_service import get_latest_snapshot, get_snapshot
@@ -48,6 +49,47 @@ from app.schemas.mapping import (
 
 SUGGESTION_KINDS = ("ONTOLOGY_COMPLETION", "MAPPING_SUGGEST", "DOCUMENT_FACTS")
 _MAX_TEXT = 20000
+
+
+@dataclass(frozen=True)
+class PreparedSuggestion:
+    """Detached inference input; the caller owns the transaction boundary."""
+
+    kind: str
+    target_id: int
+    model: ResolvedModel
+    system: str
+    user: str
+    baseline: dict
+
+
+def persist_generated_suggestions(
+    session: Session, prepared: PreparedSuggestion, raw: list[dict]
+) -> list[AiSuggestion]:
+    """Revalidate and save in the caller's transaction after inference."""
+    if not is_current(session, prepared.model):
+        raise KGError(
+            ErrorCode.SUGGESTION_NOT_APPLICABLE,
+            {"reason": "model_configuration_changed"},
+        )
+    if prepared.kind == "ONTOLOGY_COMPLETION":
+        return _persist_completion(session, prepared, raw)
+    if prepared.kind == "MAPPING_SUGGEST":
+        return _persist_mapping(session, prepared, raw)
+    return _persist_document_facts(session, prepared, raw)
+
+
+def _generate_in_caller_transaction(
+    session: Session, prepared: PreparedSuggestion | None
+) -> list[AiSuggestion]:
+    # Compatibility entry points never end or replace a caller's transaction.
+    # HTTP uses prepare/persist separately to release its read transaction.
+    if prepared is None:
+        return []
+    raw = llm.chat_json(
+        prepared.system, prepared.user, endpoint=prepared.model.endpoint
+    )
+    return persist_generated_suggestions(session, prepared, raw)
 
 
 def _require_llm(session: Session) -> ResolvedModel:
@@ -180,6 +222,14 @@ def _completion_changed(ontology_id: int) -> KGError:
 def suggest_ontology_completion(
     session: Session, ontology_id: int
 ) -> list[AiSuggestion]:
+    return _generate_in_caller_transaction(
+        session, prepare_ontology_completion(session, ontology_id)
+    )
+
+
+def prepare_ontology_completion(
+    session: Session, ontology_id: int
+) -> PreparedSuggestion | None:
     onto = session.get(Ontology, ontology_id, populate_existing=True)
     if onto is None:
         raise KGError(ErrorCode.RESOURCE_NOT_FOUND, {"ontology_id": ontology_id})
@@ -210,12 +260,23 @@ def suggest_ontology_completion(
             "resource": _completion_resource_context(res),
         }
     if not context:
-        return []
-    raw = llm.chat_json(
-        _COMPLETION_SYSTEM,
-        json.dumps(context, ensure_ascii=False),
-        endpoint=model.endpoint,
+        return None
+    return PreparedSuggestion(
+        kind="ONTOLOGY_COMPLETION",
+        target_id=ontology_id,
+        model=model,
+        system=_COMPLETION_SYSTEM,
+        user=json.dumps(context, ensure_ascii=False),
+        baseline={"ontology": ontology_context, "resources": baselines},
     )
+
+
+def _persist_completion(
+    session: Session, prepared: PreparedSuggestion, raw: list[dict]
+) -> list[AiSuggestion]:
+    ontology_id = prepared.target_id
+    ontology_context = prepared.baseline["ontology"]
+    baselines = prepared.baseline["resources"]
     # Re-read authoritative rows after the slow model call, including cached ORM rows.
     onto = session.get(Ontology, ontology_id, populate_existing=True)
     if onto is None or _completion_ontology_context(session, onto) != ontology_context:
@@ -256,7 +317,9 @@ def suggest_ontology_completion(
             )
         except (KeyError, TypeError, ValueError):
             continue
-    return _persist(session, "ONTOLOGY_COMPLETION", ontology_id, items, model=model)
+    return _persist(
+        session, "ONTOLOGY_COMPLETION", ontology_id, items, model=prepared.model
+    )
 
 
 # ---------- MAPPING_SUGGEST ----------
@@ -273,10 +336,19 @@ _MAPPING_SYSTEM = (
 def suggest_mapping(
     session: Session, mapping_id: int, datasource_id: int
 ) -> list[AiSuggestion]:
+    return _generate_in_caller_transaction(
+        session, prepare_mapping_suggestion(session, mapping_id, datasource_id)
+    )
+
+
+def prepare_mapping_suggestion(
+    session: Session, mapping_id: int, datasource_id: int
+) -> PreparedSuggestion | None:
     mapping = get_mapping(session, mapping_id)
+    session.refresh(mapping)
     model = _require_llm(session)
     # 本体类型上下文（草稿或冻结快照）
-    onto = session.get(Ontology, mapping.ontology_id)
+    onto = session.get(Ontology, mapping.ontology_id, populate_existing=True)
     if onto is None:
         raise KGError(
             ErrorCode.RESOURCE_NOT_FOUND, {"ontology_id": mapping.ontology_id}
@@ -320,15 +392,17 @@ def suggest_mapping(
     else:
         refs = list(
             session.scalars(
-                select(OntologyResourceRef).where(
-                    OntologyResourceRef.ontology_id == onto.id
-                )
+                select(OntologyResourceRef)
+                .where(OntologyResourceRef.ontology_id == onto.id)
+                .execution_options(populate_existing=True)
             )
         )
         live_types: dict[int, dict] = {}
         member_pins: dict[str, int] = {}
         for ref in refs:
-            resource = session.get(ModelResource, ref.resource_id)
+            resource = session.get(
+                ModelResource, ref.resource_id, populate_existing=True
+            )
             if resource is None or resource.kind not in (
                 ResourceKind.ENTITY,
                 ResourceKind.ASSOC,
@@ -414,7 +488,7 @@ def suggest_mapping(
             "types": sorted(types, key=lambda entry: entry["id"]),
         }
     if not types:
-        return []
+        return None
 
     snap = get_latest_snapshot(session, datasource_id)
     if snap is None:
@@ -422,6 +496,7 @@ def suggest_mapping(
             ErrorCode.INVALID_REQUEST,
             {"datasource_id": datasource_id, "reason": "no_metadata_snapshot"},
         )
+    session.refresh(snap)
     tables: list[dict] = []
     for schema in snap.catalog.get("schemas", []):
         for table in schema.get("tables", []):
@@ -445,19 +520,57 @@ def suggest_mapping(
         "datasource_id": datasource_id,
         "metadata_snapshot_id": snap.id,
         "metadata_revision": snap.revision,
-        "ontology": ontology_context,
+        "ontology": deepcopy(ontology_context),
     }
-    context_id = hashlib.sha256(
-        json.dumps(context, sort_keys=True, ensure_ascii=False).encode()
-    ).hexdigest()
-    raw = llm.chat_json(
-        _MAPPING_SYSTEM,
-        json.dumps(
+    return PreparedSuggestion(
+        kind="MAPPING_SUGGEST",
+        target_id=mapping_id,
+        model=model,
+        system=_MAPPING_SYSTEM,
+        user=json.dumps(
             {"ontology_types": types, "tables": tables},
             ensure_ascii=False,
         )[:_MAX_TEXT],
-        endpoint=model.endpoint,
+        baseline={
+            "context": context,
+            "tables": tables,
+            "ontology": _completion_ontology_context(session, onto),
+            "mapping": {
+                "ontology_id": mapping.ontology_id,
+                "status": mapping.status.value,
+                "current_revision": mapping.current_revision,
+                "edit_revision": mapping.edit_revision,
+                "draft_id": draft.id,
+                "onto_version": draft.onto_version,
+                "entity_maps": deepcopy(draft.entity_maps),
+                "rel_maps": deepcopy(draft.rel_maps),
+            },
+        },
     )
+
+
+def _persist_mapping(
+    session: Session, prepared: PreparedSuggestion, raw: list[dict]
+) -> list[AiSuggestion]:
+    mapping_id = prepared.target_id
+    context = prepared.baseline["context"]
+    try:
+        current = prepare_mapping_suggestion(
+            session, mapping_id, context["datasource_id"]
+        )
+    except KGError as exc:
+        raise KGError(
+            ErrorCode.SUGGESTION_NOT_APPLICABLE,
+            {"mapping_id": mapping_id, "reason": "context_changed_regenerate"},
+        ) from exc
+    if current is None or current.baseline != prepared.baseline:
+        raise KGError(
+            ErrorCode.SUGGESTION_NOT_APPLICABLE,
+            {"mapping_id": mapping_id, "reason": "context_changed_regenerate"},
+        )
+    types = context["ontology"]["types"]
+    tables = prepared.baseline["tables"]
+    context_id = _fingerprint(context)
     valid_types = {entry["name"]: set(entry["props"]) for entry in types}
     table_columns = {
         (entry["schema"], entry["name"]): set(entry["columns"]) for entry in tables
@@ -506,7 +619,7 @@ def suggest_mapping(
                 "explanation": str(item.get("explanation", "")),
             }
         )
-    return _persist(session, "MAPPING_SUGGEST", mapping_id, items, model=model)
+    return _persist(session, "MAPPING_SUGGEST", mapping_id, items, model=prepared.model)
 
 
 # ---------- DOCUMENT_FACTS ----------
@@ -523,7 +636,15 @@ _DOCUMENT_SYSTEM = (
 def extract_document_facts(
     session: Session, ontology_id: int, text: str
 ) -> list[AiSuggestion]:
-    onto = session.get(Ontology, ontology_id)
+    return _generate_in_caller_transaction(
+        session, prepare_document_facts(session, ontology_id, text)
+    )
+
+
+def prepare_document_facts(
+    session: Session, ontology_id: int, text: str
+) -> PreparedSuggestion:
+    onto = session.get(Ontology, ontology_id, populate_existing=True)
     if onto is None:
         raise KGError(ErrorCode.RESOURCE_NOT_FOUND, {"ontology_id": ontology_id})
     model = _require_llm(session)
@@ -537,23 +658,32 @@ def extract_document_facts(
             )
         )
     )
+    resources = [
+        resource
+        for ref in refs
+        if (
+            resource := session.get(
+                ModelResource, ref.resource_id, populate_existing=True
+            )
+        )
+        is not None
+    ]
     names = sorted(
         {
             res.name
-            for res in (session.get(ModelResource, ref.resource_id) for ref in refs)
-            if res is not None and res.kind in (ResourceKind.ENTITY, ResourceKind.ASSOC)
+            for res in resources
+            if res.kind in (ResourceKind.ENTITY, ResourceKind.ASSOC)
         }
     )
     relations = sorted(
-        {
-            res.name
-            for res in (session.get(ModelResource, ref.resource_id) for ref in refs)
-            if res is not None and res.kind == ResourceKind.OBJECT_PROP
-        }
+        {res.name for res in resources if res.kind == ResourceKind.OBJECT_PROP}
     )
-    raw = llm.chat_json(
-        _DOCUMENT_SYSTEM,
-        json.dumps(
+    return PreparedSuggestion(
+        kind="DOCUMENT_FACTS",
+        target_id=ontology_id,
+        model=model,
+        system=_DOCUMENT_SYSTEM,
+        user=json.dumps(
             {
                 "entity_types": names,
                 "relations": relations,
@@ -561,8 +691,32 @@ def extract_document_facts(
             },
             ensure_ascii=False,
         ),
-        endpoint=model.endpoint,
+        baseline={
+            "ontology": _completion_ontology_context(session, onto),
+            "resources": sorted(
+                (_completion_resource_context(res) for res in resources),
+                key=lambda entry: entry["id"],
+            ),
+            "names": names,
+            "relations": relations,
+            "text": source_text,
+        },
     )
+
+
+def _persist_document_facts(
+    session: Session, prepared: PreparedSuggestion, raw: list[dict]
+) -> list[AiSuggestion]:
+    ontology_id = prepared.target_id
+    source_text = prepared.baseline["text"]
+    try:
+        current = prepare_document_facts(session, ontology_id, source_text)
+    except KGError as exc:
+        raise _completion_changed(ontology_id) from exc
+    if current.baseline != prepared.baseline:
+        raise _completion_changed(ontology_id)
+    names = prepared.baseline["names"]
+    relations = prepared.baseline["relations"]
     type_set = set(names)
     relation_set = set(relations)
     items: list[dict] = []
@@ -596,7 +750,7 @@ def extract_document_facts(
                 "explanation": str(item.get("explanation", "")),
             }
         )
-    return _persist(session, "DOCUMENT_FACTS", ontology_id, items, model=model)
+    return _persist(session, "DOCUMENT_FACTS", ontology_id, items, model=prepared.model)
 
 
 # ---------- 审阅：应用 / 忽略 ----------
