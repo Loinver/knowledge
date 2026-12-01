@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 
+import type { Catalog, CatalogColumn, CatalogTable } from '@/api/datasources'
 import { datasourcesApi, metadataApi } from '@/api/datasources'
 import type { EntityType, EntityTypeBrief } from '@/api/entity-types'
 import { entityTypesApi } from '@/api/entity-types'
@@ -58,27 +59,6 @@ type TransformKind = S['TransformKind']
 type NullPolicy = S['NullPolicy']
 type RelationMode = S['RelMode']
 
-interface CatalogColumn {
-  name: string
-  type: string
-  nullable: boolean
-  primary_key: boolean
-  foreign_key?: string | null
-}
-interface CatalogTable {
-  name: string
-  type: string
-  columns: CatalogColumn[]
-}
-interface CatalogSchema {
-  schema: string
-  tables: CatalogTable[]
-}
-interface Catalog {
-  schemas: CatalogSchema[]
-  table_count: number
-  column_count: number
-}
 interface EntityDraft {
   localId: number
   entity_type: string
@@ -763,16 +743,6 @@ function removeRelationMap(localId: number): void {
   relationMaps.value = relationMaps.value.filter((item) => item.localId !== localId)
   invalidatePreview()
 }
-function loadCatalog(value: unknown): Catalog | null {
-  if (typeof value !== 'object' || value === null || !('schemas' in value)) return null
-  const candidate = value as { schemas?: unknown; table_count?: unknown; column_count?: unknown }
-  if (!Array.isArray(candidate.schemas)) return null
-  return {
-    schemas: candidate.schemas as CatalogSchema[],
-    table_count: Number(candidate.table_count ?? 0),
-    column_count: Number(candidate.column_count ?? 0),
-  }
-}
 function recordOf(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
 }
@@ -1275,7 +1245,7 @@ async function loadLatestMetadata(datasourceId: number): Promise<void> {
     selectedDatasourceId.value !== datasourceId
   )
     return
-  catalog.value = loadCatalog(data.catalog)
+  catalog.value = data.catalog
   metadataRevision.value = data.revision
   selectedSampleTable.value = null
   samplePreview.value = null

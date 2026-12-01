@@ -5,7 +5,15 @@ import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 
-import type { DatasourceBrief, MetadataSnapshot, PreviewResponse } from '@/api/datasources'
+import type {
+  Catalog,
+  CatalogColumn as CatalogColumnOut,
+  CatalogSchema as CatalogSchemaOut,
+  CatalogTable as CatalogTableOut,
+  DatasourceBrief,
+  MetadataSnapshot,
+  PreviewResponse,
+} from '@/api/datasources'
 import { datasourcesApi, metadataApi } from '@/api/datasources'
 import PageHeader from '@/components/PageHeader.vue'
 import {
@@ -23,19 +31,13 @@ import type { DataTableColumns } from '@/components/ui/tableTypes'
 import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
 import { useAuthStore } from '@/stores/auth'
 
-interface CatalogColumn {
-  name: string
-  type: string
-}
+type CatalogColumn = Pick<CatalogColumnOut, 'name' | 'type'>
 
-interface CatalogTable {
-  name: string
-  type: string
+interface CatalogTable extends Omit<CatalogTableOut, 'columns'> {
   columns: CatalogColumn[]
 }
 
-interface CatalogSchema {
-  schema: string
+interface CatalogSchema extends Omit<CatalogSchemaOut, 'tables'> {
   tables: CatalogTable[]
 }
 
@@ -78,7 +80,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function readCatalogSchemas(catalog: Record<string, unknown> | undefined): CatalogSchema[] {
+function readCatalogSchemas(catalog: Catalog | undefined): CatalogSchema[] {
   const schemas = catalog?.schemas
   if (!Array.isArray(schemas)) return []
 

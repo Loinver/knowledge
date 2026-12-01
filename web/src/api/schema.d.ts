@@ -5615,6 +5615,29 @@ export interface components {
         [key: string]: string
       } | null
     }
+    /**
+     * Catalog
+     * @description 采集到的结构快照。
+     */
+    Catalog: {
+      /** Schemas */
+      schemas: components['schemas']['SchemaInfo'][]
+      /** Table Count */
+      table_count: number
+      /** Column Count */
+      column_count: number
+    }
+    /** CatalogDiff */
+    CatalogDiff: {
+      /** Tables */
+      tables: components['schemas']['DiffEntry'][]
+      /** Columns */
+      columns: components['schemas']['DiffColumnEntry'][]
+      /** Summary */
+      summary: {
+        [key: string]: number
+      }
+    }
     /** CatalogRef */
     CatalogRef: {
       /**
@@ -5654,6 +5677,19 @@ export interface components {
       kind: 'CLASS_MEMBERSHIP'
       path: components['schemas']['PropertyPath']
       allowed_class: components['schemas']['ClassExpression']
+    }
+    /** ColumnInfo */
+    ColumnInfo: {
+      /** Name */
+      name: string
+      /** Type */
+      type: string
+      /** Nullable */
+      nullable: boolean
+      /** Primary Key */
+      primary_key: boolean
+      /** Foreign Key */
+      foreign_key?: string | null
     }
     /** CompileRequest */
     CompileRequest: {
@@ -6002,6 +6038,19 @@ export interface components {
       /** Source Fact Ids */
       source_fact_ids?: number[] | null
     }
+    /** DiffColumnEntry */
+    DiffColumnEntry: {
+      /** Table */
+      table: string
+      /** Schema */
+      schema: string
+      /** Column */
+      column: string
+      /** Type */
+      type: string
+      /** Details */
+      details?: string | null
+    }
     /** DiffEntityChange */
     DiffEntityChange: {
       /** Iri */
@@ -6019,6 +6068,17 @@ export interface components {
       attrs: {
         [key: string]: unknown
       }
+    }
+    /** DiffEntry */
+    DiffEntry: {
+      /** Name */
+      name: string
+      /** Type */
+      type: string
+      /** Schema */
+      schema: string
+      /** Details */
+      details?: string | null
     }
     /** DiffTriple */
     DiffTriple: {
@@ -8043,14 +8103,8 @@ export interface components {
       datasource_id: number
       /** Revision */
       revision: number
-      /** Catalog */
-      catalog: {
-        [key: string]: unknown
-      }
-      /** Diff */
-      diff: {
-        [key: string]: unknown
-      } | null
+      catalog: components['schemas']['Catalog']
+      diff: components['schemas']['CatalogDiff'] | null
       /**
        * Captured At
        * Format: date-time
@@ -9682,6 +9736,13 @@ export interface components {
       /** If Edit Match */
       if_edit_match?: number | null
     }
+    /** SchemaInfo */
+    SchemaInfo: {
+      /** Schema */
+      schema: string
+      /** Tables */
+      tables: components['schemas']['TableInfo'][]
+    }
     /** Scope */
     Scope: {
       goal_i18n: components['schemas']['NonEmptyLocalizedText']
@@ -9870,6 +9931,15 @@ export interface components {
       sub: components['schemas']['CandidateRef'] | components['schemas']['CatalogRef']
       /** Super */
       super: components['schemas']['CandidateRef'] | components['schemas']['CatalogRef']
+    }
+    /** TableInfo */
+    TableInfo: {
+      /** Name */
+      name: string
+      /** Type */
+      type: string
+      /** Columns */
+      columns: components['schemas']['ColumnInfo'][]
     }
     /** TableReferenceResponse */
     TableReferenceResponse: {
