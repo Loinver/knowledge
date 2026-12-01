@@ -94,6 +94,11 @@ const metadataRevision = ref<number | null>(null)
 const entityTypes = ref<EntityDetail[]>([])
 const relationTypes = ref<RelationDetail[]>([])
 const ontologyRefs = ref<S['OntologyRefOut'][]>([])
+const loadedOntologyId = ref<number | null>(null)
+const ontologyAssetsLoading = ref(false)
+const ontologyAssetsReady = computed(
+  () => selectedOntologyId.value !== null && loadedOntologyId.value === selectedOntologyId.value,
+)
 const entityMaps = ref<EntityDraft[]>([])
 const relationMaps = ref<RelationDraft[]>([])
 function draftContentSignature(): string {
@@ -216,7 +221,7 @@ const {
   acceptSavedDraft: acceptPreviewSavedDraft,
 } = mappingPreview
 const working = computed({
-  get: () => mutationWorking.value || previewLoading.value,
+  get: () => mutationWorking.value || previewLoading.value || ontologyAssetsLoading.value,
   set: (value: boolean) => {
     mutationWorking.value = value
   },
@@ -249,7 +254,7 @@ const relationOptions = computed(() =>
   relationTypes.value.map((item) => ({ value: item.name, label: resourceLabel(item) })),
 )
 const canSaveDraft = computed(() => {
-  if (readOnly.value) return false
+  if (readOnly.value || !ontologyAssetsReady.value) return false
   if (!mappingName.value.trim() || !selectedOntologyId.value || entityMaps.value.length === 0)
     return false
   const entitiesComplete = entityMaps.value.every((map) => {
@@ -259,7 +264,7 @@ const canSaveDraft = computed(() => {
       Boolean(getTable(map.schema, map.table)) &&
       (!map.match_keys.length || Boolean(map.fusion && map.key_fields.length)) &&
       map.field_maps.length > 0 &&
-      map.field_maps.every((field) => Boolean(field.source_field)) &&
+      map.field_maps.every((field) => hasSourceField(map, field.source_field)) &&
       properties.every((property) =>
         map.field_maps.some((field) => field.target_attr === property.name),
       ) &&
@@ -377,7 +382,10 @@ const formRules = computed<FormRules>(() => {
     }
     map.field_maps.forEach((field, fieldIndex) => {
       const fieldPath = `${path}.field_maps.${fieldIndex}`
-      rules[`${fieldPath}.source_field`] = required
+      rules[`${fieldPath}.source_field`] = {
+        validator: () => hasSourceField(map, field.source_field),
+        message: incomplete,
+      }
       if (field.null_policy === 'DEFAULT') rules[`${fieldPath}.default_value`] = required
     })
     if (map.match_keys.length) {
@@ -608,6 +616,9 @@ async function correctRelation(type: string, table: string): Promise<void> {
   row?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   row?.focus()
 }
+function hasSourceField(map: EntityDraft, field: string): boolean {
+  return tableColumns(map.schema, map.table).some((column) => column.name === field)
+}
 function setEntityTable(map: EntityDraft, value: string | null): void {
   const parsed = tableParts(value ?? '')
   map.schema = parsed.schema
@@ -616,6 +627,9 @@ function setEntityTable(map: EntityDraft, value: string | null): void {
   map.key_fields = tableColumns(map.schema, map.table)
     .filter((column) => column.primary_key)
     .map((column) => column.name)
+  for (const field of map.field_maps) {
+    if (!hasSourceField(map, field.source_field)) field.source_field = ''
+  }
   invalidatePreview()
 }
 function setRelationTable(map: RelationDraft, value: string | null): void {
@@ -686,6 +700,7 @@ function newEntityMap(typeName: string): EntityDraft {
   }
 }
 function addEntityMap(): void {
+  if (readOnly.value || working.value || !ontologyAssetsReady.value) return
   const next =
     entityTypes.value.find(
       (item) => !entityMaps.value.some((map) => map.entity_type === item.name),
@@ -700,6 +715,7 @@ function changeEntityType(map: EntityDraft, typeName: string | null): void {
   invalidatePreview()
 }
 function addRelationMap(): void {
+  if (readOnly.value || working.value || !ontologyAssetsReady.value) return
   const next = relationTypes.value.find(
     (item) => !relationMaps.value.some((map) => map.relation_type === item.name),
   )
@@ -886,17 +902,25 @@ async function loadInitial(): Promise<void> {
     if (!signal.aborted) loading.value = false
   }
 }
-async function loadOntologyAssets(ontologyId: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return
+function clearOntologyAssets(): void {
   assetController?.abort()
+  loadedOntologyId.value = null
+  ontologyAssetsLoading.value = false
+  ontologyRefs.value = []
+  entityTypes.value = []
+  relationTypes.value = []
+}
+async function loadOntologyAssets(ontologyId: number, signal: AbortSignal): Promise<void> {
+  clearOntologyAssets()
+  if (signal.aborted) return
   const controller = new AbortController()
   assetController = controller
+  ontologyAssetsLoading.value = true
   const abortListener = () => controller.abort()
   signal.addEventListener('abort', abortListener, { once: true })
   try {
     const refs = await ontologyApi.refs(ontologyId, controller.signal)
     if (controller.signal.aborted || assetController !== controller) return
-    ontologyRefs.value = refs
     const ids = new Set(refs.map((item) => item.resource_id))
     const entityRefs = entityBriefs.value.filter((item) => ids.has(item.id))
     const relationRefs = relationBriefs.value.filter((item) => ids.has(item.id))
@@ -905,9 +929,12 @@ async function loadOntologyAssets(ontologyId: number, signal: AbortSignal): Prom
       Promise.all(relationRefs.map((item) => relationsApi.get(item.id, controller.signal))),
     ])
     if (controller.signal.aborted || assetController !== controller) return
+    ontologyRefs.value = refs
     entityTypes.value = entities
     relationTypes.value = relations
+    loadedOntologyId.value = ontologyId
   } finally {
+    if (assetController === controller) ontologyAssetsLoading.value = false
     signal.removeEventListener('abort', abortListener)
   }
 }
@@ -920,18 +947,13 @@ async function chooseOntology(value: number | null): Promise<void> {
   )
     return
   const generation = ++ontologyGeneration
-  assetController?.abort()
+  clearOntologyAssets()
   selectedOntologyId.value = value
   entityMaps.value = []
   relationMaps.value = []
   draftRevision.value = null
   clearMappingPreview()
-  if (!value) {
-    entityTypes.value = []
-    relationTypes.value = []
-    ontologyRefs.value = []
-    return
-  }
+  if (!value) return
   actionError.value = ''
   try {
     await loadOntologyAssets(value, lifecycleController?.signal ?? new AbortController().signal)
@@ -951,7 +973,7 @@ function resetMapping(): void {
   validating.value = false
   mappingForm.value?.restoreValidation()
   selectionController?.abort()
-  assetController?.abort()
+  clearOntologyAssets()
   selectionLoading.value = false
   selectionFailed.value = false
   showAi.value = false
@@ -1005,7 +1027,7 @@ async function selectMapping(value: number | null): Promise<void> {
   validating.value = false
   mappingForm.value?.restoreValidation()
   selectionController?.abort()
-  assetController?.abort()
+  clearOntologyAssets()
   const controller = new AbortController()
   selectionController = controller
   selectedMappingId.value = value
@@ -1087,12 +1109,15 @@ function copyPublishedMapping(): void {
   notice.value = t('dataAccess.mapping.copiedDraft')
   step.value = 1
   const generation = selectionGeneration
+  const assetGeneration = ++ontologyGeneration
+  const ownsCopy = () =>
+    generation === selectionGeneration && assetGeneration === ontologyGeneration
   void loadOntologyAssets(
     mapping.ontology_id,
     lifecycleController?.signal ?? new AbortController().signal,
   )
     .then(() => {
-      if (generation !== selectionGeneration) return
+      if (!ownsCopy() || !ontologyAssetsReady.value) return
       // A new draft may target the current ontology. Add its new properties only
       // after the user has explicitly copied out of the frozen revision.
       entityMaps.value = entityMaps.value.map((map) => ({
@@ -1101,8 +1126,7 @@ function copyPublishedMapping(): void {
       }))
     })
     .catch((error: unknown) => {
-      if (generation === selectionGeneration && !isCanceled(error))
-        actionError.value = describeError(error)
+      if (ownsCopy() && !isCanceled(error)) actionError.value = describeError(error)
     })
 }
 function serializeDraft(): S['MappingRevisionCreate'] {
@@ -1950,7 +1974,7 @@ usePageIdentity(() =>
                     v-if="!readOnly"
                     secondary
                     data-testid="add-entity-mapping"
-                    :disabled="working"
+                    :disabled="working || !ontologyAssetsReady"
                     @click="addEntityMap"
                     >{{ t('dataAccess.mapping.addEntityMapping') }}</UiButton
                   >
@@ -1995,7 +2019,9 @@ usePageIdentity(() =>
                 <UiButton
                   v-if="relationTypes.length && !readOnly"
                   secondary
-                  :disabled="working || relationMaps.length >= relationTypes.length"
+                  :disabled="
+                    working || !ontologyAssetsReady || relationMaps.length >= relationTypes.length
+                  "
                   @click="addRelationMap"
                   >{{ t('dataAccess.mapping.addRelationMapping') }}</UiButton
                 >

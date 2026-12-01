@@ -60,6 +60,8 @@
 
 映射的实体与关系表单分别由 [EntityMappingEditor](../../web/src/views/data-integration/mapping/components/EntityMappingEditor.vue)、[RelationMappingEditor](../../web/src/views/data-integration/mapping/components/RelationMappingEditor.vue) 展示。子组件发出字段补丁、端点候选及行引用事件，父页更新草稿、维护纠错定位并使预览失效；表单路径保留原数组索引，冻结视图和工作中禁用由父页属性驱动。编辑器共用同域样式文件，未提升成跨业务的全局样式。
 
+映射工作稿切换本体时立即使旧资源失效，引用和实体/关系详情全部读取成功后统一接受；读取失败保留错误提示，加载中或失败时禁止新增映射和保存。连续切换及清空选择后，迟到结果与旧请求收尾不能改变当前资源和忙碌状态。实体映射换表时保留新表仍存在的同名列，清空不存在的源字段；保存及表单校验再次核对元数据目录，防止旧草稿携带失效列。该修复的状态回归通过Node页面测试验证，真实浏览器交互仍需单独验收。
+
 组件DOM试点的显式入口为 `pnpm run test:components`，仅启动隔离Vite组件夹具并复用已安装Chromium。UiButton、UiPopconfirm、useOwnedMutation和ValidationPanel的15项用例覆盖原生禁用与键盘、Teleport焦点、异步确认、对象切换及四态显示；不加载应用路由、后端或E2E配置。没有新增依赖，原Node竞态测试保留。此结果不能替代设计器、映射完整业务流程及主题/窄屏验收。
 
 ## 维护与验证
