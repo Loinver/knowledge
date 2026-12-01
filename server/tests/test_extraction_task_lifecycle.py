@@ -23,7 +23,7 @@ from app.models.extraction import EntityIdentity, ExtractionRun, ExtractionTask
 from sqlalchemy import Engine, create_engine, func, select
 from sqlalchemy.orm import Session
 
-from test_m5_extraction_tasks import _make_source, _setup
+from test_extraction_tasks import _make_source, _setup
 
 SERVER = Path(__file__).resolve().parents[1]
 NAMESPACE = "https://example.org/kg/"
@@ -140,7 +140,7 @@ from app.core.db import Base, get_engine
 from app.domain import extraction_task_service as tasks
 from app.domain.extraction_service import start_run, get_current_graph
 from app.models.extraction import ExtractionTask
-from test_m5_extraction_tasks import _make_source, _setup
+from test_extraction_tasks import _make_source, _setup
 
 engine = get_engine()
 Base.metadata.create_all(engine)

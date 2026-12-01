@@ -1,4 +1,4 @@
-"""异步抽取任务（第三批 P1-04）：后台执行、取消、进度、增量水位。
+"""异步抽取任务：后台执行、取消、进度、增量水位。
 
 必测断言：
 - 任务异步执行产生与同步运行一致的图谱发布
@@ -59,26 +59,30 @@ from test_m3_extraction import _setup_onto
 def _make_source(path: str) -> None:
     """带自增 id 的源库：增量水位验证用。"""
     eng = create_engine(f"sqlite:///{path}")
-    with eng.connect() as conn:
-        conn.execute(
-            text("CREATE TABLE delta_item (id INTEGER PRIMARY KEY, name TEXT)")
-        )
-        conn.execute(text("INSERT INTO delta_item (id, name) VALUES (1, '甲')"))
-        conn.commit()
+    try:
+        with eng.begin() as conn:
+            conn.execute(
+                text("CREATE TABLE delta_item (id INTEGER PRIMARY KEY, name TEXT)")
+            )
+            conn.execute(text("INSERT INTO delta_item (id, name) VALUES (1, '甲')"))
+    finally:
+        eng.dispose()
 
 
 def _add_row(path: str, item_id: int, name: str) -> None:
     eng = create_engine(f"sqlite:///{path}")
-    with eng.connect() as conn:
-        conn.execute(
-            text("INSERT INTO delta_item (id, name) VALUES (:i, :n)"),
-            {"i": item_id, "n": name},
-        )
-        conn.commit()
+    try:
+        with eng.begin() as conn:
+            conn.execute(
+                text("INSERT INTO delta_item (id, name) VALUES (:i, :n)"),
+                {"i": item_id, "n": name},
+            )
+    finally:
+        eng.dispose()
 
 
 @pytest.fixture()
-def session(tmp_path) -> Iterator[Session]:
+def session(tmp_path: Path) -> Iterator[Session]:
     # 工作线程会用同一引擎开连接：SQLite 需关掉同线程检查
     engine = create_engine(
         f"sqlite:///{tmp_path}/kg.db", connect_args={"check_same_thread": False}
@@ -86,9 +90,20 @@ def session(tmp_path) -> Iterator[Session]:
     Base.metadata.create_all(engine)
     sf = sessionmaker(bind=engine, class_=Session, expire_on_commit=False)
     sess = sf()
-    yield sess
-    sess.close()
-    Base.metadata.drop_all(engine)
+    try:
+        yield sess
+    finally:
+        # Release the caller transaction before joining workers, then stop the
+        # scheduler before dropping its database. Assert fixture ownership too.
+        sess.close()
+        tasks.stop_engine(engine)
+        assert engine not in tasks._runtimes
+        assert not any(bind is engine for bind, _ in tasks._controls)
+        assert not any(bind is engine for bind, _ in tasks._progress_memory)
+        try:
+            Base.metadata.drop_all(engine)
+        finally:
+            engine.dispose()
 
 
 @pytest.fixture()
