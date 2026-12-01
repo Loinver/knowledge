@@ -51,6 +51,7 @@ from app.schemas.ontology import OntologyCreate
 from app.schemas.type import DataTypePropCreate, EntityTypeCreate
 from app.semantics.rdflib_backend import RdflibBackend
 from app.semantics.rdflib_documents import RdflibOntologyDocuments
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -284,7 +285,13 @@ def test_idempotent_rerun(session, source_db):
     ds = _setup_ds(session, source_db)
     rev = _full_mapping(session, onto)
 
-    run1 = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run1 = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     gr1 = get_current_graph(session)
     assert gr1 is not None
@@ -296,7 +303,13 @@ def test_idempotent_rerun(session, source_db):
     triple_set_1 = {(t.subject, t.predicate, t.object_) for t in triples1}
 
     # 第二次运行
-    run2 = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run2 = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     gr2 = get_current_graph(session)
     assert gr2 is not None
@@ -327,7 +340,13 @@ def test_failure_protection_zero_output(session, source_db):
 
     # 先跑一次成功的，建立 current
     rev = _full_mapping(session, onto)
-    start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     gr_ok = get_current_graph(session)
     assert gr_ok is not None
@@ -356,7 +375,13 @@ def test_failure_protection_zero_output(session, source_db):
     rev2 = publish_mapping(session, m2.id, if_match=0)
     session.commit()
 
-    run_fail = start_run(session, rev2.id, ds.id, "https://example.org/kg/")
+    run_fail = start_run(
+        session,
+        rev2.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
 
     # 零产出判 FAILED
@@ -373,12 +398,24 @@ def test_result_set_switch(session, source_db):
     ds = _setup_ds(session, source_db)
     rev = _full_mapping(session, onto)
 
-    start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     gr1 = get_current_graph(session)
     assert gr1 is not None
 
-    start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     gr2 = get_current_graph(session)
     assert gr2 is not None
@@ -402,7 +439,13 @@ def test_evidence_traceability(session: Session, source_db: str) -> None:
     ds = _setup_ds(session, source_db)
     rev = _full_mapping(session, onto)
 
-    run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     gr = get_current_graph(session)
     assert gr is not None
@@ -476,7 +519,13 @@ def test_evidence_records_per_attribute_transform_chain(session, source_db):
     ds = _setup_ds(session, source_db)
     rev = _mapping_with_transform(session, onto)
 
-    start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
 
     evidences = list(
@@ -530,7 +579,7 @@ def test_cannot_run_draft(session, source_db):
         .first()
     )
     with pytest.raises(KGError) as exc:
-        start_run(session, draft_rev.id, ds.id)
+        start_run(session, draft_rev.id, ds.id, semantics=RdflibRuleSemantics())
     assert exc.value.code == ErrorCode.VALIDATION_VIOLATION
 
 
@@ -539,7 +588,13 @@ def test_three_relation_modes(session, source_db):
     onto = _setup_onto(session)
     ds = _setup_ds(session, source_db)
     rev = _full_mapping(session, onto)
-    run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     assert run.status == RunResult.SUCCESS
     gr = get_current_graph(session)

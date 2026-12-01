@@ -33,6 +33,7 @@ from app.domain.extraction_service import (
 from app.models.data_access import MappingRevision
 from app.models.enums import RunResult
 from app.models.extraction import ExtractionRun, ExtractionTask, GraphRevision
+from app.semantics.rules import RuleSemantics
 
 _POLL_SECONDS = 2.0
 _MAX_WORKERS = 2
@@ -57,6 +58,7 @@ class _TaskControl:
 @dataclass
 class _EngineRuntime:
     engine: Engine
+    semantics: RuleSemantics
     # At most one waiting slot per worker; additional work stays durable PENDING.
     capacity: int = field(default_factory=lambda: _MAX_WORKERS * 2)
     stopping: threading.Event = field(default_factory=threading.Event)
@@ -110,23 +112,26 @@ def _engine_lifecycle_lock(engine: Engine) -> threading.Lock:
         return lock
 
 
-def _register_engine(engine: Engine) -> _EngineRuntime | None:
+def _register_engine(
+    engine: Engine, *, semantics: RuleSemantics
+) -> _EngineRuntime | None:
+    """首次注册固定能力；既有运行时沿用原实例，关闭并重启后才可重新注入。"""
     with _runtime_lock:
         if engine in _stopped_engines:
             return None
         runtime = _runtimes.get(engine)
         if runtime is None:
-            runtime = _EngineRuntime(engine)
+            runtime = _EngineRuntime(engine, semantics)
             _runtimes[engine] = runtime
         return runtime
 
 
-def start_engine(engine: Engine) -> None:
-    """注册当前元库并扫描持久 PENDING；重复启动不创建额外线程。"""
+def start_engine(engine: Engine, *, semantics: RuleSemantics) -> None:
+    """注册并扫描 PENDING；重复启动保留首次能力实例及既有线程。"""
     with _engine_lifecycle_lock(engine):
         with _runtime_lock:
             _stopped_engines.discard(engine)
-        runtime = _register_engine(engine)
+        runtime = _register_engine(engine, semantics=semantics)
         assert runtime is not None
         with _runtime_lock:
             runtime.start()
@@ -169,10 +174,11 @@ def create_task(
     datasource_id: int,
     namespace: str,
     *,
+    semantics: RuleSemantics,
     incremental: bool = False,
     run_after: datetime | None = None,
 ) -> ExtractionTask:
-    """创建任务并提交执行（run_after 非空时由调度线程到期执行）。"""
+    """创建任务并懒注册；既有 engine 保留首次能力，run_after 到期执行。"""
     rev = session.get(MappingRevision, mapping_revision_id)
     if rev is None:
         raise KGError(
@@ -196,7 +202,7 @@ def create_task(
     session.flush()
     bind = session.get_bind()
     assert isinstance(bind, Engine)
-    _register_engine(bind)
+    _register_engine(bind, semantics=semantics)
     # 提交后由调度线程统一分发（含立即执行的任务，轮询间隔见 _POLL_SECONDS）；
     # 在创建事务提交前直接投递会读不到未提交行。
     _ensure_scheduler()
@@ -269,7 +275,9 @@ def _submit(task_id: int, engine: Engine) -> bool:
         control = _TaskControl(threading.Event())
         _controls[key] = control
         try:
-            runtime.executor.submit(_run_task, task_id, control.cancel, engine)
+            runtime.executor.submit(
+                _run_task, task_id, control.cancel, engine, semantics=runtime.semantics
+            )
         except Exception:
             # submit() may enqueue before Thread.start() fails. Quarantine this
             # executor instead of releasing a slot whose work may already exist.
@@ -384,7 +392,13 @@ def _load_incremental_base(
     return graph.id, frozen_watermark
 
 
-def _run_task(task_id: int, cancel_flag: threading.Event, engine: Engine) -> None:
+def _run_task(
+    task_id: int,
+    cancel_flag: threading.Event,
+    engine: Engine,
+    *,
+    semantics: RuleSemantics,
+) -> None:
     """Claim in a short transaction; serialize cancellation with the final commit."""
     key = (engine, task_id)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
@@ -471,6 +485,7 @@ def _run_task(task_id: int, cancel_flag: threading.Event, engine: Engine) -> Non
                     task.mapping_revision_id,
                     task.datasource_id,
                     task.namespace,
+                    semantics=semantics,
                     progress=progress,
                     cancel_check=lambda: control.cancel.is_set() or expired(),
                     watermarks=watermarks,

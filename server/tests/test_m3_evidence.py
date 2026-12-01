@@ -52,6 +52,7 @@ from app.schemas.mapping import (
     RelMapCreate,
     RelMode,
 )
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, text
@@ -156,7 +157,13 @@ def _setup(session: Session, source_db: str) -> Datasource:
     session.commit()
     map_rev = publish_mapping(session, m.id, if_match=0)
     session.commit()
-    start_run(session, map_rev.id, ds.id, "https://example.org/kg/")
+    start_run(
+        session,
+        map_rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     return ds
 
@@ -175,7 +182,11 @@ def test_run_publication_and_evidence_follow_caller_rollback(
     previous_trace = trace_fact(session, fact.subject, fact.predicate, fact.object_)
 
     run = start_run(
-        session, previous_run.mapping_revision_id, ds.id, publish=publish_immediately
+        session,
+        previous_run.mapping_revision_id,
+        ds.id,
+        publish=publish_immediately,
+        semantics=RdflibRuleSemantics(),
     )
     run_id = run.id
     candidate = session.scalar(
@@ -261,7 +272,12 @@ def test_real_stage_failure_rolls_back_candidate_and_preserves_previous_evidence
         monkeypatch.setattr(source_stages, "_make_evidence", injected)
 
     with pytest.raises((KGError, RuntimeError)) as exc:
-        start_run(session, previous_run.mapping_revision_id, ds.id)
+        start_run(
+            session,
+            previous_run.mapping_revision_id,
+            ds.id,
+            semantics=RdflibRuleSemantics(),
+        )
     assert injected.call_count == (1 if failure_boundary == "publication" else 2)
     assert reached
     failed_run_id = reached[-1]
@@ -300,7 +316,12 @@ def test_current_switch_rollback_restores_fact_evidence(
     assert historical is not None
     historical_id = historical.id
     previous_run = get_run(session, historical.run_id)
-    start_run(session, previous_run.mapping_revision_id, ds.id)
+    start_run(
+        session,
+        previous_run.mapping_revision_id,
+        ds.id,
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     current = get_current_graph(session)
     assert current is not None
@@ -420,7 +441,9 @@ def test_trace_is_pinned_to_graph_and_quarantine_run(
     )
     session.flush()
     old_run = get_run(session, old_graph.run_id)
-    start_run(session, old_run.mapping_revision_id, ds.id)
+    start_run(
+        session, old_run.mapping_revision_id, ds.id, semantics=RdflibRuleSemantics()
+    )
     session.commit()
     new_graph = get_current_graph(session)
     assert new_graph is not None and new_graph.id != old_graph.id

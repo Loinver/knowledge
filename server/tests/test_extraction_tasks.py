@@ -50,6 +50,7 @@ from app.schemas.mapping import (
     MappingRevisionCreate,
     RelMapCreate,
 )
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -173,7 +174,13 @@ def _wait_task(
 
 def test_async_task_runs_and_publishes(session: Session, source_db: str) -> None:
     revision, ds = _setup(session, source_db)
-    task = create_task(session, revision.id, ds.id, "https://example.org/kg/")
+    task = create_task(
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     task = _wait_task(session, task.id, {"SUCCESS", "PARTIAL"})
     assert task.run_id is not None
@@ -187,14 +194,24 @@ def test_incremental_watermark_processes_only_new_rows(
 ) -> None:
     revision, ds = _setup(session, source_db)
     first = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     first = _wait_task(session, first.id, {"SUCCESS"})
 
     _add_row(source_db, 2, "乙")
     second = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     second = _wait_task(session, second.id, {"SUCCESS"})
@@ -223,7 +240,12 @@ def test_incremental_watermark_processes_only_new_rows(
     assert inherited.column_transforms[0]["column"] == "name"
     # A no-op does not replace current or yield a switchable incomplete graph.
     noop = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     noop = _wait_task(session, noop.id, {"SUCCESS"})
@@ -238,7 +260,12 @@ def test_incremental_watermark_processes_only_new_rows(
         switch_current(session, candidate.id)
     _add_row(source_db, 3, "丙")
     third = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     third = _wait_task(session, third.id, {"SUCCESS"})
@@ -252,7 +279,12 @@ def test_first_incremental_records_explicit_full_initialization(
 ) -> None:
     revision, ds = _setup(session, source_db)
     task = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     task = _wait_task(session, task.id, {"SUCCESS"})
@@ -317,7 +349,12 @@ def test_incremental_preserves_unchanged_table_and_links_new_to_old_endpoint(
     revision = publish_mapping(session, mapping.id, if_match=0)
     session.commit()
     first = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     first = _wait_task(session, first.id, {"SUCCESS", "FAILED"})
@@ -325,7 +362,12 @@ def test_incremental_preserves_unchanged_table_and_links_new_to_old_endpoint(
     with source.begin() as conn:
         conn.execute(text("INSERT INTO delta_item VALUES (2, '乙', 1)"))
     second = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     second = _wait_task(session, second.id, {"SUCCESS", "FAILED"})
@@ -354,13 +396,23 @@ def test_incremental_big_integer_watermark_and_failure_preserve_current(
     revision, ds = _setup(session, source_db)
     _add_row(source_db, 9007199254740992, "大一")
     first = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     first = _wait_task(session, first.id, {"SUCCESS"})
     _add_row(source_db, 9007199254740993, "大二")
     second = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     second = _wait_task(session, second.id, {"SUCCESS"})
@@ -370,7 +422,12 @@ def test_incremental_big_integer_watermark_and_failure_preserve_current(
     second.watermark = {}
     session.commit()
     third = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     third = _wait_task(session, third.id, {"FAILED", "SUCCESS"})
@@ -383,7 +440,12 @@ def test_scheduled_task_waits_until_due(session: Session, source_db: str) -> Non
     revision, ds = _setup(session, source_db)
     future = datetime.now(UTC) + timedelta(seconds=1)
     task = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", run_after=future
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        run_after=future,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     # 未到期：PENDING
@@ -402,7 +464,12 @@ def test_incremental_rejects_watermark_drift(
 ) -> None:
     revision, ds = _setup(session, source_db)
     first = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     first = _wait_task(session, first.id, {"SUCCESS", "FAILED"})
@@ -413,7 +480,12 @@ def test_incremental_rejects_watermark_drift(
     _add_row(source_db, 2, "second")
     _add_row(source_db, 100, "last")
     second = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     second = _wait_task(session, second.id, {"SUCCESS", "FAILED"})
@@ -429,7 +501,13 @@ def test_incremental_rejects_relation_business_key(
     session: Session, source_db: str, mode: str, candidate: bool
 ) -> None:
     revision, ds = _setup(session, source_db)
-    current = start_run(session, revision.id, ds.id, "https://example.org/kg/")
+    current = start_run(
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     current_id = get_current_graph(session).id
     endpoint = {"field": "id", "ref_table": "delta_item", "ref_field": "name"}
@@ -444,7 +522,12 @@ def test_incremental_rejects_relation_business_key(
     ]
     session.commit()
     task = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     task = _wait_task(session, task.id, {"SUCCESS", "FAILED"})
@@ -472,7 +555,12 @@ def test_incremental_rejects_duplicate_entity_type_across_tables(
     ]
     session.commit()
     task = create_task(
-        session, revision.id, ds.id, "https://example.org/kg/", incremental=True
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        incremental=True,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     task = _wait_task(session, task.id, {"SUCCESS", "FAILED"})
@@ -491,6 +579,7 @@ def test_cancel_pending_and_running(session: Session, source_db: str) -> None:
         ds.id,
         "https://example.org/kg/",
         run_after=datetime.now(UTC) + timedelta(hours=1),
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     cancelled = cancel_task(session, scheduled.id)
@@ -504,6 +593,7 @@ def test_cancel_pending_and_running(session: Session, source_db: str) -> None:
         ds.id,
         "https://example.org/kg/",
         run_after=datetime.now(UTC) + timedelta(seconds=1),
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
     task = _wait_task(session, running.id, {"SUCCESS", "PARTIAL"})
@@ -518,12 +608,20 @@ def test_running_is_visible_cancel_keeps_run_and_previous_graph(
 ) -> None:
     monkeypatch.setattr(tasks, "_ensure_scheduler", lambda: None)
     revision, ds = _setup(session, source_db)
-    previous_run = start_run(session, revision.id, ds.id)
+    previous_run = start_run(
+        session, revision.id, ds.id, semantics=RdflibRuleSemantics()
+    )
     session.commit()
     previous_graph = get_current_graph(session)
     assert previous_graph is not None
     previous_graph_id = previous_graph.id
-    task = create_task(session, revision.id, ds.id, "https://example.org/kg/")
+    task = create_task(
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     engine = session.get_bind()
     reached = threading.Event()
@@ -568,12 +666,20 @@ def test_duplicate_workers_atomically_claim_once(
 ) -> None:
     monkeypatch.setattr(tasks, "_ensure_scheduler", lambda: None)
     revision, ds = _setup(session, source_db)
-    task = create_task(session, revision.id, ds.id, "https://example.org/kg/")
+    task = create_task(
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     engine = session.get_bind()
     workers = [
         threading.Thread(
-            target=tasks._run_task, args=(task.id, threading.Event(), engine)
+            target=tasks._run_task,
+            args=(task.id, threading.Event(), engine),
+            kwargs={"semantics": tasks._runtimes[engine].semantics},
         )
         for _ in range(2)
     ]

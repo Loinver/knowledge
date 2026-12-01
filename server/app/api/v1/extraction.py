@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.v1.asset_audit_context import audit_asset
+from app.api.v1.deps import rule_semantics
 from app.core.db import get_session
 from app.domain.evidence_service import (
     trace_entity_evidence,
@@ -64,6 +65,7 @@ from app.schemas.extraction import (
 )
 from app.schemas.graph_view import GraphDiffOut, GraphRecommendationOut, PathOut
 from app.schemas.response import ApiResponse
+from app.semantics.rules import RuleSemantics
 
 router = APIRouter(prefix="/extraction", tags=["extraction"])
 
@@ -100,6 +102,7 @@ class RunStartResponse(BaseModel):
 def create_run(
     payload: RunStartRequest,
     session: Session = Depends(get_session),
+    semantics: RuleSemantics = Depends(rule_semantics),
 ) -> RunStartResponse:
     """启动抽取运行。同步执行四阶段，返回 run + graph_revision。"""
     run = start_run(
@@ -107,6 +110,7 @@ def create_run(
         payload.mapping_revision_id,
         payload.datasource_id,
         payload.namespace,
+        semantics=semantics,
     )
     session.commit()
     gr = get_current_graph(session)
@@ -118,7 +122,9 @@ def create_run(
 
 @router.post("/tasks", response_model=ApiResponse[ExtractionTaskOut], status_code=202)
 def create_extraction_task(
-    payload: TaskCreateRequest, session: Session = Depends(get_session)
+    payload: TaskCreateRequest,
+    session: Session = Depends(get_session),
+    semantics: RuleSemantics = Depends(rule_semantics),
 ) -> ExtractionTaskOut:
     """创建异步抽取任务（run_after 为空即调度器尽快执行）。"""
     task = create_task(
@@ -126,6 +132,7 @@ def create_extraction_task(
         payload.mapping_revision_id,
         payload.datasource_id,
         payload.namespace,
+        semantics=semantics,
         incremental=payload.incremental,
         run_after=payload.run_after,
     )

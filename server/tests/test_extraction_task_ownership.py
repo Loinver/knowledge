@@ -17,6 +17,7 @@ from app.domain import extraction_task_ownership as ownership
 from app.domain import extraction_task_service as tasks
 from app.domain.extraction_service import get_current_graph, start_run
 from app.models.extraction import ExtractionRun, ExtractionTask
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from sqlalchemy import Engine, create_engine, func, inspect, select, text, update
 from sqlalchemy.orm import Session
 
@@ -32,7 +33,7 @@ def seeded(tmp_path: Path) -> Iterator[Seeded]:
     Base.metadata.create_all(engine)
     revision, source = _seed(engine, tmp_path / "source.sqlite")
     with Session(engine) as session:
-        baseline = start_run(session, revision, source)
+        baseline = start_run(session, revision, source, semantics=RdflibRuleSemantics())
         session.commit()
         baseline_id = baseline.id
         graph_id = get_current_graph(session).id
@@ -97,7 +98,7 @@ def test_deadline_rolls_back_candidate_and_preserves_current(
         "start_run" if late_stage == "candidate" else "_publish_graph_revision",
         late,
     )
-    tasks._run_task(task_id, threading.Event(), engine)
+    tasks._run_task(task_id, threading.Event(), engine, semantics=RdflibRuleSemantics())
     with Session(engine) as session:
         task = session.get(ExtractionTask, task_id)
         assert task.status == "FAILED"
@@ -134,7 +135,7 @@ def test_stale_worker_neither_publishes_nor_overwrites_new_owner(
         return task
 
     monkeypatch.setattr(tasks, "get_task", get_then_replace)
-    tasks._run_task(task_id, threading.Event(), engine)
+    tasks._run_task(task_id, threading.Event(), engine, semantics=RdflibRuleSemantics())
     with Session(engine) as session:
         task = session.get(ExtractionTask, task_id)
         assert task.status == "RUNNING" and task.owner_id == "replacement"
@@ -155,7 +156,7 @@ def test_failed_outcome_cannot_publish_an_otherwise_successful_candidate(
         )
 
     monkeypatch.setattr(tasks, "start_run", fail_after_run)
-    tasks._run_task(task_id, threading.Event(), engine)
+    tasks._run_task(task_id, threading.Event(), engine, semantics=RdflibRuleSemantics())
     with Session(engine) as session:
         task = session.get(ExtractionTask, task_id)
         assert task.status == "FAILED" and task.error == "test_failure"
@@ -222,14 +223,15 @@ def test_fresh_process_recovers_expired_lease_without_replaying(
         )
         session.commit()
     result = _child(
-        """
+        """from app.semantics.rdflib_rules import RdflibRuleSemantics
+
 import json, time
 from sqlalchemy.orm import Session
 from app.core.db import get_engine
 from app.domain import extraction_task_service as tasks
 from app.models.extraction import ExtractionTask
 engine = get_engine()
-tasks.start_engine(engine)
+tasks.start_engine(engine, semantics=RdflibRuleSemantics())
 try:
     deadline = time.monotonic() + 5
     while True:

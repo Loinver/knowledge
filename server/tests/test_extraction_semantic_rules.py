@@ -17,6 +17,8 @@ from app.models.extraction import DerivedEdge, ExtractionRun, FactEvidence, Quar
 from app.models.governance import Rule
 from app.semantics.rdflib_backend import RdflibBackend
 from app.semantics.rdflib_documents import RdflibOntologyDocuments
+from app.semantics.rdflib_rules import RdflibRuleSemantics
+from app.semantics.rules import OntologyRuleValidationResult
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -94,7 +96,9 @@ def _rule(
 def _run(session: Session, scenario: Scenario, mapping: MappingRevision) -> dict:
     run = session.get(ExtractionRun, scenario.graph.run_id)
     assert run is not None
-    return run_rule_stage(session, run, scenario.graph, mapping)
+    return run_rule_stage(
+        session, run, scenario.graph, mapping, semantics=RdflibRuleSemantics()
+    )
 
 
 @pytest.mark.parametrize("language", ["SHACL", "OWL"])
@@ -264,13 +268,13 @@ def test_shacl_violation_quarantines_the_real_source_row(session: Session) -> No
 def test_unattributed_engine_violation_still_counts_as_violation(
     session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.semantics.ontology_rule_validation import OntologyRuleValidationResult
-
     scenario = _seed(session)
     rule, mapping = _rule(session, scenario, "OWL")
     _entity(session, scenario, "s", scenario.grandchild)
 
-    def unattributed(**kwargs: object) -> list[OntologyRuleValidationResult]:
+    def unattributed(
+        self: RdflibRuleSemantics, **kwargs: object
+    ) -> list[OntologyRuleValidationResult]:
         return [
             OntologyRuleValidationResult(
                 rule_id=rule.id,
@@ -284,7 +288,8 @@ def test_unattributed_engine_violation_still_counts_as_violation(
         ]
 
     monkeypatch.setattr(
-        "app.semantics.ontology_rule_validation.validate_ontology_auto_rules",
+        RdflibRuleSemantics,
+        "validate_ontology_auto_rules",
         unattributed,
     )
     result = _run(session, scenario, mapping)
@@ -297,13 +302,13 @@ def test_unattributed_engine_violation_still_counts_as_violation(
 def test_engine_truncation_annotation_is_retained(
     session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.semantics.ontology_rule_validation import OntologyRuleValidationResult
-
     scenario = _seed(session)
     rule, mapping = _rule(session, scenario, "SHACL")
     focus = _entity(session, scenario, "s", scenario.child, {"code": "X"})
 
-    def limited(**kwargs: object) -> list[OntologyRuleValidationResult]:
+    def limited(
+        self: RdflibRuleSemantics, **kwargs: object
+    ) -> list[OntologyRuleValidationResult]:
         return [
             OntologyRuleValidationResult(
                 rule_id=rule.id,
@@ -316,8 +321,6 @@ def test_engine_truncation_annotation_is_retained(
             )
         ]
 
-    monkeypatch.setattr(
-        "app.semantics.ontology_rule_validation.validate_ontology_auto_rules", limited
-    )
+    monkeypatch.setattr(RdflibRuleSemantics, "validate_ontology_auto_rules", limited)
     result = _run(session, scenario, mapping)
     assert result["rule_results"][0]["truncated"] is True

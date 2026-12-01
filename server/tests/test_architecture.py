@@ -32,6 +32,7 @@ FORBIDDEN = {
         "app.semantics.RdflibBackend",
         "app.semantics.rdflib_documents",
         "app.semantics.rdflib_modeling",
+        "app.semantics.rdflib_rules",
         "app.semantics.ontology_modeling",
         "app.semantics.ontology_modeling_validation",
         "app.semantics.ontology_validation",
@@ -157,7 +158,12 @@ def violations(source: str, path: Path) -> list[str]:
             "app.semantics.ontology_rdf",
             "app.semantics.ontology_restore",
         )
-    if relative.as_posix() == "domain/rule_service.py":
+    if relative.as_posix() in {
+        "domain/rule_service.py",
+        "domain/extraction_rule_stage.py",
+        "domain/extraction/pipeline.py",
+        LEGACY_RUNTIME,
+    }:
         forbidden += (
             "app.semantics.rdflib_rules",
             "app.semantics.ontology_rule_validation",
@@ -326,12 +332,46 @@ def test_boundary_guard_rejects_reverse_dependencies(module: str, source: str) -
     assert violations(source, APP / module)
 
 
-def test_rule_guard_keeps_unmigrated_extraction_semantics_available() -> None:
-    source = (
+@pytest.mark.parametrize(
+    "module",
+    [
+        "domain/extraction_rule_stage.py",
+        "domain/extraction/pipeline.py",
+        LEGACY_RUNTIME,
+    ],
+)
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from app.semantics.ontology_rdf import OntologyRdfResource",
         "from app.semantics.ontology_rule_validation "
-        "import validate_ontology_auto_rules"
+        "import validate_ontology_auto_rules",
+        "from app.semantics.rdflib_rules import RdflibRuleSemantics",
+        "from app.semantics import ontology_rule_validation as concrete\n"
+        "concrete.validate_ontology_auto_rules()",
+        "def build():\n"
+        "    from app.semantics.rdflib_rules import RdflibRuleSemantics\n"
+        "    return RdflibRuleSemantics()",
+    ],
+)
+def test_extraction_guard_rejects_concrete_semantics(module: str, source: str) -> None:
+    assert violations(source, APP / module)
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "domain/extraction_rule_stage.py",
+        "domain/extraction/pipeline.py",
+        LEGACY_RUNTIME,
+    ],
+)
+def test_extraction_guard_accepts_protocol_and_value_types(module: str) -> None:
+    source = (
+        "from app.semantics.rules import RuleSemantics\n"
+        "from app.semantics.ontology_documents import OntologyRdfResource"
     )
-    assert not violations(source, APP / "domain/extraction_rule_stage.py")
+    assert not violations(source, APP / module)
 
 
 def test_session_aliases_do_not_leak_between_functions() -> None:

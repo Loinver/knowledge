@@ -26,6 +26,7 @@ from app.domain.source_service import datasource_engine, get_datasource
 from app.models.data_access import Datasource, Mapping, MappingRevision
 from app.models.enums import RunResult
 from app.models.extraction import EntityIdentity, ExtractionRun, GraphRevision
+from app.semantics.rules import RuleSemantics
 
 from . import publication, source_stages
 
@@ -68,6 +69,7 @@ def start_run(
     datasource_id: int,
     namespace: str = "https://example.org/kg/",
     *,
+    semantics: RuleSemantics,
     progress: Callable[[str, dict], None] | None = None,
     cancel_check: Callable[[], bool] | None = None,
     watermarks: dict | None = None,
@@ -156,6 +158,7 @@ def start_run(
             ds,
             snap.catalog,
             namespace,
+            semantics=semantics,
             progress=progress,
             cancel_check=cancel_check,
             watermarks=watermarks,
@@ -233,6 +236,7 @@ def _execute_four_phases(
     catalog: dict,
     namespace: str,
     *,
+    semantics: RuleSemantics,
     progress: Callable[[str, dict], None] | None = None,
     cancel_check: Callable[[], bool] | None = None,
     watermarks: dict | None = None,
@@ -359,7 +363,7 @@ def _execute_four_phases(
 
     _check_cancel()
     # 阶段3：规则校验（实例校验报告 + DATA 规则执行，命中写隔离）
-    rule_stage = run_rule_stage(session, run, gr, rev)
+    rule_stage = run_rule_stage(session, run, gr, rev, semantics=semantics)
     quarantine_count += rule_stage["quarantined_by_rule"]
     _report("rules", {"evidence_count": evidence_count + rel_evidence})
 

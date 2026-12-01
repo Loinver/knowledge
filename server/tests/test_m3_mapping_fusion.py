@@ -39,6 +39,7 @@ from app.schemas.mapping import (
     RelMapCreate,
     RelMode,
 )
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -321,7 +322,13 @@ def test_match_key_fusion_merges_cross_table_entities(session, fusion_db):
     session.commit()
     rev = _fusion_mapping(session, onto)
 
-    run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     assert run.status in ("SUCCESS", "PARTIAL")
     gr = get_current_graph(session)
@@ -356,7 +363,13 @@ def test_polymorphic_endpoint_resolves_by_discriminator(session, fusion_db):
     session.commit()
     rev = _polymorphic_mapping(session, onto)
 
-    start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     gr = get_current_graph(session)
     assert gr is not None
@@ -427,7 +440,13 @@ def test_associative_props_land_on_graph_edges(session, fusion_db):
     session.commit()
     rev = publish_mapping(session, m.id, if_match=0)
     session.commit()
-    start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     gr = get_current_graph(session)
     assert gr is not None
@@ -451,7 +470,13 @@ def test_entity_fusion_explanation_lists_source_rows(session, fusion_db):
     session.commit()
     rev = _fusion_mapping(session, onto)
 
-    start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     gr = get_current_graph(session)
     assert gr is not None

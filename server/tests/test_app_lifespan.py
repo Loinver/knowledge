@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from app import main
 from app.api.errors import install_error_handler
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
@@ -18,6 +19,8 @@ def extraction_lifecycle(monkeypatch: pytest.MonkeyPatch) -> tuple[Mock, Mock]:
     """替身引擎只验证生命周期调用，真实调度由并发测试覆盖。"""
     start = Mock()
     stop = Mock()
+    semantics = RdflibRuleSemantics()
+    monkeypatch.setattr(main, "rule_semantics", lambda: semantics)
     monkeypatch.setattr(main, "start_engine", start)
     monkeypatch.setattr(main, "stop_engine", stop)
     return start, stop
@@ -45,7 +48,7 @@ def test_lifespan_creates_tables_only_when_enabled_and_disposes(
     async def run() -> None:
         async with main.lifespan(FastAPI()):
             assert create_all.call_count == int(create_tables)
-            start.assert_called_once_with(engine)
+            start.assert_called_once_with(engine, semantics=main.rule_semantics())
             stop.assert_not_called()
             engine.dispose.assert_not_called()
 
@@ -88,7 +91,7 @@ def test_lifespan_disposes_on_startup_or_application_failure(
     if fail_during_startup:
         start.assert_not_called()
     else:
-        start.assert_called_once_with(engine)
+        start.assert_called_once_with(engine, semantics=main.rule_semantics())
     stop.assert_called_once_with(engine)
     engine.dispose.assert_called_once_with()
 
@@ -132,7 +135,7 @@ def test_lifespan_owns_workers_and_disposes_even_when_stop_fails(
 
     async def run() -> None:
         async with main.lifespan(FastAPI()):
-            start.assert_called_once_with(engine)
+            start.assert_called_once_with(engine, semantics=main.rule_semantics())
             stop.assert_not_called()
             runtime.start.assert_awaited_once()
             runtime.stop.assert_not_awaited()

@@ -20,6 +20,8 @@ from app.core.db import Base
 from app.domain import extraction_task_service as tasks
 from app.domain.extraction_service import get_current_graph, start_run
 from app.models.extraction import EntityIdentity, ExtractionRun, ExtractionTask
+from app.semantics.rdflib_rules import RdflibRuleSemantics
+from app.semantics.rules import RuleSemantics
 from sqlalchemy import Engine, create_engine, func, select
 from sqlalchemy.orm import Session
 
@@ -131,7 +133,8 @@ def test_new_process_recovers_pending_without_creating_tasks(
     tmp_path: Path, mode: str
 ) -> None:
     seeded = _child(
-        """
+        """from app.semantics.rdflib_rules import RdflibRuleSemantics
+
 import json, os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -149,15 +152,17 @@ _make_source(str(source))
 tasks._ensure_scheduler = lambda: None
 with Session(engine, expire_on_commit=False) as session:
     revision, ds = _setup(session, str(source))
-    baseline = start_run(session, revision.id, ds.id)
+    baseline = start_run(session, revision.id, ds.id, semantics=RdflibRuleSemantics())
     session.commit()
     graph_id = get_current_graph(session).id
     pending = tasks.create_task(session, revision.id, ds.id,
         'https://example.org/kg/',
-        run_after=datetime.now(UTC) + timedelta(seconds=0.5))
+        run_after=datetime.now(UTC) + timedelta(seconds=0.5),
+        semantics=RdflibRuleSemantics())
     cancelled = tasks.create_task(session, revision.id, ds.id,
         'https://example.org/kg/',
-        run_after=datetime.now(UTC) + timedelta(hours=1))
+        run_after=datetime.now(UTC) + timedelta(hours=1),
+        semantics=RdflibRuleSemantics())
     stale = ExtractionTask(mapping_revision_id=revision.id, datasource_id=ds.id,
         namespace='https://example.org/kg/', status='RUNNING',
         started_at=datetime.now(UTC), error='previous_process', progress={})
@@ -240,10 +245,10 @@ def test_start_stop_repeat_and_stopped_engine_does_not_dispatch(
     revision_id, datasource_id = _seed(engine, tmp_path / "source.sqlite")
     with Session(engine, expire_on_commit=False) as session:
         first_id = _pending(session, revision_id, datasource_id)
-    tasks.start_engine(engine)
+    tasks.start_engine(engine, semantics=RdflibRuleSemantics())
     runtime = tasks._runtimes[engine]
     try:
-        tasks.start_engine(engine)
+        tasks.start_engine(engine, semantics=RdflibRuleSemantics())
         assert tasks._runtimes[engine] is runtime
         assert _wait_terminal(engine, first_id) == "SUCCESS"
     finally:
@@ -266,7 +271,7 @@ def test_start_stop_repeat_and_stopped_engine_does_not_dispatch(
     time.sleep(0.08)
     with Session(engine) as session:
         assert session.get(ExtractionTask, second_id).status == "PENDING"
-    tasks.start_engine(engine)
+    tasks.start_engine(engine, semantics=RdflibRuleSemantics())
     assert tasks._runtimes[engine] is not runtime
     assert _wait_terminal(engine, second_id) == "SUCCESS"
     with Session(engine) as session:
@@ -294,8 +299,8 @@ def test_stopping_one_engine_preserves_other_scheduler(
     Base.metadata.create_all(other)
     try:
         revision_id, datasource_id = _seed(other, tmp_path / "other-source.sqlite")
-        tasks.start_engine(engine)
-        tasks.start_engine(other)
+        tasks.start_engine(engine, semantics=RdflibRuleSemantics())
+        tasks.start_engine(other, semantics=RdflibRuleSemantics())
         other_runtime = tasks._runtimes[other]
         tasks.stop_engine(engine)
         with Session(other, expire_on_commit=False) as session:
@@ -318,7 +323,9 @@ def test_slow_shutdown_does_not_delay_other_engine_cancellation(
     release = threading.Event()
     errors: list[BaseException] = []
 
-    def worker(task_id: int, cancel: threading.Event, bind: Engine) -> None:
+    def worker(
+        task_id: int, cancel: threading.Event, bind: Engine, *, semantics: RuleSemantics
+    ) -> None:
         reached[bind].set()
         if cancel.wait(10):
             cancelled[bind].set()
@@ -336,7 +343,7 @@ def test_slow_shutdown_does_not_delay_other_engine_cancellation(
     runtimes = []
     try:
         for bind in engines:
-            tasks.start_engine(bind)
+            tasks.start_engine(bind, semantics=RdflibRuleSemantics())
             runtimes.append(tasks._runtimes[bind])
             tasks._submit(1, bind)
             assert reached[bind].wait(10)
@@ -420,7 +427,13 @@ def test_task_creation_during_stop_commits_without_restarting_workers(
     created: list[int] = []
     errors: list[BaseException] = []
 
-    def paused_worker(task_id: int, cancel: threading.Event, engine: Engine) -> None:
+    def paused_worker(
+        task_id: int,
+        cancel: threading.Event,
+        engine: Engine,
+        *,
+        semantics: RuleSemantics,
+    ) -> None:
         reached.set()
         if cancel.wait(10):
             cancelled.set()
@@ -429,7 +442,13 @@ def test_task_creation_during_stop_commits_without_restarting_workers(
     def create() -> None:
         try:
             with Session(engine) as session:
-                task = tasks.create_task(session, revision_id, datasource_id, NAMESPACE)
+                task = tasks.create_task(
+                    session,
+                    revision_id,
+                    datasource_id,
+                    NAMESPACE,
+                    semantics=RdflibRuleSemantics(),
+                )
                 session.commit()
                 created.append(task.id)
             committed.set()
@@ -437,7 +456,7 @@ def test_task_creation_during_stop_commits_without_restarting_workers(
             errors.append(exc)
 
     monkeypatch.setattr(tasks, "_run_task", paused_worker)
-    tasks.start_engine(engine)
+    tasks.start_engine(engine, semantics=RdflibRuleSemantics())
     runtime = tasks._runtimes[engine]
     stopping = threading.Thread(target=tasks.stop_engine, args=(engine,))
     creating = threading.Thread(target=create)
@@ -483,7 +502,9 @@ def test_lifespan_shutdown_cancels_own_worker_drains_queue_before_dispose(
     )
     revision_id, datasource_id = _seed(engine, tmp_path / "source.sqlite")
     with Session(engine, expire_on_commit=False) as session:
-        baseline = start_run(session, revision_id, datasource_id)
+        baseline = start_run(
+            session, revision_id, datasource_id, semantics=RdflibRuleSemantics()
+        )
         session.commit()
         graph_id = get_current_graph(session).id
         active_id = _pending(session, revision_id, datasource_id)
@@ -582,8 +603,8 @@ def test_lifespan_failure_releases_extraction_runtime(
     runtimes = []
     original_start = main.start_engine
 
-    def start(engine: Engine) -> None:
-        original_start(engine)
+    def start(engine: Engine, *, semantics: RuleSemantics) -> None:
+        original_start(engine, semantics=semantics)
         runtimes.append(tasks._runtimes[engine])
 
     monkeypatch.setattr(main, "start_engine", start)

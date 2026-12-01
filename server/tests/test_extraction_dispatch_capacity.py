@@ -11,6 +11,7 @@ import pytest
 from app.core.db import Base
 from app.domain import extraction_task_service as tasks
 from app.models.extraction import ExtractionTask
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -20,7 +21,7 @@ class HeldExecutor:
         self.submitted: list[int] = []
         self.fail = False
 
-    def submit(self, fn: object, task_id: int, *args: object) -> None:
+    def submit(self, fn: object, task_id: int, *args: object, **kwargs: object) -> None:
         if self.fail:
             raise RuntimeError("executor unavailable")
         self.submitted.append(task_id)
@@ -35,7 +36,7 @@ def test_dispatch_bounds_pending_backlog_and_refills_released_slots(
     monkeypatch.setattr(tasks, "ThreadPoolExecutor", HeldExecutor)
     engine = create_engine(f"sqlite:///{tmp_path}/dispatch.sqlite")
     Base.metadata.create_all(engine)
-    runtime = tasks._register_engine(engine)
+    runtime = tasks._register_engine(engine, semantics=RdflibRuleSemantics())
     assert runtime is not None
     try:
         with Session(engine) as session:
@@ -96,7 +97,7 @@ def test_submit_failure_stops_admission_until_explicit_restart(
 ) -> None:
     monkeypatch.setattr(tasks, "ThreadPoolExecutor", HeldExecutor)
     engine = create_engine(f"sqlite:///{tmp_path}/failure.sqlite")
-    runtime = tasks._register_engine(engine)
+    runtime = tasks._register_engine(engine, semantics=RdflibRuleSemantics())
     assert runtime is not None
     try:
         runtime.executor.fail = True
@@ -120,7 +121,7 @@ def test_real_executor_thread_start_failure_cannot_accumulate_untracked_work(
 ) -> None:
     engine = create_engine(f"sqlite:///{tmp_path}/thread-start.sqlite")
     Base.metadata.create_all(engine)
-    runtime = tasks._register_engine(engine)
+    runtime = tasks._register_engine(engine, semantics=RdflibRuleSemantics())
     assert runtime is not None
     attempts: list[str] = []
 
@@ -144,7 +145,7 @@ def test_real_executor_thread_start_failure_cannot_accumulate_untracked_work(
             runtime.executor.submit(lambda: None)
         tasks.stop_engine(engine)
         assert not any(bind is engine for bind, _ in tasks._controls)
-        tasks.start_engine(engine)
+        tasks.start_engine(engine, semantics=RdflibRuleSemantics())
         assert tasks._runtimes[engine] is not runtime
         assert not tasks._runtimes[engine].stopping.is_set()
     finally:

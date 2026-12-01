@@ -37,7 +37,8 @@ from app.models.extraction import (
     Quarantine,
 )
 from app.schemas.governance import RuleOut
-from app.semantics.ontology_rdf import OntologyRdfMetadata, OntologyRdfResource
+from app.semantics.ontology_documents import OntologyRdfMetadata, OntologyRdfResource
+from app.semantics.rules import RuleSemantics
 
 MAX_HITS_PER_RULE = 200
 
@@ -55,6 +56,8 @@ def run_rule_stage(
     run: ExtractionRun,
     gr: GraphRevision,
     rev: MappingRevision,
+    *,
+    semantics: RuleSemantics,
 ) -> dict:
     """执行规则阶段。返回计数与逐规则结果（进 run.counts）。"""
     rules = _load_pinned_auto_rules(session, rev)
@@ -88,7 +91,14 @@ def run_rule_stage(
     ]
     semantic_results = (
         _execute_ontology_rules(
-            session, run, gr, rev, semantic_rules, triples, entities
+            session,
+            run,
+            gr,
+            rev,
+            semantic_rules,
+            triples,
+            entities,
+            semantics=semantics,
         )
         if semantic_rules
         else {}
@@ -239,10 +249,10 @@ def _execute_ontology_rules(
     rules: list[RuleOut],
     triples: list[GraphTriple],
     entities: list[EntityIdentity],
+    *,
+    semantics: RuleSemantics,
 ) -> dict[str, dict]:
     """Execute frozen semantic inputs; keep database/evidence ownership here."""
-    from app.semantics.ontology_rule_validation import validate_ontology_auto_rules
-
     try:
         frozen, _ = load_frozen_rule_snapshots(session, rev)
         resources = load_ontology_snapshot(session, frozen.ontology_id, frozen.revision)
@@ -252,7 +262,7 @@ def _execute_ontology_rules(
             )
             for rid in resources
         }
-        results = validate_ontology_auto_rules(
+        results = semantics.validate_ontology_auto_rules(
             metadata=OntologyRdfMetadata.model_validate(frozen.metadata_snapshot),
             snapshots=snapshots,
             rules=[rule.model_dump(mode="json") for rule in rules],

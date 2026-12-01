@@ -421,7 +421,13 @@ def test_rule_stage_executes_data_rules_and_quarantines(session, stage_db):
     _setup_rules(session, onto)
     rev = _mapping(session, onto)
 
-    run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     assert run.status == RunResult.PARTIAL
     assert run.counts["rule_violation_count"] > 0
@@ -470,7 +476,13 @@ def test_rule_changed_after_pin_still_executes_frozen_body(session, stage_db):
     rev = _mapping(session, onto, publish_onto=False)
     assert rev.onto_version == onto_revision
 
-    run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     results = {r["rule_id"]: r for r in run.counts["rule_results"]}
     assert results["R-DRIFT"]["state"] == "VIOLATION"
@@ -508,7 +520,13 @@ def test_auto_to_manual_keeps_frozen_auto_rule_execution(session, stage_db):
     )
     session.commit()
 
-    run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     results = {item["rule_id"]: item for item in run.counts["rule_results"]}
     assert results["R-MODE"]["state"] == "VIOLATION"
@@ -567,7 +585,13 @@ def test_old_mapping_uses_frozen_members_after_refs_are_replaced(session, stage_
     )
     session.commit()
 
-    run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     results = {item["rule_id"]: item for item in run.counts["rule_results"]}
     assert rev.onto_version == old_onto_version < new_onto_version
@@ -608,7 +632,13 @@ def test_frozen_rule_remains_executable_after_live_rule_delete(session, stage_db
     delete_rule(session, rule.id, revision=rule.revision)
     session.commit()
 
-    run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     assert run.counts["rule_results"] == [
         {
@@ -665,7 +695,13 @@ def test_legacy_or_invalid_rule_body_is_not_run_without_live_fallback(
     )
     session.commit()
 
-    run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     results = run.counts["rule_results"]
     assert results[0]["rule_id"] == "R-LEGACY"
@@ -706,7 +742,13 @@ def test_corrupted_frozen_semantic_rule_is_reported_not_run(
     ]
     session.flush()
 
-    run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
 
     result = run.counts["rule_results"][0]
@@ -731,7 +773,13 @@ def test_derivation_stage_writes_provenance_and_count(session, stage_db):
     _setup_rules(session, onto)
     rev = _mapping(session, onto)
 
-    run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
+    run = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg/",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     gr = session.get(GraphRevision, get_current_graph(session).id)
     derived = list(
