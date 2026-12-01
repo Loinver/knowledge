@@ -1,15 +1,18 @@
-export { default as DialogForm } from '../business/DialogForm.vue'
-export { default as FormActions } from '../business/FormActions.vue'
-export { default as FormContainer } from '../business/FormContainer.vue'
-export { default as FormField } from '../business/FormField.vue'
-export { default as FormSection } from '../business/FormSection.vue'
-export { default as ListPanel } from '../business/ListPanel.vue'
-export { default as RowActions } from '../business/RowActions.vue'
-export { default as SearchPanel } from '../business/SearchPanel.vue'
-export { default as SearchTable } from '../business/SearchTable.vue'
-export { default as SheetForm } from '../business/SheetForm.vue'
-export { default as TableToolbar } from '../business/TableToolbar.vue'
-export { default as ViewSwitcher } from '../business/ViewSwitcher.vue'
+/** @deprecated Import business components from @/components/business when updating a capability. */
+export {
+  DialogForm,
+  FormActions,
+  FormContainer,
+  FormField,
+  FormSection,
+  ListPanel,
+  RowActions,
+  SearchPanel,
+  SearchTable,
+  SheetForm,
+  TableToolbar,
+  ViewSwitcher,
+} from '../business'
 export { useDialog, useMessage } from './feedback'
 export type { FormInst, FormRule, FormRules } from './formTypes'
 export type { InputInst } from './inputTypes'
