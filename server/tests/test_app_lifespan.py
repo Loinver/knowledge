@@ -13,10 +13,23 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 
+@pytest.fixture()
+def extraction_lifecycle(monkeypatch: pytest.MonkeyPatch) -> tuple[Mock, Mock]:
+    """替身引擎只验证生命周期调用，真实调度由并发测试覆盖。"""
+    start = Mock()
+    stop = Mock()
+    monkeypatch.setattr(main, "start_engine", start)
+    monkeypatch.setattr(main, "stop_engine", stop)
+    return start, stop
+
+
 @pytest.mark.parametrize("create_tables", [False, True])
 def test_lifespan_creates_tables_only_when_enabled_and_disposes(
-    monkeypatch: pytest.MonkeyPatch, create_tables: bool
+    monkeypatch: pytest.MonkeyPatch,
+    create_tables: bool,
+    extraction_lifecycle: tuple[Mock, Mock],
 ) -> None:
+    start, stop = extraction_lifecycle
     engine = Mock()
     create_all = Mock()
     monkeypatch.setattr(main, "get_engine", lambda: engine)
@@ -32,9 +45,12 @@ def test_lifespan_creates_tables_only_when_enabled_and_disposes(
     async def run() -> None:
         async with main.lifespan(FastAPI()):
             assert create_all.call_count == int(create_tables)
+            start.assert_called_once_with(engine)
+            stop.assert_not_called()
             engine.dispose.assert_not_called()
 
     asyncio.run(run())
+    stop.assert_called_once_with(engine)
     engine.dispose.assert_called_once_with()
     if create_tables:
         create_all.assert_called_once_with(engine)
@@ -42,8 +58,11 @@ def test_lifespan_creates_tables_only_when_enabled_and_disposes(
 
 @pytest.mark.parametrize("fail_during_startup", [False, True])
 def test_lifespan_disposes_on_startup_or_application_failure(
-    monkeypatch: pytest.MonkeyPatch, fail_during_startup: bool
+    monkeypatch: pytest.MonkeyPatch,
+    fail_during_startup: bool,
+    extraction_lifecycle: tuple[Mock, Mock],
 ) -> None:
+    start, stop = extraction_lifecycle
     engine = Mock()
     create_all = Mock(
         side_effect=RuntimeError("startup") if fail_during_startup else None
@@ -66,6 +85,11 @@ def test_lifespan_disposes_on_startup_or_application_failure(
         RuntimeError, match="startup" if fail_during_startup else "application"
     ):
         asyncio.run(run())
+    if fail_during_startup:
+        start.assert_not_called()
+    else:
+        start.assert_called_once_with(engine)
+    stop.assert_called_once_with(engine)
     engine.dispose.assert_called_once_with()
 
 
@@ -87,7 +111,10 @@ def test_http_error_adapter_preserves_headers_and_envelope() -> None:
     assert response.json()["data"] is None
 
 
-def test_lifespan_owns_workers_and_disposes_even_when_stop_fails(monkeypatch) -> None:
+def test_lifespan_owns_workers_and_disposes_even_when_stop_fails(
+    monkeypatch: pytest.MonkeyPatch, extraction_lifecycle: tuple[Mock, Mock]
+) -> None:
+    start, stop = extraction_lifecycle
     engine = Mock()
     runtime = SimpleNamespace(
         start=AsyncMock(), stop=AsyncMock(side_effect=RuntimeError("stop"))
@@ -105,9 +132,13 @@ def test_lifespan_owns_workers_and_disposes_even_when_stop_fails(monkeypatch) ->
 
     async def run() -> None:
         async with main.lifespan(FastAPI()):
+            start.assert_called_once_with(engine)
+            stop.assert_not_called()
             runtime.start.assert_awaited_once()
             runtime.stop.assert_not_awaited()
 
     with pytest.raises(RuntimeError, match="stop"):
         asyncio.run(run())
+    runtime.stop.assert_awaited_once()
+    stop.assert_called_once_with(engine)
     engine.dispose.assert_called_once()

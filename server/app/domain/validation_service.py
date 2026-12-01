@@ -112,12 +112,9 @@ def validate_context(
         target_revision=context.published_revision,
         summary=summary,
         binding=context.binding(),
+        results=checks,
     )
     session.add(report)
-    session.flush()
-    for check in checks:
-        check.report_id = report.id
-        session.add(check)
     session.flush()
     return report
 

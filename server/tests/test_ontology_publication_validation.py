@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterator
 from unittest.mock import Mock
 
@@ -31,14 +32,15 @@ from app.models.resource import (
     ResourceParent,
     ResourceRef,
 )
-from app.models.validation import ValidationReport
+from app.models.validation import ValidationReport, ValidationResult
 from app.schemas.ontology import OntologyCreate
 from app.schemas.template import TemplateCreate, TemplateResource
 from app.schemas.type import EntityTypeCreate
 from app.schemas.validation import OntologyValidationTarget
 from app.semantics.backend import SemanticBackend
 from app.semantics.rdflib_backend import RdflibBackend
-from sqlalchemy import create_engine, delete, func, select
+from sqlalchemy import create_engine, delete, func, inspect, select
+from sqlalchemy.exc import SAWarning
 from sqlalchemy.orm import Session
 
 
@@ -204,23 +206,118 @@ def test_old_report_cannot_authorize_changed_resource(session: Session) -> None:
     publish_resource(session, entity)
     session.commit()
     before_edit = ontology.edit_revision
-    with pytest.raises(KGError) as error, session.begin():
-        publish_ontology(session, ontology, before_edit)
+    ontology_id = ontology.id
+    # 失败的发布请求会关闭 Session；下一次校验使用自己的 ORM 身份空间。
+    with Session(session.get_bind(), expire_on_commit=False) as publish_session:
+        with pytest.raises(KGError) as error, publish_session.begin():
+            publishing = publish_session.get(Ontology, ontology_id)
+            assert publishing is not None
+            publish_ontology(publish_session, publishing, before_edit)
     assert error.value.code == ErrorCode.VALIDATION_VIOLATION
-    session.refresh(ontology)
+    assert {"check_code": "A02", "state": "VIOLATION"} in error.value.params["checks"]
+    with Session(session.get_bind(), expire_on_commit=False) as validation_session:
+        unchanged = validation_session.get(Ontology, ontology_id)
+        assert unchanged is not None
+        assert unchanged.current_revision == 0
+        assert unchanged.edit_revision == before_edit
+        assert (
+            validation_session.scalar(
+                select(func.count()).select_from(OntologyRevision)
+            )
+            == 0
+        )
+        assert (
+            validation_session.scalar(
+                select(func.count()).select_from(ValidationReport)
+            )
+            == 1
+        )
+        assert (
+            validation_session.scalar(
+                select(func.count()).select_from(ValidationResult)
+            )
+            == 8
+        )
+        historical = validation_session.get(ValidationReport, initial.id)
+        assert historical is not None
+        assert historical.binding["content_digest"] == original_digest
+        assert (
+            next(row.state for row in historical.results if row.check_code == "A02")
+            == ValidationState.PASS
+        )
+        current = run_ontology_validation(
+            validation_session,
+            ontology_id,
+            target=OntologyValidationTarget.WORKING,
+            backend=RdflibBackend(),
+        )
+        assert current.binding["content_digest"] != original_digest
+        assert (
+            next(row.state for row in current.results if row.check_code == "A02")
+            == ValidationState.VIOLATION
+        )
+        validation_session.commit()
+    with Session(session.get_bind()) as persisted_session:
+        assert (
+            persisted_session.scalar(select(func.count()).select_from(ValidationReport))
+            == 2
+        )
+        assert (
+            persisted_session.scalar(select(func.count()).select_from(ValidationResult))
+            == 16
+        )
+
+
+def test_failed_publication_can_reuse_session_without_replacing_result_identities(
+    session: Session,
+) -> None:
+    ontology, entity = model(session)
+    initial = run_ontology_validation(session, ontology.id, backend=RdflibBackend())
+    initial_id = initial.id
+    original_digest = initial.binding["content_digest"]
+    initial_results = list(initial.results)
+    session.commit()
+    entity.status = ResourceStatus.DRAFT
+    entity.label_i18n = {"en-US": "Equipment"}
+    publish_resource(session, entity)
+    session.commit()
+    before_edit = ontology.edit_revision
+
+    # Keep ExceptionInfo alive as a caller retaining the failed operation would.
+    with pytest.raises(KGError) as failure, session.begin():
+        publish_ontology(session, ontology, before_edit)
+    assert failure.value.code == ErrorCode.VALIDATION_VIOLATION
+    assert {"check_code": "A02", "state": "VIOLATION"} in failure.value.params["checks"]
+    remaining = [
+        row
+        for row in session.identity_map.values()
+        if isinstance(row, ValidationResult)
+    ]
+    assert {inspect(row).identity for row in remaining} == {
+        inspect(row).identity for row in initial_results
+    }
+    assert session.scalar(select(func.count()).select_from(ValidationReport)) == 1
+    assert session.scalar(select(func.count()).select_from(ValidationResult)) == 8
     assert ontology.current_revision == 0
     assert ontology.edit_revision == before_edit
-    assert session.scalar(select(func.count()).select_from(OntologyRevision)) == 0
-    current = run_ontology_validation(
-        session,
-        ontology.id,
-        target=OntologyValidationTarget.WORKING,
-        backend=RdflibBackend(),
-    )
-    assert current.binding["content_digest"] != original_digest
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", SAWarning)
+        current = run_ontology_validation(session, ontology.id, backend=RdflibBackend())
+        assert len(current.results) == 8
+        assert current.binding["content_digest"] != original_digest
+        assert (
+            next(row.state for row in current.results if row.check_code == "A02")
+            == ValidationState.VIOLATION
+        )
+        session.commit()
+    assert current.id != initial_id
+    assert session.scalar(select(func.count()).select_from(ValidationReport)) == 2
+    assert session.scalar(select(func.count()).select_from(ValidationResult)) == 16
+    session.expire(initial)
+    assert initial.binding["content_digest"] == original_digest
     assert (
-        next(row.state for row in current.results if row.check_code == "A02")
-        == ValidationState.VIOLATION
+        next(row.state for row in initial.results if row.check_code == "A02")
+        == ValidationState.PASS
     )
 
 
