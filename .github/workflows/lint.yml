@@ -24,6 +24,8 @@ jobs:
         run: pnpm -C web typecheck
       - name: Unit tests
         run: pnpm run test:web
+      - name: Documentation links and coverage status
+        run: pnpm run check:docs
       - name: Build
         run: pnpm run build
       - name: i18n keys
@@ -80,6 +82,8 @@ jobs:
             command: make test-e2e-ai
           - suite: governance
             command: make test-e2e-governance
+          - suite: modeling
+            command: make test-e2e-modeling
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
