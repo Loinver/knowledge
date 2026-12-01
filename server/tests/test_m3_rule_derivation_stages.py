@@ -48,6 +48,7 @@ from app.schemas.mapping import (
 from app.schemas.ontology import OntologyUpdate
 from app.semantics.rdflib_backend import RdflibBackend
 from app.semantics.rdflib_documents import RdflibOntologyDocuments
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -498,7 +499,13 @@ def test_auto_to_manual_keeps_frozen_auto_rule_execution(session, stage_db):
     payload = RuleCreate.model_validate(rule, from_attributes=True).model_copy(
         update={"execution": "MANUAL"}
     )
-    update_rule(session, rule.id, payload, revision=rule.revision)
+    update_rule(
+        session,
+        rule.id,
+        payload,
+        revision=rule.revision,
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
 
     run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
@@ -654,6 +661,7 @@ def test_legacy_or_invalid_rule_body_is_not_run_without_live_fallback(
             update={"expression": json.dumps({"op": "acyclic", "edge": "reports_to"})}
         ),
         revision=rule.revision,
+        semantics=RdflibRuleSemantics(),
     )
     session.commit()
 

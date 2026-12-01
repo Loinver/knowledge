@@ -21,6 +21,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.core.errors import KGError
 from app.models.enums import ResourceKind, ValidationState
 from app.semantics.ontology_rdf import OntologyRdfMetadata, OntologyRdfResource
+from app.semantics.rules import (
+    OntologyRuleValidationResult as OntologyRuleValidationResult,
+)
 
 TIMEOUT_SECONDS = 45
 MAX_INPUT_BYTES = 2 * 1024 * 1024
@@ -29,17 +32,6 @@ MAX_HITS = 200
 _SLOTS = BoundedSemaphore(2)
 _SERVER_ROOT = Path(__file__).resolve().parents[2]
 _CLASSES = {ResourceKind.ENTITY, ResourceKind.ASSOC}
-
-
-class OntologyRuleValidationResult(BaseModel):
-    rule_id: int | None = None
-    identifier: str
-    revision: int | None = None
-    language: str
-    state: ValidationState
-    hits: list[dict[str, Any]] = Field(default_factory=list)
-    reason: str | None = None
-    detail: dict[str, Any] = Field(default_factory=dict)
 
 
 class _Entity(BaseModel):

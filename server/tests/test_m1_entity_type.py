@@ -291,6 +291,7 @@ def test_rename_invalidates_rule_and_resource_edit_tokens(session, ns) -> None:
     from app.domain.iri_service import rename_resource
     from app.domain.rule_service import create_rule, update_rule
     from app.schemas.governance import RuleCreate
+    from app.semantics.rdflib_rules import RdflibRuleSemantics
 
     resource = _make_type(session, ns)
     payload = RuleCreate(
@@ -305,7 +306,7 @@ def test_rename_invalidates_rule_and_resource_edit_tokens(session, ns) -> None:
         expression='{"op":"unique_attr","attr":"code"}',
         execution="MANUAL",
     )
-    rule = create_rule(session, payload)
+    rule = create_rule(session, payload, semantics=RdflibRuleSemantics())
     session.commit()
     old_rule_revision = rule.revision
     old_edit_revision = resource.edit_revision
@@ -315,7 +316,13 @@ def test_rename_invalidates_rule_and_resource_edit_tokens(session, ns) -> None:
     assert rule.target_iri == resource.iri
     assert rule.revision == old_rule_revision + 1
     with pytest.raises(KGError) as caught:
-        update_rule(session, rule.id, payload, old_rule_revision)
+        update_rule(
+            session,
+            rule.id,
+            payload,
+            old_rule_revision,
+            semantics=RdflibRuleSemantics(),
+        )
     assert caught.value.code == ErrorCode.REVISION_CONFLICT
     session.rollback()
     assert rule.target_iri == resource.iri

@@ -1,4 +1,4 @@
-"""M-01 规则库：API、原子版本、真实语义结果、安全边界与迁移。"""
+"""规则库：API、原子版本、真实语义结果、安全边界与迁移。"""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from app.domain import rule_service
 from app.models.governance import Rule
 from app.schemas.governance import RuleCreate
 from app.semantics import rule_examples
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, select, text
@@ -230,7 +231,10 @@ def test_unsupported_rules_are_not_run(
     def forbid_execution(*args: Any, **kwargs: Any) -> None:
         pytest.fail("Unsupported or manual rule must not execute")
 
-    monkeypatch.setattr(rule_service, "run_examples", forbid_execution)
+    monkeypatch.setattr(RdflibRuleSemantics, "run_examples", forbid_execution)
+    monkeypatch.setattr(
+        RdflibRuleSemantics, "validate_ontology_auto_rules", forbid_execution
+    )
     response = client.post(f"{URL}/{rule['id']}/test", headers={"If-Match": "1"})
     assert response.json() == {
         "rule_id": rule["id"],
@@ -347,19 +351,26 @@ def test_atomic_update_allows_only_one_competing_writer(
     sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with sessions.begin() as session:
-        rule_id = rule_service.create_rule(session, RuleCreate(**rule_payload())).id
+        rule_id = rule_service.create_rule(
+            session, RuleCreate(**rule_payload()), semantics=RdflibRuleSemantics()
+        ).id
     barrier = Barrier(2)
+    semantics = RdflibRuleSemantics()
 
     def rendezvous(payload: RuleCreate) -> None:
         barrier.wait(timeout=5)
 
-    monkeypatch.setattr(rule_service, "inspect_examples", rendezvous)
+    monkeypatch.setattr(semantics, "inspect_examples", rendezvous)
 
     def edit(name: str) -> str:
         try:
             with sessions.begin() as session:
                 result = rule_service.update_rule(
-                    session, rule_id, RuleCreate(**rule_payload(category=name)), 1
+                    session,
+                    rule_id,
+                    RuleCreate(**rule_payload(category=name)),
+                    1,
+                    semantics=semantics,
                 )
                 assert result.revision == 2
             return "updated"
@@ -379,11 +390,13 @@ def test_create_rule_is_undone_by_outer_rollback(
 ) -> None:
     payload = RuleCreate(**rule_payload(language="OWL", execution="MANUAL"))
     with sessions.begin() as session:
-        rule_service.create_rule(session, payload)
+        rule_service.create_rule(session, payload, semantics=RdflibRuleSemantics())
     with pytest.raises(RuntimeError, match="abort outer transaction"):
         with sessions.begin() as session:
             rule_service.create_rule(
-                session, payload.model_copy(update={"identifier": "RolledBack"})
+                session,
+                payload.model_copy(update={"identifier": "RolledBack"}),
+                semantics=RdflibRuleSemantics(),
             )
             raise RuntimeError("abort outer transaction")
     with sessions() as session:
@@ -395,7 +408,9 @@ def test_update_rule_is_undone_by_outer_rollback(
 ) -> None:
     payload = RuleCreate(**rule_payload(language="OWL", execution="MANUAL"))
     with sessions.begin() as session:
-        rule_id = rule_service.create_rule(session, payload).id
+        rule_id = rule_service.create_rule(
+            session, payload, semantics=RdflibRuleSemantics()
+        ).id
     with pytest.raises(RuntimeError, match="abort outer transaction"):
         with sessions.begin() as session:
             updated = rule_service.update_rule(
@@ -403,6 +418,7 @@ def test_update_rule_is_undone_by_outer_rollback(
                 rule_id,
                 payload.model_copy(update={"category": "rolled_back"}),
                 1,
+                semantics=RdflibRuleSemantics(),
             )
             assert updated.revision == 2
             raise RuntimeError("abort outer transaction")
@@ -416,9 +432,11 @@ def test_test_result_rechecks_saved_revision(
     sessions: sessionmaker[Session], client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rule = create(client)
-    real_run = rule_service.run_examples
+    real_run = RdflibRuleSemantics().run_examples
 
-    def concurrent_edit(payload: RuleCreate) -> tuple[dict[str, Any], dict[str, Any]]:
+    def concurrent_edit(
+        self: RdflibRuleSemantics, payload: RuleCreate
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
         result = real_run(payload)
         with sessions.begin() as session:
             saved = session.get(Rule, rule["id"])
@@ -426,7 +444,7 @@ def test_test_result_rechecks_saved_revision(
             saved.revision += 1
         return result
 
-    monkeypatch.setattr(rule_service, "run_examples", concurrent_edit)
+    monkeypatch.setattr(RdflibRuleSemantics, "run_examples", concurrent_edit)
     response = client.post(f"{URL}/{rule['id']}/test", headers={"If-Match": "1"})
     assert response.status_code == 409, response.text
     assert response.json()["params"]["actual"] == 2
@@ -469,7 +487,9 @@ def test_migration_upgrade_downgrade_replays_without_user_database(
     engine = create_engine(database_url)
     assert "governance_rule" in inspect(engine).get_table_names()
     with Session(engine) as session:
-        rule = rule_service.create_rule(session, RuleCreate(**rule_payload()))
+        rule = rule_service.create_rule(
+            session, RuleCreate(**rule_payload()), semantics=RdflibRuleSemantics()
+        )
         session.commit()
         assert session.scalar(select(Rule.identifier)) == rule.identifier
     with engine.begin() as connection:

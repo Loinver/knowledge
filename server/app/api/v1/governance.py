@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.api.v1.asset_audit_context import audit_asset, audit_created
+from app.api.v1.deps import rule_semantics
 from app.api.v1.governance_common import (
     GovernanceRoute,
     governance_session,
@@ -22,6 +23,7 @@ from app.schemas.governance import (
     RuleTestOut,
 )
 from app.schemas.response import ApiResponse
+from app.semantics.rules import RuleSemantics
 
 router = APIRouter(
     prefix="/governance/rules", tags=["governance"], route_class=GovernanceRoute
@@ -54,9 +56,10 @@ def create_rule_endpoint(
     payload: RuleCreate,
     response: Response,
     session: Session = Depends(governance_session),
+    semantics: RuleSemantics = Depends(rule_semantics),
 ) -> RuleOut:
     with session.begin():
-        rule = rule_service.create_rule(session, payload)
+        rule = rule_service.create_rule(session, payload, semantics=semantics)
         audit_created(session, rule.id)
         result = RuleOut.model_validate(rule)
     response.headers["ETag"] = f'"{result.revision}"'
@@ -80,9 +83,12 @@ def update_rule_endpoint(
     response: Response,
     revision: int = Depends(required_revision),
     session: Session = Depends(governance_session),
+    semantics: RuleSemantics = Depends(rule_semantics),
 ) -> RuleOut:
     with session.begin():
-        rule = rule_service.update_rule(session, rule_id, payload, revision)
+        rule = rule_service.update_rule(
+            session, rule_id, payload, revision, semantics=semantics
+        )
         result = RuleOut.model_validate(rule)
     response.headers["ETag"] = f'"{result.revision}"'
     return result
@@ -104,5 +110,6 @@ def test_rule_endpoint(
     rule_id: int,
     revision: int = Depends(required_revision),
     session: Session = Depends(governance_session),
+    semantics: RuleSemantics = Depends(rule_semantics),
 ) -> RuleTestOut:
-    return rule_service.test_rule(session, rule_id, revision)
+    return rule_service.test_rule(session, rule_id, revision, semantics=semantics)

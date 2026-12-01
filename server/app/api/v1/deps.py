@@ -27,6 +27,8 @@ from app.semantics.ontology_documents import OntologyDocuments
 from app.semantics.rdflib_backend import RdflibBackend
 from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from app.semantics.rdflib_modeling import RdflibModelingSemantics
+from app.semantics.rdflib_rules import RdflibRuleSemantics
+from app.semantics.rules import RuleSemantics
 
 # auto_error=False：缺令牌时自己抛统一错误码，而不是 FastAPI 默认的 403 裸响应。
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -45,6 +47,11 @@ def ontology_documents() -> OntologyDocuments:
 def modeling_semantics() -> ModelingSemantics:
     """候选校验和应用重验使用同一建模能力，领域层不选择执行器。"""
     return RdflibModelingSemantics()
+
+
+def rule_semantics() -> RuleSemantics:
+    """规则保存与试跑的实现由 HTTP 边界选择，领域层只接收能力。"""
+    return RdflibRuleSemantics()
 
 
 def client_ip(request: Request) -> str | None:

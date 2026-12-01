@@ -157,6 +157,13 @@ def violations(source: str, path: Path) -> list[str]:
             "app.semantics.ontology_rdf",
             "app.semantics.ontology_restore",
         )
+    if relative.as_posix() == "domain/rule_service.py":
+        forbidden += (
+            "app.semantics.rdflib_rules",
+            "app.semantics.ontology_rule_validation",
+            "app.semantics.rule_examples",
+            "app.semantics.ontology_rdf",
+        )
     if layer != "semantics":
         forbidden += ("rdflib", "pyshacl", "owlrl")
     errors: list[str] = []
@@ -291,10 +298,40 @@ def test_backend_dependency_direction(path: Path) -> None:
             "domain/validation_service.py",
             "from app.semantics.ontology_validation import check_ontology_consistency",
         ),
+        (
+            "domain/rule_service.py",
+            "from app.semantics.rdflib_rules import RdflibRuleSemantics",
+        ),
+        (
+            "domain/rule_service.py",
+            "from app.semantics.ontology_rule_validation "
+            "import validate_ontology_auto_rules",
+        ),
+        (
+            "domain/rule_service.py",
+            "from app.semantics.rule_examples import inspect_examples, run_examples",
+        ),
+        (
+            "domain/rule_service.py",
+            "from app.semantics import rule_examples as examples\n"
+            "examples.run_examples(payload)",
+        ),
+        (
+            "domain/rule_service.py",
+            "from app.semantics.ontology_rdf import OntologyRdfResource",
+        ),
     ],
 )
 def test_boundary_guard_rejects_reverse_dependencies(module: str, source: str) -> None:
     assert violations(source, APP / module)
+
+
+def test_rule_guard_keeps_unmigrated_extraction_semantics_available() -> None:
+    source = (
+        "from app.semantics.ontology_rule_validation "
+        "import validate_ontology_auto_rules"
+    )
+    assert not violations(source, APP / "domain/extraction_rule_stage.py")
 
 
 def test_session_aliases_do_not_leak_between_functions() -> None:
