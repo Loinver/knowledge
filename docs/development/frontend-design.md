@@ -36,6 +36,22 @@
 
 映射的冻结版本保存字段规则和本体引用，数据源连接由本次预览或运行选择。新会话打开已发布映射时，数据源摘要可以显示“尚未选择”；不能根据历史运行擅自绑定一个连接。
 
+## 组件与异步边界（2026-12-01）
+
+以下维护约定核对 `f60479d` 之后的 P1 改动；本节不沿用下方 2026-11-29 的浏览器验收结果。
+
+共享组件保留两层入口：基础控件和反馈从 `@/components/ui` 导入，表单、搜索、表格组合等从 `@/components/business` 导入。业务组件仍依赖基础控件，基础控件内部不导入业务组件。旧 UI 入口的 12 个业务重导出保留兼容；修改相应能力时迁移调用方，不继续在旧入口增加业务出口，也不批量让页面绕过外观层使用 primitives。
+
+`UiButton` 新调用优先使用 `variant` 表达外观，原有 `type`、`text`、`tertiary`、`quaternary`、`secondary` 属性标记弃用但继续兼容。显式 `variant` 优先，缺省仍为 `outline`；主操作用 `default`，弱操作用 `ghost`，链接用 `link`，危险操作用 `destructive`。旧 `type` 与文本按钮组合还包含语义颜色，迁移时逐个核对，不能机械删除属性。尺寸、`attrType`、表单禁用、loading、插槽和原生事件保持现有契约。
+
+异步读取使用 [useAsyncData](../../web/src/composables/useAsyncData.ts)，保留 `data/error/loading/reload`，另提供 `cause: { code, params } | null`。错误参数保留并通过 [useApiError](../../web/src/composables/useApiError.ts) 的统一码表翻译；未知码保留在兜底提示，无业务码时使用网络错误提示。资源不存在但参数没有 `id` 时使用通用提示，`iri`、`run_id` 等原参数仍留在 `cause`，不伪造标识。读取器不再内置图谱页文案，语言切换会重新翻译当前错误。同步抛错与异步失败走相同路径；切换查询、重新加载和卸载时取消旧读取，迟到结果、错误及 finally 不改变当前读取状态。
+
+读取、写入和草稿分别管理：`useOwnedMutation` 的 owner getter 应包含实际编辑会话身份（对象、修订号或打开代次）；`useDraftGuard` 在异步数据 ready 后建立草稿基线。设计器和映射等复杂页面保留更严格的私有代次与签名保护，不因共享 hook 的存在而删除它们。前端 abort 仅表示不再接受该操作的界面结果，不能当作后端写入已回滚。
+
+设计器的 [ResourcePool](../../web/src/views/ontology/designer/components/ResourcePool.vue) 只接收目录分类、选择、搜索、busy 和冻结状态，以 `select/add/update:search` 向父页表达操作；身份选择器与操作区由父页插槽传入。[useResourcePool](../../web/src/views/ontology/designer/composables/useResourcePool.ts) 只派生目录、筛选和计数。父页继续持有冻结/工作视图、本体与资源身份、修订号和写入编排，画布及历史行为保持原入口。
+
+映射的 [useMappingPreview](../../web/src/views/data-integration/mapping/composables/useMappingPreview.ts) 管理只读编译预览、取消、错误和结果统计。页面提供 mapping、数据源、样本数、草稿签名和选择代次；结果必须同时匹配对象、编辑修订号、发布状态、代次与签名才能接受。保存草稿、发布、运行与离开保护仍由页面负责；同内容保存导致修订号推进时，只允许将原来匹配的预览重新绑定，草稿修改后的旧预览不能用于发布或运行。
+
 ## 维护与验证
 
 本轮人工核对 [41 个路由](../../web/src/router/index.ts)、[菜单与导航身份](../../web/src/layout/navigation/)、共享布局和对应页面。新增正式工作台文案进入两份 locale 的 `workbenchDashboard`，原型 `p` 命名空间不用于正式业务页面。

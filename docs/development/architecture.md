@@ -72,6 +72,17 @@ make check-api
 
 ## 业务不变量
 
+2026-12-01 的 P1 抽取拆分保留 [extraction_service](../../server/app/domain/extraction_service.py) 作为现有 API/任务的兼容入口，实际职责进入同域 [extraction](../../server/app/domain/extraction/) 包：
+
+- `pipeline.py` 负责运行建立、冻结引用、阶段顺序、取消与失败处理。
+- `source_stages.py` 负责源实体、关系、隔离及证据写入，继续使用只读数据源连接器。
+- `publication.py` 负责候选结果发布与历史 current 切换，先清旧指针并 flush，再写新指针。
+- `query.py` 负责运行、结果集、实体、事实和隔离记录读取。
+
+这些函数均使用调用方 Session，事务仍由 HTTP 或任务执行边界提交/回滚；未修改数据库格式、调度执行器、冻结策略或语义规则。取消或失败的候选结果不能替换当前成功结果，调用方回滚同时恢复 current 和证据。故障注入测试应 patch 实际执行的 `extraction.pipeline`、`extraction.source_stages` 或 `extraction.publication`，避免旧 facade 名称的 patch 已不参与运行却使测试空过。
+
+本轮按能力推进，后续仍保留任务 owner/lease/deadline/恢复与 runtime ADR、任务分页迁移、组件 DOM 测试框架的许可试点和认证存储决策。设计器先拆资源池、映射先拆预览生命周期，其余区域随对应能力修改继续拆分，不以目录搬迁代替职责调整。
+
 1. 本体发布冻结成员资源版本，映射发布冻结本体版本；重跑历史运行不能偷偷使用上游当前草稿。
 2. 校验PASS、VIOLATION、NA、NOT_RUN分别表达真实执行结果，缺依赖不能显示通过。
 3. 抽取失败不能移动当前成功结果集；幂等运行、来源追溯与带属性关系身份需保留。
@@ -82,20 +93,34 @@ make check-api
 
 先读[根规则](../../AGENTS.md)和[贡献指南](../../CONTRIBUTING.md)。现有已授权但未提交改动不属于新任务可随意回滚的基线。
 
-| 命令                               | 验证范围                                                 |
-| ---------------------------------- | -------------------------------------------------------- |
-| `make lint`                        | ESLint、vue-tsc、Prettier、Ruff、Mypy、架构边界测试      |
-| `make test`                        | 前端Node测试与后端pytest                                 |
-| `make test-e2e`                    | 隔离API/Vite与Chromium主套件                             |
-| `make test-e2e-ai`                 | 本地模型协议夹具，不验证真实模型效果                     |
-| `make test-e2e-modeling`           | 本体候选确认与草稿应用的专用浏览器套件                   |
-| `make test-e2e-governance`         | 治理与角色专用浏览器套件                                 |
-| `make check-api`                   | OpenAPI生成类型是否漂移                                  |
-| `node scripts/check-i18n-keys.mjs` | 双语key集合是否一致                                      |
-| `pnpm run check:docs`              | 文档链接与锚点；功能登记存在时验证登记路径和路由/API覆盖 |
-| `pnpm run check:docs:staged`       | 检查暂存文档并提示实现影响；无登记时功能覆盖为NOT_RUN    |
+| 命令                                                            | 验证范围                                                 |
+| --------------------------------------------------------------- | -------------------------------------------------------- |
+| `make lint`                                                     | ESLint、vue-tsc、Prettier、Ruff、Mypy、架构边界测试      |
+| `make test`                                                     | 前端Node测试与后端pytest                                 |
+| `make test-e2e`                                                 | 隔离API/Vite与Chromium主套件                             |
+| `make test-e2e-ai`                                              | 本地模型协议夹具，不验证真实模型效果                     |
+| `make test-e2e-modeling`                                        | 本体候选确认与草稿应用的专用浏览器套件                   |
+| `make test-e2e-governance`                                      | 治理与角色专用浏览器套件                                 |
+| `make check-api`                                                | OpenAPI生成类型是否漂移                                  |
+| `pnpm run export:api <文件>`                                    | 离线导出当前 OpenAPI JSON，不执行 lifespan               |
+| `pnpm run check:api:compat --base <基线文件> --head <当前文件>` | 比较本地契约快照，报告有限规则内的破坏和人工复核项       |
+| `node scripts/check-i18n-keys.mjs`                              | 双语key集合是否一致                                      |
+| `pnpm run check:docs`                                           | 文档链接与锚点；功能登记存在时验证登记路径和路由/API覆盖 |
+| `pnpm run check:docs:staged`                                    | 检查暂存文档并提示实现影响；无登记时功能覆盖为NOT_RUN    |
 
-CI当前执行web/server检查，以及main、ai、governance三个E2E入口；modeling专用套件存在本地命令，但没有单独进入当前CI矩阵。不能把本地执行等同远程CI通过。
+CI 配置包含 web/server 检查与 main、ai、governance、modeling 四个独立 E2E 入口，分别保留失败产物。web 任务执行文档链接检查，文档脚本测试随 `test:web` 中的 `test:tools` 一起发现；缺少机读功能登记时仍输出 `NOT_RUN`。后端全量 pytest 会发现迁移一致性与错误码双语测试，不额外用同一测试的重复执行制造覆盖。2026-12-01 本轮仅核对 modeling 的测试发现与配置，未运行 E2E 或远端 CI；本机静态和定向测试不能代替远端工作流通过。
+
+OpenAPI 漂移与兼容检查用途不同。`check:api` 验证当前源码与生成 TypeScript 一致；兼容检查接收两个已导出的本地 JSON，不自行选择目标分支或执行其他版本源码。分别在已确认基线与当前版本的隔离检出中使用 `export:api`，依赖版本需对应各自源码。导出保留 Python 的原始整数精度；不要经 JavaScript 解析、重新序列化后再保存基线。
+
+兼容规则按请求与响应方向分别比较操作、参数、请求体、字段/必填、类型/可空、枚举以及数组和安全数值边界。命名字段增删同时核对附加属性类型约束；开放请求对象新增字段可能收紧原先允许的值，列为人工复核。支持本地 JSON Pointer 引用与递归结构；一般 `allOf`/`oneOf`/联合类型、格式/正则、外部引用和不安全整数等列为人工复核，不自行联网解析。输出 JSON 报告并在标准错误流给摘要：退出码 `0` 仅表示已覆盖范围兼容，`1` 表示检测到破坏，`2` 表示需要人工复核，`3` 表示输入无效。结构相同也不等于已验证服务器行为。该比较器暂保留显式本地入口；进入 CI 前需确定基线选择与人工项处理策略，不能忽略退出码把人工项视为通过。
+
+2026-12-01 P1 本地验证记录：
+
+- `make lint` 通过，包含 192 项架构边界测试；正式前端 761 项、原型 15 项通过。兼容工具补充边界用例后，工具测试单独重跑为 88 项通过（其中兼容比较器 63 项）。
+- 后端全量首次为 1880 项通过、371 个 subtest 通过、1 个新增故障注入测试失败；失败来自夹具对只读连接器包装错误原因的预期不符。修正断言后，抽取、证据、规则、任务和迁移相关 76 项全部通过；没有再次运行后端全量。
+- OpenAPI 生成类型无漂移，与 `f60479d` 导出的 JSON 语义一致。比较器核对 219 个操作，报告 0 个破坏项、210 个人工复核项、0 个输入错误，退出码为 2；这不表示完整兼容性验证通过。
+- 双语 key 和原型隔离检查通过；38 份维护文档的链接检查通过。功能登记缺失，功能/路由/API 自动覆盖检查为 `NOT_RUN`。
+- E2E、真实 PostgreSQL、真实 AI 服务及远端 CI 均未执行；host renderer 的组件测试不覆盖浏览器布局、焦点和弹层行为。
 
 纯文档修改按[文档同步规范](../../.agents/conventions/documentation.md)执行结构、格式和内容核验；变更检查脚本时验证其行为。业务代码修改仍按项目风险与测试规则执行，不以文档检查替代业务测试。
 
