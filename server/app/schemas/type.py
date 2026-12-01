@@ -227,6 +227,15 @@ class EntityTypeStatsOut(BaseModel):
     violation: int = 0
 
 
+class EntityTypePage(BaseModel):
+    """主列表分页；total 是所有筛选完成后的资源总数。"""
+
+    items: list[EntityTypeBrief]
+    total: int
+    page: int
+    page_size: int
+
+
 class TypeRelationUsageOut(BaseModel):
     """该类型参与的一条关系：自己在哪一端，另一端是什么类型。"""
 

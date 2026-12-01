@@ -24,6 +24,7 @@ from app.domain.type_service import (
     update_entity_type,
 )
 from app.models.asset_audit import AssetAuditAction, AssetType
+from app.models.enums import ResourceStatus
 from app.models.resource import ModelResource
 from app.schemas.common import RenameRequest
 from app.schemas.response import ApiResponse
@@ -32,6 +33,7 @@ from app.schemas.type import (
     EntityTypeBrief,
     EntityTypeCreate,
     EntityTypeOut,
+    EntityTypePage,
     EntityTypeStatsOut,
     EntityTypeUpdate,
     EntityTypeUsagesOut,
@@ -99,8 +101,13 @@ def list_types(
     session: Session = Depends(governance_session),
 ) -> list[EntityTypeBrief]:
     items, _total = list_entity_types(session, q, page, page_size, domain_id)
+    return _briefs(session, items, entity_type_violation_iris(session))
+
+
+def _briefs(
+    session: Session, items: list[ModelResource], violation_iris: set[str]
+) -> list[EntityTypeBrief]:
     metrics = entity_type_metrics(session, [item.id for item in items])
-    violation_iris = entity_type_violation_iris(session)
     out: list[EntityTypeBrief] = []
     for item in items:
         brief = EntityTypeBrief.model_validate(item)
@@ -115,6 +122,35 @@ def list_types(
             )
         )
     return out
+
+
+@router.get("/page", response_model=ApiResponse[EntityTypePage])
+def page_types(
+    q: str = Query(""),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    domain_id: int | None = Query(None, ge=1),
+    status: ResourceStatus | None = Query(None),
+    violation_only: bool = Query(False),
+    session: Session = Depends(governance_session),
+) -> EntityTypePage:
+    violation_iris = entity_type_violation_iris(session)
+    items, total = list_entity_types(
+        session,
+        q,
+        page,
+        page_size,
+        domain_id,
+        status=status,
+        violation_only=violation_only,
+        violation_iris=violation_iris,
+    )
+    return EntityTypePage(
+        items=_briefs(session, items, violation_iris),
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get("/stats", response_model=ApiResponse[EntityTypeStatsOut])

@@ -123,7 +123,7 @@ function state() {
     },
     domains: { list: async () => [] },
     entityTypes: {
-      list: async () => [],
+      page: async () => ({ items: [], total: 0, page: 1, page_size: 20 }),
       stats: async () => ({ total: 0, published: 0, draft: 0, violation: 0 }),
     },
   }

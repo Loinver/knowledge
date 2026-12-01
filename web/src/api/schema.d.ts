@@ -963,6 +963,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/entity-types/page': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Page Types */
+    get: operations['page_types_api_v1_entity_types_page_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/entity-types/stats': {
     parameters: {
       query?: never
@@ -3552,6 +3569,23 @@ export interface components {
       message: string
       /** @description 业务数据；无数据时为 null */
       data?: components['schemas']['EntityTypeOut'] | null
+    }
+    /** ApiResponse[EntityTypePage] */
+    ApiResponse_EntityTypePage_: {
+      /**
+       * Code
+       * @description 业务状态码，成功固定为 KG.OK
+       * @default KG.OK
+       */
+      code: string
+      /**
+       * Message
+       * @description 兜底英文消息，界面一律按 code 走 i18n
+       * @default OK
+       */
+      message: string
+      /** @description 业务数据；无数据时为 null */
+      data?: components['schemas']['EntityTypePage'] | null
     }
     /** ApiResponse[EntityTypeStatsOut] */
     ApiResponse_EntityTypeStatsOut_: {
@@ -6536,6 +6570,20 @@ export interface components {
       data_props?: components['schemas']['DataTypePropOut'][]
       /** Parent Ids */
       parent_ids?: number[]
+    }
+    /**
+     * EntityTypePage
+     * @description 主列表分页；total 是所有筛选完成后的资源总数。
+     */
+    EntityTypePage: {
+      /** Items */
+      items: components['schemas']['EntityTypeBrief'][]
+      /** Total */
+      total: number
+      /** Page */
+      page: number
+      /** Page Size */
+      page_size: number
     }
     /**
      * EntityTypeStatsOut
@@ -13059,6 +13107,42 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ApiResponse_EntityTypeOut_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  page_types_api_v1_entity_types_page_get: {
+    parameters: {
+      query?: {
+        q?: string
+        page?: number
+        page_size?: number
+        domain_id?: number | null
+        status?: components['schemas']['ResourceStatus'] | null
+        violation_only?: boolean
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiResponse_EntityTypePage_']
         }
       }
       /** @description Validation Error */

@@ -25,6 +25,7 @@ import {
   UiDrawerContent,
   UiEmpty,
   UiInput,
+  UiPagination,
   UiPopconfirm,
   UiSelect,
   UiSpin,
@@ -51,6 +52,8 @@ const canWrite = computed(() => auth.user?.role === 'ADMIN' || auth.user?.role =
 
 const loading = ref(false)
 const items = ref<EntityTypeBrief[]>([])
+const total = ref<number | undefined>()
+const pageSize = 20
 const loadError = ref('')
 const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const appliedQuery = ref(searchQuery.value)
@@ -61,6 +64,7 @@ const domainsError = ref('')
 const domainsLoading = ref(false)
 const stats = ref<EntityTypeStats | null>(null)
 const removingId = ref<number | null>(null)
+const removeError = ref('')
 const notice = ref('')
 
 /** 空串表示「全部」。统计条本身即筛选入口，不额外占一行控件。 */
@@ -73,10 +77,12 @@ const statusFilter = ref<ResourceStatus | ''>(
 const violationOnly = ref(route.query.violation === '1')
 const domainFilter = ref<number | null>(Number(route.query.domain) || null)
 const view = ref<'table' | 'card'>(route.query.view === 'card' ? 'card' : 'table')
-const page = ref(Math.max(1, Number(route.query.page) || 1))
-const selected = computed(() =>
-  filtered.value.find((item) => item.id === Number(route.query.preview)),
-)
+function queryPage(value: unknown): number {
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 1
+}
+const page = ref(queryPage(route.query.page))
+const selected = computed(() => items.value.find((item) => item.id === Number(route.query.preview)))
 const showPreview = computed({
   get: () => Boolean(selected.value),
   set: (open: boolean) => {
@@ -84,31 +90,96 @@ const showPreview = computed({
   },
 })
 let listController: AbortController | undefined
-onUnmounted(() => listController?.abort())
-watch([appliedQuery, statusFilter, violationOnly, domainFilter, view, page], () => {
-  void router.replace({
-    query: {
-      ...route.query,
-      q: appliedQuery.value || undefined,
-      status: statusFilter.value || undefined,
-      violation: violationOnly.value ? '1' : undefined,
-      domain: domainFilter.value || undefined,
-      view: view.value === 'card' ? 'card' : undefined,
-      page: page.value > 1 ? page.value : undefined,
-    },
-  })
+let listGeneration = 0
+const pageController = new AbortController()
+let applyingRoute = false
+let statsRequest = 0
+let domainsRequest = 0
+const listParams = computed(() => ({
+  q: appliedQuery.value,
+  page: page.value,
+  page_size: pageSize,
+  domain_id: domainFilter.value ?? undefined,
+  status: statusFilter.value || undefined,
+  violation_only: violationOnly.value,
+}))
+const listKey = computed(() => JSON.stringify(listParams.value))
+onUnmounted(() => {
+  pageController.abort()
+  listController?.abort()
 })
+watch(
+  [appliedQuery, statusFilter, violationOnly, domainFilter],
+  () => {
+    if (!applyingRoute) page.value = 1
+  },
+  { flush: 'sync' },
+)
+watch(
+  listKey,
+  () => {
+    listGeneration++
+    listController?.abort()
+    total.value = undefined
+    items.value = []
+    removeError.value = ''
+  },
+  { flush: 'sync' },
+)
+// Vue batches changes from one interaction, including its page reset, into one read.
+watch(listKey, () => void loadList())
+watch([appliedQuery, statusFilter, violationOnly, domainFilter, view, page], () => {
+  const query = {
+    ...route.query,
+    q: appliedQuery.value || undefined,
+    status: statusFilter.value || undefined,
+    violation: violationOnly.value ? '1' : undefined,
+    domain: domainFilter.value || undefined,
+    view: view.value === 'card' ? 'card' : undefined,
+    page: page.value > 1 ? page.value : undefined,
+  }
+  if (
+    Object.entries(query).some(
+      ([key, value]) => String(route.query[key] ?? '') !== String(value ?? ''),
+    )
+  )
+    void router.replace({ query })
+})
+watch(
+  () => route.query,
+  (query) => {
+    applyingRoute = true
+    try {
+      const nextQuery = typeof query.q === 'string' ? query.q : ''
+      if (nextQuery !== appliedQuery.value) {
+        appliedQuery.value = nextQuery
+        searchQuery.value = nextQuery
+      }
+      statusFilter.value = ['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(String(query.status))
+        ? (query.status as ResourceStatus)
+        : ''
+      violationOnly.value = query.violation === '1'
+      domainFilter.value = Number(query.domain) || null
+      view.value = query.view === 'card' ? 'card' : 'table'
+      page.value = queryPage(query.page)
+    } finally {
+      applyingRoute = false
+    }
+  },
+  { flush: 'sync' },
+)
 function preview(id: number) {
   void router.replace({ query: { ...route.query, preview: id } })
 }
 function clearFilters() {
+  const previous = listKey.value
   searchQuery.value = ''
   appliedQuery.value = ''
   statusFilter.value = ''
   violationOnly.value = false
   domainFilter.value = null
   page.value = 1
-  void loadList()
+  if (listKey.value === previous) void loadList()
 }
 
 /** 统计条点击即筛选：三个状态卡与「校验违反」互斥，统一在这里收口。 */
@@ -159,14 +230,6 @@ function displayLabel(row: EntityTypeBrief): string {
   const labels = row.label_i18n ?? {}
   return labels[locale.value]?.trim() || t('enumDictionaries.untranslated')
 }
-
-const filtered = computed(() =>
-  items.value.filter((row) => {
-    if (statusFilter.value && row.status !== statusFilter.value) return false
-    if (violationOnly.value && !row.has_violation) return false
-    return true
-  }),
-)
 
 /** 列表只到分钟；跨天数据看的是「最近改过没有」，不需要秒。 */
 function formatUpdated(value: string | null | undefined): string {
@@ -337,20 +400,24 @@ function goToDetail(id: number) {
 }
 
 async function loadList() {
+  if (pageController.signal.aborted) return
+  listGeneration++
   listController?.abort()
   const controller = new AbortController()
   listController = controller
   loading.value = true
+  total.value = undefined
   loadError.value = ''
   try {
-    const next = await entityTypesApi.list(
-      {
-        q: appliedQuery.value,
-        domain_id: domainFilter.value ?? undefined,
-      },
-      controller.signal,
-    )
-    if (!controller.signal.aborted) items.value = next
+    const next = await entityTypesApi.page(listParams.value, controller.signal)
+    if (controller.signal.aborted) return
+    const lastPage = Math.max(1, Math.ceil(next.total / pageSize))
+    if (page.value > lastPage) {
+      page.value = lastPage
+      return
+    }
+    items.value = next.items
+    total.value = next.total
   } catch (err) {
     if (controller.signal.aborted) return
     // 加载失败静默清空会让用户以为「没有数据」；至少给出可见的错误提示
@@ -367,46 +434,65 @@ async function loadList() {
 
 /** 统计条走库级统计接口，不能拿当前页去数（分页后会失真）。 */
 async function loadStats() {
+  const request = ++statsRequest
   try {
-    stats.value = await entityTypesApi.stats()
+    const next = await entityTypesApi.stats(pageController.signal)
+    if (!pageController.signal.aborted && request === statsRequest) stats.value = next
   } catch {
-    stats.value = null
+    if (!pageController.signal.aborted && request === statsRequest) stats.value = null
   }
 }
 
 async function remove(row: EntityTypeBrief) {
   if (!canDelete(row) || removingId.value !== null) return
   removingId.value = row.id
-  loadError.value = ''
+  removeError.value = ''
   notice.value = ''
+  const previous = listKey.value
+  const owner = listGeneration
   try {
     await entityTypesApi.remove(row.id)
-    notice.value = t('entityType.deleted', { name: displayLabel(row) })
-    await Promise.all([loadList(), loadStats()])
+    if (pageController.signal.aborted) return
+    if (owner === listGeneration)
+      notice.value = t('entityType.deleted', { name: displayLabel(row) })
+    if (
+      owner === listGeneration &&
+      listKey.value === previous &&
+      items.value.length === 1 &&
+      page.value > 1
+    ) {
+      page.value--
+      await loadStats()
+    } else await Promise.all([loadList(), loadStats()])
   } catch (err) {
-    loadError.value = toMessage(err)
+    if (pageController.signal.aborted || owner !== listGeneration) return
+    removeError.value = toMessage(err)
   } finally {
-    removingId.value = null
+    if (!pageController.signal.aborted) removingId.value = null
   }
 }
 
 async function loadDomains() {
+  const request = ++domainsRequest
   domainsLoading.value = true
   domainsError.value = ''
   try {
-    domains.value = await domainsApi.list()
+    const next = await domainsApi.list(undefined, pageController.signal)
+    if (!pageController.signal.aborted && request === domainsRequest) domains.value = next
   } catch (error) {
-    domainsError.value = toMessage(error)
+    if (!pageController.signal.aborted && request === domainsRequest)
+      domainsError.value = toMessage(error)
   } finally {
-    domainsLoading.value = false
+    if (!pageController.signal.aborted && request === domainsRequest) domainsLoading.value = false
   }
 }
 
 async function loadNamespaces() {
   try {
-    namespaces.value = await namespacesApi.list()
+    const next = await namespacesApi.list(pageController.signal)
+    if (!pageController.signal.aborted) namespaces.value = next
   } catch {
-    namespaces.value = []
+    if (!pageController.signal.aborted) namespaces.value = []
   }
 }
 
@@ -449,30 +535,15 @@ onMounted(async () => {
   await Promise.all([loadList(), loadStats(), loadNamespaces(), loadDomains()])
 })
 
-watch([statusFilter, violationOnly, domainFilter], () => {
-  page.value = 1
-})
-watch(domainFilter, () => void loadList())
-watch(
-  () => route.query.q,
-  (value) => {
-    const next = typeof value === 'string' ? value : ''
-    if (next !== appliedQuery.value) {
-      appliedQuery.value = next
-      searchQuery.value = next
-      void loadList()
-    }
-  },
-)
 function submitSearch(query: string) {
+  const previous = listKey.value
+  searchQuery.value = query
   appliedQuery.value = query
   page.value = 1
-  void loadList()
+  if (listKey.value === previous) void loadList()
 }
 function clearSearch() {
-  appliedQuery.value = ''
-  page.value = 1
-  void loadList()
+  submitSearch('')
 }
 
 const createVisible = useDraftGuard(showCreate, () => formData.value)
@@ -490,6 +561,7 @@ const createVisible = useDraftGuard(showCreate, () => formData.value)
     <UiAlert v-if="!canWrite" type="info" class="list-error">{{ t('ui.readonly') }}</UiAlert>
 
     <UiAlert v-if="notice" type="success" role="status">{{ notice }}</UiAlert>
+    <UiAlert v-if="removeError" type="error" role="alert">{{ removeError }}</UiAlert>
 
     <!-- 统计条：本身就是筛选入口，点击即过滤。数值取库级统计，不受分页影响 -->
     <div class="ledger-workspace" :class="{ 'has-selection': selected }">
@@ -526,10 +598,7 @@ const createVisible = useDraftGuard(showCreate, () => formData.value)
           </SearchPanel>
         </template>
         <template #summary>
-          <TableToolbar
-            :total="loading || loadError ? undefined : filtered.length"
-            :loading="loading"
-          />
+          <TableToolbar :total="loading || loadError ? undefined : total" :loading="loading" />
         </template>
 
         <UiSpin :show="loading" :aria-busy="loading" :description="t('ui.loading')">
@@ -539,14 +608,16 @@ const createVisible = useDraftGuard(showCreate, () => formData.value)
           </UiAlert>
           <div v-else-if="view === 'table'">
             <SearchTable
-              mode="local"
+              v-model:page="page"
+              mode="remote"
               :searchable="false"
               :columns="columns"
-              :rows="filtered"
+              :rows="items"
+              :total="total"
+              :page-size="pageSize"
               :loading="loading"
               :bordered="false"
               size="small"
-              :pagination="{ page, pageSize: 20, onChange: (value: number) => (page = value) }"
               :scroll-x="740"
               :selection="selected ? [selected.id] : []"
               :row-key="(row: EntityTypeBrief) => row.id"
@@ -570,9 +641,9 @@ const createVisible = useDraftGuard(showCreate, () => formData.value)
           </div>
 
           <!-- 卡片视图：同一份数据换一种扫读方式，IRI 仍然可见 -->
-          <div v-else-if="filtered.length" class="cards">
+          <div v-else-if="items.length" class="cards">
             <button
-              v-for="row in filtered"
+              v-for="row in items"
               :key="row.id"
               type="button"
               class="type-card"
@@ -597,6 +668,13 @@ const createVisible = useDraftGuard(showCreate, () => formData.value)
           <div v-else class="card empty-card">
             <UiEmpty v-if="!loading" :description="t('ui.emptyFiltered')" />
           </div>
+          <UiPagination
+            v-if="view === 'card'"
+            v-model:page="page"
+            :page-size="pageSize"
+            :total="loading || loadError ? undefined : total"
+            :disabled="loading || !!loadError || total === undefined"
+          />
         </UiSpin>
       </ListPanel>
       <AssetInspector
