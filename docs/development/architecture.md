@@ -107,6 +107,8 @@ make check-api
 
 BE-04 的职责收敛将嵌入索引身份策略放入 [knowledge_embedding](../../server/app/domain/knowledge_embedding.py)，知识库写入与检索共同使用；核心层只根据已解析端点创建客户端。版本摘要算法和既有索引值保持，凭据轮转不触发重建，端点、模型或显式版本变化仍使旧索引失配。IRI 纯词法工具归入 [core/iri](../../server/app/core/iri.py)，原 `app.iri` 保留公开名称的兼容重导出。治理路由继续使用 `governance_session` 依赖入口，但会话创建和关闭仅由 `get_session` 拥有，去除重复关闭；事务提交仍属于原HTTP边界。相关验证覆盖固定历史摘要、调用方行为、兼容入口以及成功/异常请求只关闭一次，没有改变持久化格式或对外API。
 
+QA-04随后将本轮实际触及的 `test_m1_entity_type.py`、`test_m3_rule_derivation_stages.py` 按能力更名为 [test_entity_types.py](../../server/tests/test_entity_types.py)、[test_extraction_rule_stages.py](../../server/tests/test_extraction_rule_stages.py)，保留同目录fixture和原文件全部内容，更新历史记录中的有效链接。27个用例的发现集合在文件名归一化后完全一致，新路径27项通过且无告警；未批量迁移其他里程碑测试。
+
 该批租约改动以 `67f3769` 为基线：新增9项归属测试、43项已有任务生命周期/容量/抽取/迁移回归、201项架构与错误码检查通过；Ruff和Mypy通过。首次测试发现SQLite朴素时间与带时区时间在ORM会话同步时比较失败，改为数据库条件匹配后定向重跑通过。已有抽取测试夹具在删表后留下调度轮询告警，属于后续测试资源清理项；不把退出码通过描述成零告警。未执行E2E、真实PostgreSQL或远端CI。
 
 设计器新增 [ValidationPanel](../../web/src/views/ontology/designer/components/ValidationPanel.vue)，只负责报告四态、摘要、加载/错误和关闭事件；父页继续持有校验请求、目标身份、修订和冻结版本。映射新增 [MappingSourcePanel](../../web/src/views/data-integration/mapping/components/MappingSourcePanel.vue)，只消费来源/快照/忙碌/权限属性并发出选择与采集事件，父页保留来源切换、采集、预览归属、保存发布和运行编排。样式随对应展示区域移动，保留主题变量和窄屏规则。
