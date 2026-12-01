@@ -105,11 +105,15 @@ make check-api
 
 该A08批次核心276项（SQLAlchemy SAWarning按错误处理）与其他17个直接调用模块431项通过，Mypy及生成类型检查通过。QA-04同步把本轮触及的 `test_m1_validation.py` 更名为 [test_ontology_validation.py](../../server/tests/test_ontology_validation.py)：归一化文件名后的15个用例发现集合一致，新路径15项重跑通过；原断言保留。TestClient及RDF JSON-LD解析器的依赖弃用告警未屏蔽，真实PostgreSQL与浏览器E2E仍未执行。
 
-规则库保存与试跑继续通过 [RuleSemantics](../../server/app/semantics/rules.py) 接收规则检查、正反例执行和冻结本体规则校验能力，HTTP依赖选择 [RdflibRuleSemantics](../../server/app/semantics/rdflib_rules.py)。领域层保留版本检查、唯一当前发布本体的选择、冻结资源加载和执行后的修订重验；适配器沿用原有离线限时执行器，校验结果模型移至能力模块，原执行器保留兼容重导出。能力参数和返回值不含Session，不新增引擎或会话所有权；共享模型的既有导入链仍会登记ORM及加载部分语义依赖，尚未完成全链路轻量导入治理。该规则库批次未改抽取流水线；后续接入情况见下段。
+规则库保存与试跑继续通过 [RuleSemantics](../../server/app/semantics/rules.py) 接收规则检查、正反例执行和冻结本体规则校验能力，HTTP依赖选择 [RdflibRuleSemantics](../../server/app/semantics/rdflib_rules.py)。领域层保留版本检查、唯一当前发布本体的选择、冻结资源加载和执行后的修订重验；适配器沿用原有离线限时执行器，校验结果模型移至能力模块，原执行器保留兼容重导出。能力参数和返回值不含Session，不新增引擎或会话所有权；共享模型仍登记ORM元数据；后续已隔离RDF重依赖和数据库引擎创建，见下述P2记录。该规则库批次未改抽取流水线；后续接入情况见下段。
 
 2026-12-01 抽取流水线及规则阶段改为必传同一 `RuleSemantics`，领域层不再直接调用具体本体规则执行器，文档值模型从 `ontology_documents` 导入。同步HTTP路由通过依赖注入接收能力；lifespan及任务懒注册边界提供后台能力，每个Engine保留首次注册的实例，worker显式使用该实例，完整停机后重新启动才可替换。冻结快照选择、租约、取消、事务、发布和水位归属不变，运行时仍保留原领域模块中的限定豁免。
 
 该抽取批次421项定向测试通过并获独立复核；包含真实同步HTTP override、后台实例传递与首次注册保持、冻结输入、NOT_RUN和失败保护。Ruff、Mypy及类型漂移检查通过。未执行迁移、真实数据库、E2E或远端CI。
+
+2026-12-01 P2 将声明式基类放入 [core/model_base.py](../../server/app/core/model_base.py)，ORM与Alembic只从该模块获取Base；原 `core.db.Base` 保留同一对象的兼容重导出。语义包通过按需导出保留旧 `RdflibBackend` 入口，导入接口和值模型不加载rdflib/pyshacl/owlrl，不读取数据库配置、不创建Engine/Session或启动线程。`app.models` 的自动注册与公开导出保持，仍会加载SQLAlchemy映射；本批未声称消除所有模型导入成本，也未改变应用启动时的连接工厂。
+
+新进程导入、兼容后端、模型完整注册和Alembic环境8项检查通过；连同语义往返、规则能力、lifespan和架构检查共287项通过，保留4条第三方弃用告警。独立复核比较54张表、54个mapper、59项公开导出，以及SQLite/PostgreSQL建表和索引DDL，改前改后一致；另以隔离内存SQLite和QueuePool验证2项连接归还断言。Alembic环境检查mock迁移入口，未执行真实迁移或真实数据库；Ruff、Mypy、生成契约检查通过。
 
 该批规则库、语义注入、冻结规则、实体重命名及架构守卫首次执行316项，315项通过、1项新增导入检查失败。该检查错误地禁止共享模型已有的依赖加载，随后改为核对能力新增的依赖与资源所有权，22项HTTP及边界回归重跑全部通过；另外两个直接消费兼容结果模型的执行器/抽取语义模块67项通过。9个领域函数在归一化注入参数后AST一致，原4个测试模块的169条断言保持。QA-04同步将 `test_m4_rules.py` 更名为 [test_governance_rules.py](../../server/tests/test_governance_rules.py)，归一化文件名后的49个用例发现集合一致。Mypy、Ruff和生成类型漂移检查通过；两条TestClient依赖弃用告警保留，未执行真实PostgreSQL、浏览器E2E或远程CI。
 

@@ -18,7 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
 
-from app.core.db import Base
+from app.core.model_base import Base
 
 
 class Rule(Base):
