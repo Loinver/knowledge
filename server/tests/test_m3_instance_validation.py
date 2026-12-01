@@ -37,6 +37,8 @@ from app.models.validation import ValidationReport
 from app.schemas.enum_dictionary import EnumDictionaryInput
 from app.schemas.ontology import OntologyRefAdd
 from app.schemas.type import DataTypePropCreate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select
@@ -125,7 +127,9 @@ def _seed(db: Session) -> dict:
     for res in [employee, enterprise, name_prop, works_for]:
         publish_resource(db, res)
         db.add(OntologyResourceRef(ontology_id=onto.id, resource_id=res.id))
-    publish_ontology(db, onto)
+    publish_ontology(
+        db, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     mapping = Mapping(name="inst-val", ontology_id=onto.id)
     db.add(mapping)
     db.flush()
@@ -349,7 +353,15 @@ def test_historical_graph_uses_mapping_ontology_version(session: Session) -> Non
     assert ref is not None
     remove_ref(session, h["onto"].id, ref.id)
     assert _report_content(run_instance_validation(session, graph.id)) == before
-    assert publish_ontology(session, h["onto"]) == 2
+    assert (
+        publish_ontology(
+            session,
+            h["onto"],
+            documents=RdflibOntologyDocuments(),
+            backend=RdflibBackend(),
+        )
+        == 2
+    )
     assert h["revision"].onto_version == 1
     assert _report_content(run_instance_validation(session, graph.id)) == before
 
@@ -403,7 +415,9 @@ def _structured_seed(session: Session) -> dict:
     relation.status = ResourceStatus.DRAFT
     relation.definition_i18n = None
     publish_resource(session, relation)
-    h["revision"].onto_version = publish_ontology(session, h["onto"])
+    h["revision"].onto_version = publish_ontology(
+        session, h["onto"], documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.flush()
     return {**h, "dictionary": dictionary, "association": association}
 
@@ -526,7 +540,9 @@ def test_i03_validates_frozen_datatype_values(
         [DataTypePropCreate(name="value", datatype=datatype, nullable=False)],
     )
     publish_resource(session, employee)
-    h["revision"].onto_version = publish_ontology(session, h["onto"])
+    h["revision"].onto_version = publish_ontology(
+        session, h["onto"], documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     _add_entity(
         session, h["graph"], f"{NS}Employee/1", f"{NS}Employee", {"value": value}
     )
@@ -583,7 +599,9 @@ def test_i03_enforces_frozen_cardinality_and_range(
         ],
     )
     frozen = publish_resource(session, employee)
-    h["revision"].onto_version = publish_ontology(session, h["onto"])
+    h["revision"].onto_version = publish_ontology(
+        session, h["onto"], documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     original = frozen.payload["datatype_props"][0]
     assert original["source_clause_ref"] == "example 1.2"
     employee.status = ResourceStatus.DRAFT
@@ -747,7 +765,9 @@ def test_incomplete_owner_properties_never_use_same_named_legacy_property(
         ],
     )
     frozen = publish_resource(session, employee)
-    h["revision"].onto_version = publish_ontology(session, h["onto"])
+    h["revision"].onto_version = publish_ontology(
+        session, h["onto"], documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     graph = h["graph"]
     _add_entity(session, graph, f"{NS}Employee/1", employee.iri, {"name": "Alice"})
     session.flush()
@@ -781,7 +801,9 @@ def test_incomplete_owner_properties_never_use_same_named_legacy_property(
         run_instance_validation(session, graph.id)
     assert exc.value.code == ErrorCode.VALIDATION_VIOLATION
     with pytest.raises(KGError) as exc:
-        run_ontology_validation(session, h["onto"].id)
+        run_ontology_validation(
+            session, h["onto"].id, documents=RdflibOntologyDocuments()
+        )
     assert exc.value.code == ErrorCode.VALIDATION_VIOLATION
     assert (
         session.scalar(select(func.count()).select_from(ValidationReport))

@@ -41,6 +41,7 @@ from app.schemas.ontology import (
     OntologyUpdate,
 )
 from app.semantics.backend import SemanticBackend
+from app.semantics.ontology_documents import OntologyDocuments
 
 
 def create_ontology(session: Session, payload: OntologyCreate) -> Ontology:
@@ -524,7 +525,8 @@ def publish_ontology(
     onto: Ontology,
     if_edit_match: int | None = None,
     *,
-    backend: SemanticBackend | None = None,
+    backend: SemanticBackend,
+    documents: OntologyDocuments,
 ) -> int:
     """发布本体：冻结全部成员资源的版本号到 resource_versions 快照。
 
@@ -641,7 +643,7 @@ def publish_ontology(
     )
     # 验证的就是此次冻结输入，不消费旧发布报告，也不提前移动发布指针。
     context = frozen_context(session, onto, rev)
-    report = validate_context(session, context, backend=backend, local_reasoner=True)
+    report = validate_context(session, context, backend=backend, documents=documents)
     require_publishable_report(report)
     rev.metadata_snapshot["governance"]["validation"] = {
         "report_id": report.id,

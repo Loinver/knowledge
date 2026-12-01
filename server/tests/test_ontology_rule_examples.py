@@ -18,6 +18,8 @@ from app.models.governance import Rule
 from app.schemas.governance import RuleCreate
 from app.schemas.ontology import OntologyCreate
 from app.schemas.type import EntityTypeCreate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -81,7 +83,12 @@ def seed(session: Session, *, linked: bool = True, count: int = 1) -> Rule:
                 )
             )
             session.flush()
-            publish_ontology(session, ontology)
+            publish_ontology(
+                session,
+                ontology,
+                documents=RdflibOntologyDocuments(),
+                backend=RdflibBackend(),
+            )
     return rule
 
 

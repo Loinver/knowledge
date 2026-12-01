@@ -42,6 +42,8 @@ from app.schemas.relation import (
     RelationTypeCreate,
 )
 from app.schemas.type import DataTypePropCreate, EntityTypeCreate, EntityTypeUpdate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, event, select, update
@@ -115,7 +117,9 @@ def _publish(
             rule_ids=[rule.id],
         ),
     )
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     return onto, resource, rule
 
@@ -188,7 +192,9 @@ def test_current_edits_and_republish_preserve_old_resource_and_rule(
         .where(OntologyRuleRef.ontology_id == onto.id)
         .values(pinned_revision=2)
     )
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
 
     assert get_revision_resource(session, onto.id, 1, resource.id) == before_resource
@@ -211,7 +217,9 @@ def test_explicit_resource_pin_uses_older_revision(session: Session) -> None:
         .where(OntologyResourceRef.ontology_id == onto.id)
         .values(pinned_revision=1)
     )
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     detail = get_revision_resource(session, onto.id, 2, resource.id)
     assert detail.revision == 1
@@ -306,7 +314,9 @@ def test_stale_rule_pin_rejects_publish_and_preserves_history(session: Session) 
         writer.commit()
     assert rule.revision == 1
     with pytest.raises(KGError) as caught:
-        publish_ontology(session, onto)
+        publish_ontology(
+            session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+        )
     assert caught.value.code == ErrorCode.REVISION_CONFLICT
     assert caught.value.params == {"rule_id": rule.id, "expected": 1, "actual": 2}
     session.rollback()
@@ -453,7 +463,9 @@ def test_relation_snapshot_retains_cardinalities_roles_and_owl(
     )
     publish_resource(session, relation)
     session.add(OntologyResourceRef(ontology_id=onto.id, resource_id=relation.id))
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     snapshot = get_revision_resource(session, onto.id, 2, relation.id).snapshot
     assert snapshot.object_prop is not None and snapshot.owl is not None

@@ -34,6 +34,8 @@ from app.schemas.ontology_modeling import ModelingCreate
 from app.schemas.ontology_modeling_candidate import OntologyCandidate
 from app.schemas.relation import EndpointSpec, OwlFeatures, RelationTypeCreate
 from app.schemas.type import DataTypePropCreate, EntityTypeCreate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from app.semantics.rdflib_modeling import RdflibModelingSemantics
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
@@ -137,7 +139,9 @@ def _published(session: Session, datatype: str = "integer") -> FrozenModel:
             ref_resource_ids=[owner.id, child.id, target.id, forward.id, backward.id],
         ),
     )
-    publish_ontology(session, ontology)
+    publish_ontology(
+        session, ontology, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     # Represent explicit published member pins, including the inherited owner.
     for ref in session.scalars(
         select(OntologyResourceRef).where(

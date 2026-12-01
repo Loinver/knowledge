@@ -30,6 +30,8 @@ from app.models.validation import ValidationReport, ValidationResult
 from app.schemas.ontology import OntologyCreate
 from app.schemas.relation import CardinalitySpec, EndpointSpec, RelationTypeCreate
 from app.schemas.type import DataTypePropCreate, EntityTypeCreate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
@@ -119,7 +121,9 @@ def _seed(
             ref_resource_ids=[grandchild.id, range_child.id, relation.id],
         ),
     )
-    publish_ontology(session, ontology)
+    publish_ontology(
+        session, ontology, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     mapping = Mapping(name="InstanceConstraints", ontology_id=ontology.id)
     session.add(mapping)
     session.flush()

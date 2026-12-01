@@ -27,6 +27,8 @@ from app.schemas.ontology import (
     OntologyUpdate,
 )
 from app.schemas.type import EntityTypeCreate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -108,7 +110,9 @@ def test_add_nonexistent_ref_rejected(session):
 
 def test_publish_freezes_resource_versions(session, published_type):
     onto = _make_ontology(session, ref_ids=[published_type.id])
-    rev = publish_ontology(session, onto)
+    rev = publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     assert rev == 1
     assert onto.status == ResourceStatus.PUBLISHED
@@ -134,7 +138,9 @@ def test_publish_blocks_unpublished_member(session, ns):
     )
     onto = _make_ontology(session, ref_ids=[res.id])
     with pytest.raises(KGError) as exc:
-        publish_ontology(session, onto)
+        publish_ontology(
+            session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+        )
     assert exc.value.code == ErrorCode.VALIDATION_VIOLATION
 
 

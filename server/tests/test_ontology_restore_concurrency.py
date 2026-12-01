@@ -20,6 +20,7 @@ from app.schemas.ontology import OntologyCreate
 from app.schemas.ontology_import import ImportFormat
 from app.schemas.ontology_restore import OntologyRestorePreview, OntologyRestoreRequest
 from app.semantics.ontology_documents import OntologyDocuments, RestoreDocument
+from app.semantics.rdflib_backend import RdflibBackend
 from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from sqlalchemy import Engine, create_engine, func, select, text
 from sqlalchemy.exc import OperationalError
@@ -74,6 +75,7 @@ def competing_write(
                         session,
                         OntologyRestoreRequest.model_validate(payload),
                         documents=RdflibOntologyDocuments(),
+                        backend=RdflibBackend(),
                     )
                 session.commit()
                 result.send(("committed", ""))
@@ -147,7 +149,10 @@ def test_writer_cannot_commit_between_restore_recheck_and_api_commit(
     )
     with Session(engine) as session:
         restored = restore_ontology(
-            session, payload, documents=RdflibOntologyDocuments()
+            session,
+            payload,
+            documents=RdflibOntologyDocuments(),
+            backend=RdflibBackend(),
         )
         # The service neither commits nor releases its lock on return.
         outcomes.append(run_competitor(engine, mode, other))
@@ -186,7 +191,12 @@ def test_restore_rechecks_a_competing_commit_since_preview(
     assert run_competitor(engine, mode, payload) == ("committed", "")
     with Session(engine) as session:
         with pytest.raises(KGError) as caught:
-            restore_ontology(session, payload, documents=RdflibOntologyDocuments())
+            restore_ontology(
+                session,
+                payload,
+                documents=RdflibOntologyDocuments(),
+                backend=RdflibBackend(),
+            )
         session.rollback()
         assert str(caught.value.code) == "KG.REVISION_CONFLICT"
         assert session.scalar(select(func.count()).select_from(ModelResource)) == 0

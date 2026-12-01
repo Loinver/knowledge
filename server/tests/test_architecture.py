@@ -34,6 +34,7 @@ FORBIDDEN = {
         "app.semantics.rdflib_modeling",
         "app.semantics.ontology_modeling",
         "app.semantics.ontology_modeling_validation",
+        "app.semantics.ontology_validation",
     ),
     "connectors": ("app.api", "app.domain", "app.models", "app.core.db"),
     "semantics": ("app.api", "app.domain", "app.core.db", "sqlalchemy"),
@@ -150,6 +151,7 @@ def violations(source: str, path: Path) -> list[str]:
         "domain/ontology_import_service.py",
         "domain/ontology_export_service.py",
         "domain/ontology_restore_service.py",
+        "domain/validation_service.py",
     }:
         forbidden += (
             "app.semantics.ontology_rdf",
@@ -280,6 +282,14 @@ def test_backend_dependency_direction(path: Path) -> None:
         (
             "domain/ontology_restore_service.py",
             "from app.semantics.ontology_restore import parse_restore_document",
+        ),
+        (
+            "domain/validation_service.py",
+            "from app.semantics.ontology_rdf import serialize_ontology_rdf",
+        ),
+        (
+            "domain/validation_service.py",
+            "from app.semantics.ontology_validation import check_ontology_consistency",
         ),
     ],
 )

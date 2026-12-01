@@ -228,9 +228,12 @@ def publish_onto_endpoint(
     if_edit_match: int | None = Header(None, ge=0),
     session: Session = Depends(get_session),
     backend: SemanticBackend = Depends(semantic_backend),
+    documents: OntologyDocuments = Depends(ontology_documents),
 ) -> OntologyPublishOut:
     onto = get_ontology(session, ontology_id)
-    revision = publish_ontology(session, onto, if_edit_match, backend=backend)
+    revision = publish_ontology(
+        session, onto, if_edit_match, backend=backend, documents=documents
+    )
     edit_revision = onto.edit_revision
     session.commit()
     return OntologyPublishOut(revision=revision, edit_revision=edit_revision)

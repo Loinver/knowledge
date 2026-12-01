@@ -36,6 +36,7 @@ from app.models.extraction import (
 )
 from app.models.governance import Rule
 from app.models.resource import ModelResource, Namespace, ResourceRevision
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -526,7 +527,9 @@ def test_a05_flags_rule_drift_and_a06_flags_missing_template_members(
     onto.template_id = template.id
     session.flush()
 
-    report = run_ontology_validation(session, onto.id, target="WORKING")
+    report = run_ontology_validation(
+        session, onto.id, target="WORKING", documents=RdflibOntologyDocuments()
+    )
     session.commit()
     states = {c.check_code: c.state for c in report.results}
     assert states["A05"] == "VIOLATION"

@@ -59,6 +59,7 @@ from app.semantics.ontology_rdf import (
     serialize_ontology_rdf,
 )
 from app.semantics.ontology_restore import parse_restore_document
+from app.semantics.rdflib_backend import RdflibBackend
 from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -775,7 +776,9 @@ def test_ontology_synonyms_digest_freeze_export_and_restore(
             }
         ),
     )
-    publish_ontology(session, ontology)
+    publish_ontology(
+        session, ontology, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     ontology.synonyms = []
     session.commit()
@@ -804,6 +807,7 @@ def test_ontology_synonyms_digest_freeze_export_and_restore(
                     preview_digest=preview.preview_digest,
                 ),
                 documents=RdflibOntologyDocuments(),
+                backend=RdflibBackend(),
             )
             destination.commit()
             roundtrip = parse_restore_document(

@@ -7,7 +7,7 @@ import json
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import semantic_backend
+from app.api.v1.deps import ontology_documents, semantic_backend
 from app.core.db import get_session
 from app.domain.instance_validation_service import run_instance_validation
 from app.domain.validation_service import get_validation_report, run_ontology_validation
@@ -20,6 +20,7 @@ from app.schemas.validation import (
     ValidationResultOut,
 )
 from app.semantics.backend import SemanticBackend
+from app.semantics.ontology_documents import OntologyDocuments
 from app.semantics.validation_rdf import serialize_validation_report
 
 router = APIRouter(prefix="/validation", tags=["validation"])
@@ -54,9 +55,15 @@ def validate_ontology(
     revision: int | None = Query(None, ge=1),
     session: Session = Depends(get_session),
     backend: SemanticBackend = Depends(semantic_backend),
+    documents: OntologyDocuments = Depends(ontology_documents),
 ) -> ValidationReportOut:
     report = run_ontology_validation(
-        session, ontology_id, backend=backend, target=target, revision=revision
+        session,
+        ontology_id,
+        backend=backend,
+        documents=documents,
+        target=target,
+        revision=revision,
     )
     session.commit()
     return _report_out(report)

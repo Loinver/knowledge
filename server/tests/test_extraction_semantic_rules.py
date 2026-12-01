@@ -15,6 +15,8 @@ from app.models.domain import OntologyRevision, OntologyRuleRef
 from app.models.enums import ValidationState
 from app.models.extraction import DerivedEdge, ExtractionRun, FactEvidence, Quarantine
 from app.models.governance import Rule
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -74,7 +76,12 @@ def _rule(
             ontology_id=scenario.ontology.id, rule_id=rule.id, pinned_revision=1
         )
     )
-    revision = publish_ontology(session, scenario.ontology)
+    revision = publish_ontology(
+        session,
+        scenario.ontology,
+        documents=RdflibOntologyDocuments(),
+        backend=RdflibBackend(),
+    )
     run = session.get(ExtractionRun, scenario.graph.run_id)
     assert run is not None
     mapping = session.get(MappingRevision, run.mapping_revision_id)

@@ -49,6 +49,8 @@ from app.schemas.mapping import (
 )
 from app.schemas.ontology import OntologyCreate
 from app.schemas.type import DataTypePropCreate, EntityTypeCreate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -184,7 +186,9 @@ def _setup_onto(
             ref_resource_ids=resources,
         ),
     )
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     return onto
 
 

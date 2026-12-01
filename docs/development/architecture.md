@@ -97,6 +97,10 @@ make check-api
 
 该建模适配批次的API、应用、固定上下文、隔离执行器、计划编译和架构守卫共379项定向测试通过；Mypy、Ruff、生成类型漂移及文档链接检查通过。两条TestClient依赖弃用告警保留。没有执行E2E、真实PostgreSQL或远程CI，功能登记缺失的覆盖检查仍为NOT_RUN。
 
+随后以 `f34b59e` 为基线收敛本体A08校验：领域层复用 `OntologyDocuments.serialize` 和 `SemanticBackend.check_consistency`，发布及完整恢复必须显式接收两项能力，HTTP入口选择既有实现；移除内部隐式创建推理器的入口。工作校验缺少推理器仍返回NOT_RUN，发布使用本次冻结输入，必需项NOT_RUN/VIOLATION继续阻断发布。序列化失败的原有四态映射、版本冻结、锁顺序和调用方事务保持。HTTP回归覆盖成功、违反、未执行、能力缺失及序列化失败；完整恢复缺少推理器时，已创建资产与校验报告全部回滚。
+
+该A08批次核心276项（SQLAlchemy SAWarning按错误处理）与其他17个直接调用模块431项通过，Mypy及生成类型检查通过。QA-04同步把本轮触及的 `test_m1_validation.py` 更名为 [test_ontology_validation.py](../../server/tests/test_ontology_validation.py)：归一化文件名后的15个用例发现集合一致，新路径15项重跑通过；原断言保留。TestClient及RDF JSON-LD解析器的依赖弃用告警未屏蔽，真实PostgreSQL与浏览器E2E仍未执行。
+
 BE-04 的职责收敛将嵌入索引身份策略放入 [knowledge_embedding](../../server/app/domain/knowledge_embedding.py)，知识库写入与检索共同使用；核心层只根据已解析端点创建客户端。版本摘要算法和既有索引值保持，凭据轮转不触发重建，端点、模型或显式版本变化仍使旧索引失配。IRI 纯词法工具归入 [core/iri](../../server/app/core/iri.py)，原 `app.iri` 保留公开名称的兼容重导出。治理路由继续使用 `governance_session` 依赖入口，但会话创建和关闭仅由 `get_session` 拥有，去除重复关闭；事务提交仍属于原HTTP边界。相关验证覆盖固定历史摘要、调用方行为、兼容入口以及成功/异常请求只关闭一次，没有改变持久化格式或对外API。
 
 该批租约改动以 `67f3769` 为基线：新增9项归属测试、43项已有任务生命周期/容量/抽取/迁移回归、201项架构与错误码检查通过；Ruff和Mypy通过。首次测试发现SQLite朴素时间与带时区时间在ORM会话同步时比较失败，改为数据库条件匹配后定向重跑通过。已有抽取测试夹具在删表后留下调度轮询告警，属于后续测试资源清理项；不把退出码通过描述成零告警。未执行E2E、真实PostgreSQL或远端CI。

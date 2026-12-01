@@ -26,6 +26,8 @@ from app.schemas.ontology import OntologyCreate, OntologyRefAdd
 from app.schemas.type import EntityTypeCreate
 from app.semantics.backend import SemanticBackend
 from app.semantics.backend import ValidationReport as SemanticValidationReport
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -78,7 +80,9 @@ def test_validation_all_pass_for_clean_ontology(session, published_type):
     onto = _make_ontology(session)
     add_ref(session, onto.id, OntologyRefAdd(resource_id=published_type.id))
     session.commit()
-    report = run_ontology_validation(session, onto.id)
+    report = run_ontology_validation(
+        session, onto.id, documents=RdflibOntologyDocuments()
+    )
     session.commit()
     results = list(
         session.execute(
@@ -106,9 +110,13 @@ def test_a08_not_run_never_pass(session, published_type):
     """已发布本体但无推理器 → A08 NOT_RUN，绝不被当 PASS。"""
     onto = _make_ontology(session)
     add_ref(session, onto.id, OntologyRefAdd(resource_id=published_type.id))
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
-    report = run_ontology_validation(session, onto.id)
+    report = run_ontology_validation(
+        session, onto.id, documents=RdflibOntologyDocuments()
+    )
     session.commit()
     results = list(
         session.execute(
@@ -130,7 +138,9 @@ def test_a08_unpublished_ontology_is_executed(
     backend.check_consistency.return_value = SemanticValidationReport(
         state=ValidationState.PASS, conforms=True, results_text="executed draft"
     )
-    report = run_ontology_validation(session, onto.id, backend=backend)
+    report = run_ontology_validation(
+        session, onto.id, backend=backend, documents=RdflibOntologyDocuments()
+    )
     a08 = next(result for result in report.results if result.check_code == "A08")
     assert a08.state == ValidationState.PASS
     assert a08.message == "executed draft"
@@ -143,7 +153,9 @@ def test_a08_runs_real_consistency_check(
     """A08 在有推理器时真实执行：引擎结论原样进四态，绝不改写。"""
     onto = _make_ontology(session)
     add_ref(session, onto.id, OntologyRefAdd(resource_id=published_type.id))
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     backend = Mock(spec=SemanticBackend)
     backend.has_full_reasoner.return_value = True
@@ -153,7 +165,9 @@ def test_a08_runs_real_consistency_check(
         results_text="owlrl OWL 2 RL consistency: 1 inconsistency(ies)",
         raw={"errors": ["Disjoint classes A and B have a common individual i"]},
     )
-    report = run_ontology_validation(session, onto.id, backend=backend)
+    report = run_ontology_validation(
+        session, onto.id, backend=backend, documents=RdflibOntologyDocuments()
+    )
     a08 = next(result for result in report.results if result.check_code == "A08")
     assert a08.state == ValidationState.VIOLATION
     assert a08.detail is not None
@@ -166,9 +180,13 @@ def test_a08_not_run_without_reasoner(
 ) -> None:
     onto = _make_ontology(session)
     add_ref(session, onto.id, OntologyRefAdd(resource_id=published_type.id))
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
-    report = run_ontology_validation(session, onto.id, backend=None)
+    report = run_ontology_validation(
+        session, onto.id, backend=None, documents=RdflibOntologyDocuments()
+    )
     a08 = next(result for result in report.results if result.check_code == "A08")
     assert a08.state == ValidationState.NOT_RUN
     assert a08.message == "consistency reasoner not available"
@@ -188,7 +206,9 @@ def test_a02_violation_missing_zh_label(session, ns):
     onto = _make_ontology(session)
     add_ref(session, onto.id, OntologyRefAdd(resource_id=res.id))
     session.commit()
-    report = run_ontology_validation(session, onto.id)
+    report = run_ontology_validation(
+        session, onto.id, documents=RdflibOntologyDocuments()
+    )
     session.commit()
     results = list(
         session.execute(
@@ -218,7 +238,9 @@ def test_a07_violation_missing_namespace(session):
     session.flush()
     session.add(OntologyResourceRef(ontology_id=onto.id, resource_id=res.id))
     session.commit()
-    report = run_ontology_validation(session, onto.id)
+    report = run_ontology_validation(
+        session, onto.id, documents=RdflibOntologyDocuments()
+    )
     session.commit()
     results = list(
         session.execute(
@@ -234,7 +256,9 @@ def test_four_states_distinct_in_report(session, published_type):
     onto = _make_ontology(session)
     add_ref(session, onto.id, OntologyRefAdd(resource_id=published_type.id))
     session.commit()
-    report = run_ontology_validation(session, onto.id)
+    report = run_ontology_validation(
+        session, onto.id, documents=RdflibOntologyDocuments()
+    )
     session.commit()
     states_seen = set(report.summary.keys())
     assert states_seen == {"pass", "violation", "na", "not_run"}
@@ -252,22 +276,44 @@ def test_published_validation_ignores_resource_edits_and_live_membership(
 ) -> None:
     onto = _make_ontology(session)
     ref = add_ref(session, onto.id, OntologyRefAdd(resource_id=published_type.id))
-    publish_ontology(session, onto)
-    before = _report_content(run_ontology_validation(session, onto.id))
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
+    before = _report_content(
+        run_ontology_validation(session, onto.id, documents=RdflibOntologyDocuments())
+    )
 
     published_type.status = ResourceStatus.DRAFT
     published_type.label_i18n = {"en-US": "Employee"}
     publish_resource(session, published_type)
-    assert _report_content(run_ontology_validation(session, onto.id)) == before
+    assert (
+        _report_content(
+            run_ontology_validation(
+                session, onto.id, documents=RdflibOntologyDocuments()
+            )
+        )
+        == before
+    )
     remove_ref(session, onto.id, ref.id)
-    assert _report_content(run_ontology_validation(session, onto.id)) == before
+    assert (
+        _report_content(
+            run_ontology_validation(
+                session, onto.id, documents=RdflibOntologyDocuments()
+            )
+        )
+        == before
+    )
 
     add_ref(session, onto.id, OntologyRefAdd(resource_id=published_type.id))
     with pytest.raises(KGError) as exc:
-        publish_ontology(session, onto)
+        publish_ontology(
+            session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+        )
     assert exc.value.code == ErrorCode.VALIDATION_VIOLATION
     assert onto.current_revision == 1
-    report = run_ontology_validation(session, onto.id)
+    report = run_ontology_validation(
+        session, onto.id, documents=RdflibOntologyDocuments()
+    )
     assert report.target_revision == 1
     assert next(r.state for r in report.results if r.check_code == "A02") == (
         ValidationState.PASS
@@ -285,17 +331,35 @@ def test_draft_validation_tracks_live_resources_but_honors_explicit_pins(
         pinned.id,
         OntologyRefAdd(resource_id=published_type.id, pinned_revision=1),
     )
-    before = _report_content(run_ontology_validation(session, pinned.id))
+    before = _report_content(
+        run_ontology_validation(session, pinned.id, documents=RdflibOntologyDocuments())
+    )
     published_type.status = ResourceStatus.DRAFT
     published_type.label_i18n = {"en-US": "Employee"}
     session.flush()
-    report = run_ontology_validation(session, draft.id)
+    report = run_ontology_validation(
+        session, draft.id, documents=RdflibOntologyDocuments()
+    )
     assert next(r.state for r in report.results if r.check_code == "A02") == (
         ValidationState.VIOLATION
     )
-    assert _report_content(run_ontology_validation(session, pinned.id)) == before
+    assert (
+        _report_content(
+            run_ontology_validation(
+                session, pinned.id, documents=RdflibOntologyDocuments()
+            )
+        )
+        == before
+    )
     publish_resource(session, published_type)
-    assert _report_content(run_ontology_validation(session, pinned.id)) == before
+    assert (
+        _report_content(
+            run_ontology_validation(
+                session, pinned.id, documents=RdflibOntologyDocuments()
+            )
+        )
+        == before
+    )
 
 
 def test_reopened_ontology_draft_uses_current_definitions(
@@ -303,12 +367,16 @@ def test_reopened_ontology_draft_uses_current_definitions(
 ) -> None:
     onto = _make_ontology(session)
     add_ref(session, onto.id, OntologyRefAdd(resource_id=published_type.id))
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     onto.status = ResourceStatus.DRAFT
     published_type.status = ResourceStatus.DRAFT
     published_type.label_i18n = {"en-US": "Employee"}
     session.flush()
-    report = run_ontology_validation(session, onto.id)
+    report = run_ontology_validation(
+        session, onto.id, documents=RdflibOntologyDocuments()
+    )
     assert next(r.state for r in report.results if r.check_code == "A02") == (
         ValidationState.VIOLATION
     )
@@ -320,7 +388,9 @@ def test_published_validation_requires_its_frozen_snapshot(
 ) -> None:
     onto = _make_ontology(session)
     add_ref(session, onto.id, OntologyRefAdd(resource_id=published_type.id))
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     report_count = session.scalar(select(func.count()).select_from(ValidationReport))
     if missing == "ontology":
         revision = session.scalar(select(OntologyRevision))
@@ -337,7 +407,7 @@ def test_published_validation_requires_its_frozen_snapshot(
         }
     session.flush()
     with pytest.raises(KGError) as exc:
-        run_ontology_validation(session, onto.id)
+        run_ontology_validation(session, onto.id, documents=RdflibOntologyDocuments())
     assert exc.value.code == (
         ErrorCode.VALIDATION_VIOLATION
         if missing == "structure"
@@ -359,6 +429,6 @@ def test_missing_draft_pin_does_not_use_current_resource(
         OntologyRefAdd(resource_id=published_type.id, pinned_revision=999),
     )
     with pytest.raises(KGError) as exc:
-        run_ontology_validation(session, onto.id)
+        run_ontology_validation(session, onto.id, documents=RdflibOntologyDocuments())
     assert exc.value.code == ErrorCode.REVISION_NOT_FOUND
     assert session.scalar(select(func.count()).select_from(ValidationReport)) == 0

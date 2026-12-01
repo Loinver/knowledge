@@ -37,6 +37,7 @@ from app.schemas.ontology_restore import (
     RestoreResourceOut,
 )
 from app.schemas.relation import CardinalitySpec
+from app.semantics.backend import SemanticBackend
 from app.semantics.ontology_documents import OntologyDocuments, RestoreDocument
 
 
@@ -260,7 +261,11 @@ def inspect_restore(
 
 
 def restore_ontology(
-    session: Session, payload: OntologyRestoreRequest, *, documents: OntologyDocuments
+    session: Session,
+    payload: OntologyRestoreRequest,
+    *,
+    documents: OntologyDocuments,
+    backend: SemanticBackend,
 ) -> OntologyRestoreResult:
     """Recheck the reviewed file and create a complete local revision without overwrite.
 
@@ -379,7 +384,7 @@ def restore_ontology(
             ref_resource_ids=[item.id for item in resources.values()],
         ),
     )
-    publish_ontology(session, ontology)
+    publish_ontology(session, ontology, documents=documents, backend=backend)
     return OntologyRestoreResult(
         ontology_id=ontology.id,
         current_revision=ontology.current_revision,

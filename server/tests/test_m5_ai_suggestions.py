@@ -40,6 +40,8 @@ from app.models.resource import ResourceParent
 from app.schemas.datasource import DatasourceCreate
 from app.schemas.mapping import MappingCreate, MappingRevisionCreate
 from app.schemas.type import DataTypePropCreate, EntityTypeCreate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -475,7 +477,9 @@ def test_published_multi_property_suggestions_apply_without_false_drift(
     publish_resource(session, entity)
     ontology = session.get(Ontology, _onto_id(session))
     assert ontology is not None
-    publish_ontology(session, ontology)
+    publish_ontology(
+        session, ontology, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     stub_chat_json(
         session,

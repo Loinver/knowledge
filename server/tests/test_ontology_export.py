@@ -37,6 +37,8 @@ from app.semantics.ontology_rdf import (
     OntologyRdfResource,
     serialize_ontology_rdf,
 )
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from rdflib import OWL, RDF, RDFS, SH, XSD, Graph, Literal, URIRef
@@ -142,7 +144,9 @@ def published(session: Session) -> tuple[Ontology, dict[str, ModelResource]]:
             ref_resource_ids=[resource.id for resource in resources.values()],
         ),
     )
-    publish_ontology(session, ontology)
+    publish_ontology(
+        session, ontology, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     return ontology, resources
 
@@ -455,7 +459,9 @@ def test_normal_property_creation_exports_frozen_structured_datatype(
             ref_resource_ids=[owner.id, prop.id],
         ),
     )
-    publish_ontology(session, ontology)
+    publish_ontology(
+        session, ontology, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     url = f"/api/v1/ontologies/{ontology.id}/export?format={rdf_format.value}"
     response = client.get(url)
@@ -501,7 +507,9 @@ def test_export_is_frozen_after_live_mutation_and_republication(
     session.commit()
     assert client.get(url).text == before
     assert get_revision(session, employee.id, 1).payload["namespace"]["prefix"] == "ex"
-    publish_ontology(session, ontology)
+    publish_ontology(
+        session, ontology, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     assert client.get(f"{url}?revision=1").text == before
     assert "新版员工" in client.get(url).text
@@ -708,7 +716,9 @@ def test_root_metadata_is_frozen_across_updates_and_publications(
         client.get(url).headers["content-disposition"]
         == (before.headers["content-disposition"])
     )
-    publish_ontology(session, ontology)
+    publish_ontology(
+        session, ontology, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     assert client.get(f"{url}&revision=1").text == before.text
     latest = client.get(url)
@@ -816,7 +826,9 @@ def test_metadata_migration_preserves_old_rows_and_replays(tmp_path: Path) -> No
         # New ORM publications populate a complete header; old rows stay explicit.
         ontology = db.get(Ontology, 1)
         assert ontology is not None
-        publish_ontology(db, ontology)
+        publish_ontology(
+            db, ontology, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+        )
         db.commit()
         latest = db.scalar(
             select(OntologyRevision).where(OntologyRevision.revision == 2)

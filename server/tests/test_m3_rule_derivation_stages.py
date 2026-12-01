@@ -46,6 +46,8 @@ from app.schemas.mapping import (
     RelMode,
 )
 from app.schemas.ontology import OntologyUpdate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -301,7 +303,9 @@ def _setup_rules(session, onto):
 
 def _mapping(session, onto, *, publish_onto: bool = True):
     if publish_onto:
-        publish_ontology(session, onto)
+        publish_ontology(
+            session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+        )
         session.commit()
     m = create_mapping(session, MappingCreate(name="stage", ontology_id=onto.id))
     session.commit()
@@ -456,7 +460,9 @@ def test_rule_changed_after_pin_still_executes_frozen_body(session, stage_db):
         revision=1,
     )
     # 先真实发布规则快照，再模拟规则发布后编辑。
-    onto_revision = publish_ontology(session, onto)
+    onto_revision = publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     rule.revision = 2
     session.flush()
@@ -549,7 +555,9 @@ def test_old_mapping_uses_frozen_members_after_refs_are_replaced(session, stage_
             rule_ids=[added_rule.id],
         ),
     )
-    new_onto_version = publish_ontology(session, onto)
+    new_onto_version = publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
 
     run = start_run(session, rev.id, ds.id, "https://example.org/kg/")
@@ -672,7 +680,9 @@ def test_corrupted_frozen_semantic_rule_is_reported_not_run(
     session.commit()
     capture_metadata(session, ds.id)
     _add_rule(session, onto, "R-NOT-RUN", language, _semantic_expression(language))
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     rev = _mapping(session, onto, publish_onto=False)
     frozen = session.scalar(
