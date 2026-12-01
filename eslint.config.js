@@ -66,6 +66,18 @@ export default tseslint.config(
     },
   },
   {
+    files: ['web/prototypes/**/*.vue'],
+    settings: {
+      'vue-i18n': {
+        localeDir: [
+          './web/src/locales/*.{json,json5,yaml,yml}',
+          './web/prototypes/atlas-studio/locales/*.{json,json5,yaml,yml}',
+        ],
+        messageSyntaxVersion: '^9.0.0',
+      },
+    },
+  },
+  {
     files: ['web/src/api/**/*.{ts,js,mjs}'],
     ignores: ['**/__tests__/**'],
     rules: {

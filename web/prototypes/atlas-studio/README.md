@@ -2,7 +2,7 @@
 
 独立、可交互的 Vue 3 / TypeScript 原型，复用项目已有 shadcn-vue、Tailwind 4、Lucide Vue 和画布基础能力。业务主线为「标准语义资产 → 本体装配与校验 → 数据接入 → 映射与抽取 → 图谱与证据」，同时覆盖知识库、治理、系统及账户页面。
 
-核验日期：2026-11-29；Git 基线：`0076737`。本轮范围为本目录及 `web/src/locales/{zh-CN,en-US}.json` 的新增 `p` 命名空间；交付指南记录在下方链接。其他已有工作树改动不属于本轮，包版本不代表正式发布版本。
+首次交付核验日期：2026-11-29；Git 基线：`0076737`。原型交付指南记录在下方链接。2026-12-01 的 FE-02 整改以 `4a6c5b0` 加当前工作区为基线，将原型 `p` 命名空间从生产语言包移至本目录的 `locales/`，并同步入口、检查、测试与开发说明。其他执行者的工作区改动不属于 FE-02，包版本不代表正式发布版本。
 
 ## 启动与预览
 
@@ -37,7 +37,14 @@ python3 -m http.server 4318 --bind 127.0.0.1 --directory /path/to/unpacked-stati
 
 所有业务修改只存在当前浏览器页面内存；场景恢复只切回有数据视图，不撤销已保存的模拟编辑，完整重置请刷新。演示角色和登录表单不提供真实认证。数据库连接、SHACL/OWL 推理、AI 服务、发信和生产持久化均为 `NOT_RUN`。模拟运行、人工采纳及局部结构校验的结果不能作为真实服务通过证据。
 
-最终语料入口统一为生产两份语言文件的 `p` 命名空间；整合后的检查状态见交付指南末尾。
+## 语言资源边界
+
+- 生产语言资源保留在 `web/src/locales/{zh-CN,en-US}.json`，不包含 `p`；生产入口无需加载原型资源。
+- 原型专用文案维护在本目录 `locales/{zh-CN,en-US}.json`，只包含 `p` 命名空间，现有 `p.*` 调用保持兼容。
+- [locales/index.ts](./locales/index.ts) 在原型入口合并生产公共资源与原型独立资源；共享组件继续使用 `common.*` 等生产键。隔离由资源文件与导入边界实现，不使用运行时过滤。
+- `scripts/check-i18n-keys.mjs` 分别检查两套双语资源的键完整性、消息结构与命名空间归属，并检查生产源码中的 `p.*` 字面量和原型导入。它是静态检查，不执行任意动态构造的键或导入路径。
+
+资产契约检查直接读取原型 `locales/`；合并入口的回归测试还核对两种语言的公共与原型取词。
 
 ## 定向检查入口
 
@@ -49,8 +56,13 @@ pnpm -C web exec vue-tsc --noEmit -p prototypes/atlas-studio/tsconfig.json --pre
 pnpm exec eslint web/prototypes/atlas-studio
 node scripts/check-i18n-keys.mjs
 
-# 草稿状态；需开发服务已运行的浏览器检查
-pnpm -C web exec node --test prototypes/atlas-studio/tests/drafts.test.mjs
+# 全部原型 Node 测试及既有资产契约检查，无需开发服务
+pnpm -C web exec node --test 'prototypes/**/*.test.mjs' prototypes/atlas-studio/pages/assets/__tests__/assets-contract.mjs
+
+# 双语完整性和隔离边界的独立工具回归
+node --test scripts/__tests__/check-i18n-keys.test.mjs
+
+# 以下为浏览器检查，需开发服务已运行
 pnpm -C web exec node prototypes/atlas-studio/tests/interactions.mjs
 pnpm -C web exec node prototypes/atlas-studio/tests/smoke.mjs
 pnpm -C web exec node prototypes/atlas-studio/tests/responsive.mjs
@@ -59,4 +71,4 @@ pnpm -C web exec node prototypes/atlas-studio/tests/contrast.mjs
 pnpm -C web exec node prototypes/atlas-studio/tests/visual-boundaries.mjs
 ```
 
-浏览器脚本依赖现有 Playwright Chromium，使用开发端口 `4317`，结果和预览写入 `/tmp/atlas-review/`。这些命令是复核入口；文档执行者本轮实际运行了补充要求的 20 组合对比度检查（20/20，最小 4.72:1），其他业务测试采用主会话及各域提供的证据。最终验证结果与独立审查范围集中在交付指南第 8 节。
+浏览器脚本依赖现有 Playwright Chromium，使用开发端口 `4317`，结果和预览写入 `/tmp/atlas-review/`。这些命令是复核入口；2026-11-29 的文档执行者实际运行了补充要求的 20 组合对比度检查（20/20，最小 4.72:1），其他业务测试采用当时主会话及各域提供的证据。历史验证结果与独立审查范围集中在交付指南第 8 节。FE-02 整改已执行生产与原型 Node 测试及不写盘生产构建，结果见指南第 7 节；浏览器与 E2E 未重新执行。

@@ -2,7 +2,7 @@
 
 后续正式落地：用户已确认将设计用于正式前端并统一蓝色主色，见[正式前端界面设计](frontend-design.md)。本文保留独立模拟原型的设计与验收记录，其青绿色配色及模拟流程不代表后续正式实现。
 
-核验日期：2026-11-29；Git 基线：`0076737`。原型源码位于 [Atlas Studio](../../web/prototypes/atlas-studio/README.md)，本轮包含该目录及 `web/src/locales/{zh-CN,en-US}.json` 的新增 `p` 命名空间，并补充本指南。其他工作树变动不属于本轮。以下分别记录实现、最终实测证据和验证边界，未表示正式发布或生产验收。
+首次交付核验日期：2026-11-29；Git 基线：`0076737`。原型源码位于 [Atlas Studio](../../web/prototypes/atlas-studio/README.md)，首次交付曾将 `p` 文案放在生产语言包中。2026-12-01 的 FE-02 整改已将其移至原型独立 `locales/`，当前边界见第 7 节补充。第 8 节保留首次交付的实测证据，不作为整改后的浏览器复验或生产验收。其他执行者的工作区变动不属于 FE-02。
 
 ## 1. 设计方向与关键假设
 
@@ -137,18 +137,28 @@
 
 以下来自真实 import，`@` 在独立 Vite 配置中指向 `web/src`。完整样式及状态见 DESIGN，未重新初始化组件库或引入 React API。
 
-| 基础能力                                | 实际来源                                                          | 原型用途 / 调整                                                                                  |
-| --------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Button / Input / Checkbox / Switch      | `@/components/ui/primitives/{button,input,checkbox,switch}`       | 直接复用 Vue 契约；由原型 token 适配主题和尺寸                                                   |
-| Dialog / DropdownMenu / TooltipProvider | `@/components/ui/primitives/{dialog,dropdown-menu,tooltip}`       | Modal 组合、用户菜单、提示上下文；实际图标按钮还使用 title / aria-label                          |
-| 组合选择                                | `@/components/ui/UiSelect.vue`                                    | 系统审计执行人筛选，沿用项目 selection 契约                                                      |
-| 生产导航                                | `@/layout/navigation/menuConfig`                                  | 复用 `visibleMenu/menuTrail/menuLeaves`；原型单独实现壳层和演示角色                              |
-| GraphCanvas                             | `@/views/graph/browse/components/GraphCanvas.vue`                 | 图谱页直接复用渲染、选择及视口能力，外围工具栏 / 过滤 / 详情统一设计                             |
-| viewport                                | `@/components/graph/viewport`                                     | DesignerCanvas 复用 `fitCamera/resizeCamera/wheelCamera/zoomAt`，保留平移 / 缩放语义             |
-| designerGeometry                        | `@/views/ontology/designer/components/designerGeometry`           | DesignerCanvas 复用 `designerEdges` 计算关系几何，节点及工作区为原型组合                         |
-| 新增业务组合                            | 原型 `components/{PageHeader,Modal,StateSurface,StatusBadge}.vue` | 统一标题、宽 / 短 Dialog、场景反馈与枚举状态；各业务域组合真实字段                               |
-| 原生控件 / 布局                         | 原型页面及 `studio.css`                                           | select、textarea、radio、date、树、表格、分页、tabs、进度和侧栏；不声称每项均为 shadcn primitive |
-| 国际化                                  | `web/src/locales/{zh-CN,en-US}.json` 的 `p` 命名空间              | 最终语料真值统一到两份语言包；中间片段已清理，最终语料检查通过                                   |
+| 基础能力                                | 实际来源                                                              | 原型用途 / 调整                                                                                  |
+| --------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Button / Input / Checkbox / Switch      | `@/components/ui/primitives/{button,input,checkbox,switch}`           | 直接复用 Vue 契约；由原型 token 适配主题和尺寸                                                   |
+| Dialog / DropdownMenu / TooltipProvider | `@/components/ui/primitives/{dialog,dropdown-menu,tooltip}`           | Modal 组合、用户菜单、提示上下文；实际图标按钮还使用 title / aria-label                          |
+| 组合选择                                | `@/components/ui/UiSelect.vue`                                        | 系统审计执行人筛选，沿用项目 selection 契约                                                      |
+| 生产导航                                | `@/layout/navigation/menuConfig`                                      | 复用 `visibleMenu/menuTrail/menuLeaves`；原型单独实现壳层和演示角色                              |
+| GraphCanvas                             | `@/views/graph/browse/components/GraphCanvas.vue`                     | 图谱页直接复用渲染、选择及视口能力，外围工具栏 / 过滤 / 详情统一设计                             |
+| viewport                                | `@/components/graph/viewport`                                         | DesignerCanvas 复用 `fitCamera/resizeCamera/wheelCamera/zoomAt`，保留平移 / 缩放语义             |
+| designerGeometry                        | `@/views/ontology/designer/components/designerGeometry`               | DesignerCanvas 复用 `designerEdges` 计算关系几何，节点及工作区为原型组合                         |
+| 新增业务组合                            | 原型 `components/{PageHeader,Modal,StateSurface,StatusBadge}.vue`     | 统一标题、宽 / 短 Dialog、场景反馈与枚举状态；各业务域组合真实字段                               |
+| 原生控件 / 布局                         | 原型页面及 `studio.css`                                               | select、textarea、radio、date、树、表格、分页、tabs、进度和侧栏；不声称每项均为 shadcn primitive |
+| 国际化                                  | 生产 `web/src/locales/` 与原型 `web/prototypes/atlas-studio/locales/` | 原型入口合并生产公共资源及独立 `p` 资源；生产语言包不再包含原型文案                              |
+
+### FE-02 · 原型语言资源隔离
+
+整改日期：2026-12-01；基线：`4a6c5b0` 加当前工作区。生产双语资源各保留 2254 个非 `p` 键，原型双语资源各包含 1306 个 `p` 键。原有键名与翻译内容保持不变；资源合并仅在 [原型 locales/index.ts](../../web/prototypes/atlas-studio/locales/index.ts) 执行，生产入口继续只导入生产资源，不通过运行时删除或过滤原型键实现隔离。
+
+[i18n 检查脚本](../../scripts/check-i18n-keys.mjs) 分别校验生产、原型双语键集合及消息结构，拒绝生产资源出现 `p` 或 `p.*`、原型资源定义公共命名空间、生产源码引用 `p` 字面量或导入原型资源。静态扫描不执行任意动态拼接的键与导入路径，不能作为完整构建或运行时依赖证明。
+
+回归入口：[独立工具用例](../../scripts/__tests__/check-i18n-keys.test.mjs)、[资源合并与双语取词](../../web/prototypes/atlas-studio/tests/locales.test.mjs)、[既有资产契约检查](../../web/prototypes/atlas-studio/pages/assets/__tests__/assets-contract.mjs)。资产检查读取原型资源；草稿与可视化模型测试继续沿用原断言。`*.test.mjs` 的测试入口必须另带 `assets-contract.mjs`，否则会漏掉该既有检查；`test:prototype` 已包含两者。命令见原型 README，浏览器与 E2E 均为 `NOT_RUN`。
+
+整改验证结果：生产 Node 测试 736/736、独立 i18n 工具 12/12、原型 Node 检查 15/15（含资产契约检查）、原型独立 vue-tsc 与相关 ESLint 均退出 0；两套双语资源及静态边界检查通过，两种语言的生产及原型文案均与迁移前逐值一致。Vite 不写盘生产构建未包含原型模块，入口及静态依赖的 gzip 合计由 271362 字节降至 229919 字节。文档链接检查通过 38 份维护文档；功能登记缺失，机读路由/API 覆盖为 `NOT_RUN`。这些证据不代表浏览器复验、生产部署或整个整改路线图验收。
 
 ## 8. 最终验证与后端依赖
 

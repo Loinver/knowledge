@@ -12,12 +12,8 @@ const messages = Object.fromEntries(
     ['en', 'en-US'],
   ].map(([key, locale]) => [
     key,
-    JSON.parse(
-      fs.readFileSync(
-        new URL(`../../../../../src/locales/${locale}.json`, import.meta.url),
-        'utf8',
-      ),
-    ).p.assets,
+    JSON.parse(fs.readFileSync(new URL(`../../../locales/${locale}.json`, import.meta.url), 'utf8'))
+      .p.assets,
   ]),
 )
 function flatten(value, prefix = '') {
