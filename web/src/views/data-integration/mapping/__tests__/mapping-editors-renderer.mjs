@@ -62,7 +62,7 @@ const renderer = createRenderer({
   },
   patchProp: (target, key, _previous, value) => (target.props[key] = value),
 })
-export async function mount(t, Component, values) {
+export async function mount(t, Component, values, plugins = []) {
   const props = shallowReactive(values)
   const tree = node('root')
   const i18n = createI18n({
@@ -73,6 +73,7 @@ export async function mount(t, Component, values) {
     },
   })
   const app = renderer.createApp({ render: () => h(Component, props) }).use(i18n)
+  for (const plugin of plugins) app.use(plugin)
   app.mount(tree)
   t.after(() => app.unmount())
   await nextTick()

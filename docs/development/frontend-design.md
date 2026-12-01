@@ -54,6 +54,8 @@
 
 映射的 [useMappingPreview](../../web/src/views/data-integration/mapping/composables/useMappingPreview.ts) 管理只读编译预览、取消、错误和结果统计。页面提供 mapping、数据源、样本数、草稿签名和选择代次；结果必须同时匹配对象、编辑修订号、发布状态、代次与签名才能接受。保存草稿、发布、运行与离开保护仍由页面负责；同内容保存导致修订号推进时，只允许将原来匹配的预览重新绑定，草稿修改后的旧预览不能用于发布或运行。
 
+映射第4步复核与第5步发布/运行由 [MappingReviewRunPanel](../../web/src/views/data-integration/mapping/components/MappingReviewRunPanel.vue) 展示预览行、字段错误、冻结版本和运行结果；组件通过显式props读取状态，通过更新、修正、预览、发布、运行及导航事件表达操作。父页继续持有对象、草稿、版本与异步命令，历史/图谱导航由父页附加 `kbReturn` 上下文。`sampleLimit`、`namespace` 仍注册到父级表单，禁用条件和主题/响应式样式声明保持。该批75项Mapping测试（含6项新增公开行为回归）、全前端类型检查、定向lint/格式通过；CSS进行了声明对账和scoped编译核对，未执行真实浏览器布局、焦点或E2E验收。
+
 映射的实体与关系表单分别由 [EntityMappingEditor](../../web/src/views/data-integration/mapping/components/EntityMappingEditor.vue)、[RelationMappingEditor](../../web/src/views/data-integration/mapping/components/RelationMappingEditor.vue) 展示。子组件发出字段补丁、端点候选及行引用事件，父页更新草稿、维护纠错定位并使预览失效；表单路径保留原数组索引，冻结视图和工作中禁用由父页属性驱动。编辑器共用同域样式文件，未提升成跨业务的全局样式。
 
 组件DOM试点的显式入口为 `pnpm run test:components`，仅启动隔离Vite组件夹具并复用已安装Chromium。UiButton、UiPopconfirm、useOwnedMutation和ValidationPanel的15项用例覆盖原生禁用与键盘、Teleport焦点、异步确认、对象切换及四态显示；不加载应用路由、后端或E2E配置。没有新增依赖，原Node竞态测试保留。此结果不能替代设计器、映射完整业务流程及主题/窄屏验收。

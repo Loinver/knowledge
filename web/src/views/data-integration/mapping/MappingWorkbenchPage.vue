@@ -29,11 +29,9 @@ import {
   UiDrawerContent,
   UiEmpty,
   UiInput,
-  UiInputNumber,
   UiPopconfirm,
   UiSelect,
   UiSpin,
-  UiTable,
   UiTag,
 } from '@/components/ui'
 import type { FormInst, FormRules } from '@/components/ui/formTypes'
@@ -43,6 +41,7 @@ import { useAuthStore } from '@/stores/auth'
 import EntityMappingEditor from '@/views/data-integration/mapping/components/EntityMappingEditor.vue'
 import ExtractionSuggestions from '@/views/data-integration/mapping/components/ExtractionSuggestions.vue'
 import FrozenMapping from '@/views/data-integration/mapping/components/FrozenMapping.vue'
+import MappingReviewRunPanel from '@/views/data-integration/mapping/components/MappingReviewRunPanel.vue'
 import MappingSourcePanel from '@/views/data-integration/mapping/components/MappingSourcePanel.vue'
 import RelationMappingEditor from '@/views/data-integration/mapping/components/RelationMappingEditor.vue'
 import { useMappingPreview } from '@/views/data-integration/mapping/composables/useMappingPreview'
@@ -211,8 +210,6 @@ const {
   error: previewError,
   resultErrorCount,
   currentPreviewIsClean,
-  previewEntityRows,
-  previewRelationRows,
   clear: clearMappingPreview,
   invalidate: invalidateMappingPreview,
   execute: executeMappingPreview,
@@ -1482,11 +1479,6 @@ function displayCell(value: unknown): string {
     return t('dataAccess.mapping.unavailableValue')
   }
 }
-function statusLabel(status: string): string {
-  const key = `dataAccess.mapping.cellStatus.${status}`
-  const translated = t(key)
-  return translated === key ? status : translated
-}
 function relationModeOptions() {
   return (['FK', 'JUNCTION', 'ASSOCIATIVE'] as RelationMode[]).map((value) => ({
     value,
@@ -1514,9 +1506,7 @@ function datasourceOption(item: Datasource) {
 function mappingOption(item: Mapping) {
   return { label: `${item.name} · ${t(`resourceStatus.${item.status}`)}`, value: item.id }
 }
-function previewTitle(name: string, table: string) {
-  return `${name} · ${table}`
-}
+
 watch(
   [
     entityMaps,
@@ -2012,280 +2002,49 @@ usePageIdentity(() =>
               </UiCard>
             </div>
 
-            <div v-else-if="step === 4" class="step-content">
-              <div class="preview-toolbar">
-                <div>
-                  <h3>{{ t('dataAccess.mapping.previewTitle') }}</h3>
-                  <p>{{ t('dataAccess.mapping.previewHint') }}</p>
-                </div>
-                <div class="inline-actions">
-                  <FormField
-                    class="limit-input"
-                    path="sampleLimit"
-                    :label="t('dataAccess.mapping.sampleLimit')"
-                    ><UiInputNumber v-model:value="sampleLimit" :min="1" :max="100" /></FormField
-                  ><UiButton
-                    type="primary"
-                    :disabled="
-                      !canWrite ||
-                      (!isPublished && !canSaveDraft) ||
-                      !selectedDatasourceId ||
-                      working
-                    "
-                    :loading="working"
-                    @click="runCompile"
-                    >{{ t('dataAccess.mapping.runPreview') }}</UiButton
-                  >
-                </div>
-              </div>
-              <div v-if="preview" class="stats-grid">
-                <div class="stat-card">
-                  <strong>{{ preview.summary.entity_count ?? preview.entities.length }}</strong
-                  ><span>{{ t('dataAccess.mapping.entityMaps') }}</span>
-                </div>
-                <div class="stat-card">
-                  <strong>{{ preview.summary.relation_count ?? preview.relations.length }}</strong
-                  ><span>{{ t('dataAccess.mapping.relationMaps') }}</span>
-                </div>
-                <div class="stat-card" :class="resultErrorCount ? 'bad' : 'good'">
-                  <strong>{{ resultErrorCount }}</strong
-                  ><span>{{ t('dataAccess.mapping.fieldErrors') }}</span>
-                </div>
-                <div class="stat-card">
-                  <strong>{{ preview.onto_version }}</strong
-                  ><span>{{ t('dataAccess.mapping.ontologyRevision') }}</span>
-                </div>
-              </div>
-              <UiAlert
-                v-if="preview"
-                :type="resultErrorCount ? 'warning' : 'success'"
-                :show-icon="true"
-                >{{
-                  resultErrorCount
-                    ? t('dataAccess.mapping.previewHasErrors', { count: resultErrorCount })
-                    : t('dataAccess.mapping.previewPassed')
-                }}</UiAlert
-              >
-              <UiEmpty
-                v-if="!preview"
-                class="page-empty"
-                :description="t('dataAccess.mapping.previewNotRun')"
-              />
-              <UiCard
-                v-for="entity in previewEntityRows"
-                :key="entity.entity_type + entity.table"
-                :title="previewTitle(entity.entity_type, entity.table)"
-                size="small"
-                class="preview-card"
-              >
-                <div class="table-scroll">
-                  <UiTable>
-                    <thead>
-                      <tr>
-                        <th>{{ t('dataAccess.mapping.rowIndex') }}</th>
-                        <th>{{ t('dataAccess.mapping.sourceKey') }}</th>
-                        <th v-for="cell in entity.rows[0]?.cells ?? []" :key="cell.target_attr">
-                          {{ cell.target_attr }}<small>{{ cell.source_field }}</small>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="row in entity.rows" :key="row.row_index">
-                        <td>{{ row.row_index + 1 }}</td>
-                        <td class="mono">
-                          {{ row.source_key ?? t('dataAccess.mapping.nullValue') }}
-                        </td>
-                        <td
-                          v-for="cell in row.cells"
-                          :key="cell.target_attr"
-                          :class="'cell-' + cell.status"
-                          :title="statusLabel(cell.status)"
-                        >
-                          <UiButton
-                            v-if="cell.status === 'error' && !readOnly"
-                            text
-                            type="error"
-                            @click="
-                              correctField(entity.entity_type, entity.table, cell.target_attr)
-                            "
-                          >
-                            {{ displayCell(cell.value) }} ·
-                            {{ t('extractionUi.correctField', { field: cell.target_attr }) }}
-                          </UiButton>
-                          <span v-else>{{ displayCell(cell.value) }}</span>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </UiTable>
-                </div>
-                <div v-if="entity.errors.length" class="error-list">
-                  <div v-for="(item, index) in entity.errors" :key="index">
-                    <UiTag type="error" size="small">{{
-                      recordOf(item).code ?? t('dataAccess.mapping.fieldError')
-                    }}</UiTag
-                    ><span>{{
-                      recordOf(item).field ?? recordOf(item).level ?? entity.entity_type
-                    }}</span>
-                    <UiButton
-                      v-if="!readOnly && recordOf(item).field"
-                      text
-                      type="primary"
-                      @click="
-                        correctField(entity.entity_type, entity.table, String(recordOf(item).field))
-                      "
-                      >{{
-                        t('extractionUi.correctField', { field: recordOf(item).field })
-                      }}</UiButton
-                    >
-                  </div>
-                </div>
-              </UiCard>
-              <UiCard
-                v-for="relation in previewRelationRows"
-                :key="relation.relation_type + relation.table"
-                :title="previewTitle(relation.relation_type, relation.table)"
-                size="small"
-                class="preview-card"
-                ><div class="relation-result">
-                  <UiTag size="small">{{
-                    t('dataAccess.mapping.relationModes.' + relation.mode)
-                  }}</UiTag
-                  ><span>{{
-                    t('dataAccess.mapping.previewRows', { count: relation.rows.length })
-                  }}</span
-                  ><span v-if="relation.errors.length" class="warning-copy">{{
-                    t('dataAccess.mapping.previewErrorCount', { count: relation.errors.length })
-                  }}</span>
-                </div>
-                <div v-if="relation.errors.length" class="error-list">
-                  <div v-for="(issue, index) in relation.errors" :key="index">
-                    <UiTag type="error">{{
-                      recordOf(issue).code ?? t('dataAccess.mapping.fieldError')
-                    }}</UiTag>
-                    <span>{{ recordOf(issue).field ?? relation.relation_type }}</span>
-                    <UiButton
-                      v-if="!readOnly"
-                      text
-                      type="primary"
-                      @click="correctRelation(relation.relation_type, relation.table)"
-                      >{{
-                        t('extractionUi.correctField', {
-                          field: recordOf(issue).field ?? relation.relation_type,
-                        })
-                      }}</UiButton
-                    >
-                  </div>
-                </div></UiCard
-              >
-            </div>
-
-            <div v-else class="step-content">
-              <UiCard :title="t('dataAccess.mapping.publishAndRun')" size="small">
-                <div v-if="!isPublished" class="publish-panel">
-                  <p>{{ t('dataAccess.mapping.publishHint') }}</p>
-                  <div class="publish-facts">
-                    <span>{{
-                      t('dataAccess.mapping.configuredEntityCount', { count: entityMaps.length })
-                    }}</span
-                    ><span>{{
-                      t('dataAccess.mapping.configuredRelationCount', {
-                        count: relationMaps.length,
-                      })
-                    }}</span
-                    ><span>{{
-                      t('dataAccess.mapping.previewErrorCount', { count: resultErrorCount })
-                    }}</span
-                    ><span v-if="selectedOntology">{{
-                      t('dataAccess.mapping.ontologyRevisionToFreeze', {
-                        revision: selectedOntology.current_revision,
-                      })
-                    }}</span>
-                  </div>
-                  <UiAlert
-                    v-if="selectedOntology?.status !== 'PUBLISHED'"
-                    type="warning"
-                    :show-icon="true"
-                    >{{ t('dataAccess.mapping.publishOntologyFirst') }}</UiAlert
-                  >
-                  <UiAlert v-else-if="!preview" type="info" :show-icon="true">{{
-                    t('dataAccess.mapping.previewBeforePublish')
-                  }}</UiAlert>
-                  <UiAlert v-else-if="!currentPreviewIsClean" type="warning" :show-icon="true">{{
-                    t('dataAccess.mapping.fixErrorsBeforePublish')
-                  }}</UiAlert>
-                  <UiButton
-                    type="primary"
-                    :disabled="!canPublish || working"
-                    :loading="working"
-                    @click="publishMapping"
-                    >{{ t('dataAccess.mapping.publishMapping') }}</UiButton
-                  >
-                </div>
-                <div v-else-if="publishedRevision" class="publish-panel">
-                  <UiAlert type="success" :show-icon="true">{{
-                    t('dataAccess.mapping.mappingPublished', {
-                      revision: publishedRevision.revision,
-                      ontologyRevision: publishedRevision.onto_version,
-                    })
-                  }}</UiAlert>
-                  <FormField
-                    class="field-group namespace-field"
-                    path="namespace"
-                    :label="t('dataAccess.mapping.runNamespace')"
-                    ><UiInput v-model:value="namespace" :placeholder="selectedOntology?.iri"
-                  /></FormField>
-                  <div class="inline-actions">
-                    <UiButton
-                      type="primary"
-                      :disabled="!canRun || working"
-                      :loading="working"
-                      @click="startRun"
-                      >{{ t('dataAccess.mapping.startRun') }}</UiButton
-                    ><UiButton
-                      v-if="runResult"
-                      secondary
-                      @click="
-                        router.push({
-                          name: 'extraction-runs',
-                          query: { run: runResult!.run.id, kbReturn: route.query.kbReturn },
-                        })
-                      "
-                      >{{ t('dataAccess.mapping.viewRunHistory') }}</UiButton
-                    >
-                  </div>
-                  <UiButton
-                    v-if="runResult?.graph_revision"
-                    secondary
-                    @click="
-                      router.push({
-                        name: 'graph-browse',
-                        query: {
-                          graph: runResult.graph_revision.id,
-                          kbReturn: route.query.kbReturn,
-                        },
-                      })
-                    "
-                    >{{ t('page.graphBrowse') }}</UiButton
-                  >
-                  <div v-if="runResult" class="run-result">
-                    <strong>{{
-                      t('dataAccess.mapping.runCreated', { id: runResult.run.id })
-                    }}</strong
-                    ><span>{{
-                      t('dataAccess.mapping.runStatus', {
-                        status: t('runs.statuses.' + runResult.run.status, runResult.run.status),
-                      })
-                    }}</span
-                    ><span>{{
-                      t('dataAccess.mapping.graphRevision', {
-                        revision:
-                          runResult.graph_revision?.id ?? t('dataAccess.mapping.noGraphRevision'),
-                      })
-                    }}</span>
-                  </div>
-                </div>
-              </UiCard>
-            </div>
+            <MappingReviewRunPanel
+              v-else
+              v-model:sample-limit="sampleLimit"
+              v-model:namespace="namespace"
+              :mode="step === 4 ? 'review' : 'run'"
+              :can-write="canWrite"
+              :is-published="isPublished"
+              :read-only="readOnly"
+              :can-save-draft="canSaveDraft"
+              :has-datasource="!!selectedDatasourceId"
+              :working="working"
+              :preview="preview"
+              :result-error-count="resultErrorCount"
+              :current-preview-is-clean="currentPreviewIsClean"
+              :entity-count="entityMaps.length"
+              :relation-count="relationMaps.length"
+              :ontology-status="selectedOntology?.status"
+              :ontology-revision="selectedOntology?.current_revision"
+              :ontology-iri="selectedOntology?.iri"
+              :can-publish="canPublish"
+              :can-run="canRun"
+              :published-revision="publishedRevision"
+              :run-result="runResult"
+              @preview="runCompile"
+              @correct-field="correctField"
+              @correct-relation="correctRelation"
+              @publish="publishMapping"
+              @run="startRun"
+              @view-run-history="
+                (id) =>
+                  router.push({
+                    name: 'extraction-runs',
+                    query: { run: id, kbReturn: route.query.kbReturn },
+                  })
+              "
+              @view-graph="
+                (id) =>
+                  router.push({
+                    name: 'graph-browse',
+                    query: { graph: id, kbReturn: route.query.kbReturn },
+                  })
+              "
+            />
           </FormContainer>
           <aside class="mapping-inspector" :aria-label="t('extractionUi.versionChain')">
             <section class="mapping-checks">
@@ -2401,18 +2160,15 @@ usePageIdentity(() =>
 .card-heading,
 .inline-actions,
 .sample-toolbar,
-.preview-toolbar,
 .wizard-footer,
 .footer-progress,
-.resource-summary,
-.relation-result {
+.resource-summary {
   display: flex;
   align-items: center;
   gap: var(--space-3);
 }
 .wizard-title h3,
-.card-heading h4,
-.preview-toolbar h3 {
+.card-heading h4 {
   margin: 0;
   color: var(--text);
   font-size: var(--font-h2);
@@ -2567,9 +2323,7 @@ usePageIdentity(() =>
 .card-heading {
   justify-content: space-between;
 }
-.card-heading p,
-.preview-toolbar p,
-.publish-panel p {
+.card-heading p {
   margin: var(--space-1) 0 0;
   color: var(--text-secondary);
   font-size: var(--font-small);
@@ -2645,105 +2399,6 @@ usePageIdentity(() =>
   gap: var(--space-4);
   margin-bottom: var(--space-4);
 }
-.preview-toolbar {
-  justify-content: space-between;
-  flex-wrap: wrap;
-}
-.preview-toolbar > div:first-child {
-  min-width: 230px;
-}
-.limit-input {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--font-small);
-}
-.limit-input :deep(.ui-input-wrap) {
-  width: 100px;
-}
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-.stat-card {
-  display: grid;
-  gap: 4px;
-  padding: 14px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-}
-.stat-card strong {
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 20px;
-  font-weight: 500;
-}
-.stat-card span {
-  color: var(--text-tertiary);
-  font-size: var(--font-small);
-}
-.stat-card.good strong {
-  color: var(--s-pass);
-}
-.stat-card.bad strong {
-  color: var(--s-violation);
-}
-.preview-card :deep([data-slot='card-content']) {
-  padding-top: 0;
-}
-.cell-error {
-  color: var(--s-violation);
-  background: color-mix(in srgb, var(--s-violation) 10%, transparent);
-}
-.cell-empty {
-  color: var(--text-tertiary);
-  font-style: italic;
-}
-.error-list {
-  display: grid;
-  gap: var(--space-2);
-  padding-top: var(--space-3);
-}
-.error-list > div {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--font-small);
-}
-.relation-result {
-  color: var(--text-secondary);
-  font-size: var(--font-small);
-}
-.publish-panel {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-4);
-  max-width: 760px;
-}
-.publish-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  color: var(--text-secondary);
-  font-size: var(--font-small);
-}
-.namespace-field {
-  width: min(520px, 100%);
-}
-.run-result {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  color: var(--text-secondary);
-  font-size: var(--font-small);
-}
-.run-result strong {
-  color: var(--s-pass);
-}
 .wizard-footer {
   position: sticky;
   bottom: 0;
@@ -2774,9 +2429,6 @@ usePageIdentity(() =>
   }
   .map-flow {
     flex-wrap: wrap;
-  }
-  .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .object-context {
