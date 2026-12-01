@@ -151,7 +151,10 @@ async function taskView(t, extraction, role = 'EDITOR') {
 test('running task cancellation remains requested until the worker confirms cancellation', async (t) => {
   const task = { id: 1, status: 'RUNNING' }
   let state = task
-  const { vm } = await taskView(t, { tasks: async () => [state], cancelTask: async () => task })
+  const { vm } = await taskView(t, {
+    tasksPage: async () => ({ items: [state], total: 1, page: 1, page_size: 20 }),
+    cancelTask: async () => task,
+  })
   await vm.cancelTask(task)
   assert.deepEqual(vm.cancellationRequested, [1])
   assert.equal(vm.tasks[0].status, 'RUNNING')
@@ -164,7 +167,7 @@ test('running task cancellation remains requested until the worker confirms canc
 test('task pagination immediately loads the new page and rejects a late prior page', async (t) => {
   const requests = []
   const { vm } = await taskView(t, {
-    tasks: (page, signal) => {
+    tasksPage: (page, signal) => {
       const request = { page, signal, ...deferred() }
       requests.push(request)
       return request.promise
@@ -174,9 +177,9 @@ test('task pagination immediately loads the new page and rejects a late prior pa
   await settle()
   assert.equal(requests[0].signal.aborted, true)
   assert.equal(requests[1].page, 2)
-  requests[1].resolve([{ id: 2, status: 'RUNNING' }])
+  requests[1].resolve({ items: [{ id: 2, status: 'RUNNING' }], total: 21, page: 2, page_size: 20 })
   await settle()
-  requests[0].resolve([{ id: 1, status: 'SUCCESS' }])
+  requests[0].resolve({ items: [{ id: 1, status: 'SUCCESS' }], total: 21, page: 1, page_size: 20 })
   await settle()
   assert.equal(vm.tasks[0].id, 2)
 })
@@ -186,7 +189,7 @@ test('viewer cannot create or cancel a task through handlers', async (t) => {
   const { vm } = await taskView(
     t,
     {
-      tasks: async () => [],
+      tasksPage: async () => ({ items: [], total: 0, page: 1, page_size: 20 }),
       createTask: async () => writes.push('create'),
       cancelTask: async () => writes.push('cancel'),
     },

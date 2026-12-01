@@ -142,6 +142,13 @@ class ExtractionTaskOut(BaseModel):
     finished_at: datetime | None
 
 
+class ExtractionTaskPage(BaseModel):
+    items: list[ExtractionTaskOut]
+    total: int
+    page: int
+    page_size: int
+
+
 class RunStartRequest(BaseModel):
     mapping_revision_id: int
     datasource_id: int

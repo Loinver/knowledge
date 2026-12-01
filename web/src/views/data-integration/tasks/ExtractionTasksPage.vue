@@ -58,6 +58,8 @@ const taskError = ref('')
 const createError = ref('')
 const notice = ref('')
 const page = ref(1)
+const total = ref(0)
+const pageSize = ref(20)
 
 const selectedMappingId = ref<number | null>(null)
 const selectedDatasourceId = ref<number | null>(null)
@@ -177,7 +179,9 @@ const columns = computed<DataTableColumns<ExtractionTask>>(() => [
   { key: 'actions', title: t('common.actions'), fixed: 'right' },
 ])
 const canPrevious = computed(() => !loading.value && page.value > 1)
-const canNext = computed(() => !loading.value && !taskError.value && tasks.value.length === 20)
+const canNext = computed(
+  () => !loading.value && !taskError.value && page.value * pageSize.value < total.value,
+)
 function previousPage() {
   if (!disposed && canPrevious.value) page.value--
 }
@@ -241,20 +245,25 @@ async function loadTasks(): Promise<void> {
   taskController?.abort()
   const controller = new AbortController()
   taskController = controller
+  const requestedPage = page.value
   loading.value = true
   taskError.value = ''
   try {
-    const items = await extractionApi.tasks(page.value, controller.signal)
-    if (controller.signal.aborted || disposed) return
+    const result = await extractionApi.tasksPage(requestedPage, controller.signal)
+    if (controller.signal.aborted || disposed || requestedPage !== page.value) return
+    const items = result.items
     tasks.value = items
+    total.value = result.total
+    pageSize.value = result.page_size
     cancellationRequested.value = cancellationRequested.value.filter(
       (id) =>
         !items.some((item) => item.id === id && !['PENDING', 'RUNNING'].includes(item.status)),
     )
   } catch (err) {
-    if (!controller.signal.aborted && !disposed) taskError.value = toMessage(err)
+    if (!controller.signal.aborted && !disposed && requestedPage === page.value)
+      taskError.value = toMessage(err)
   } finally {
-    if (!controller.signal.aborted && !disposed) {
+    if (!controller.signal.aborted && !disposed && requestedPage === page.value) {
       loading.value = false
       initialized.value = true
     }
@@ -464,7 +473,12 @@ onBeforeUnmount(() => {
       <template #summary>
         <TableToolbar :loading="loading">
           <template #summary
-            ><h2>{{ t('tasks.progress') }}</h2></template
+            ><h2>{{ t('tasks.progress') }}</h2>
+            <span v-if="initialized && !loading && !taskError">{{
+              t('assetLedger.resultCount', {
+                count: new Intl.NumberFormat(locale).format(total),
+              })
+            }}</span></template
           >
           <template #actions
             ><span>{{ t('runs.page', { page }) }}</span></template

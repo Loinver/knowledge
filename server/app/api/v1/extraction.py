@@ -51,6 +51,7 @@ from app.schemas.extraction import (
     ExtractionRunExport,
     ExtractionRunOut,
     ExtractionTaskOut,
+    ExtractionTaskPage,
     FactEvidenceOut,
     FactTraceOut,
     GraphRevisionOut,
@@ -149,6 +150,22 @@ def list_extraction_tasks(
 ) -> list[ExtractionTaskOut]:
     items, _total = list_tasks(session, page, page_size)
     return [_task_out(item, session) for item in items]
+
+
+@router.get("/tasks/page", response_model=ApiResponse[ExtractionTaskPage])
+def list_extraction_task_page(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> ExtractionTaskPage:
+    """按任务 ID 倒序分页；total 为全部任务数，超出末页返回空 items。"""
+    items, total = list_tasks(session, page, page_size)
+    return ExtractionTaskPage(
+        items=[_task_out(item, session) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get("/tasks/{task_id}", response_model=ApiResponse[ExtractionTaskOut])

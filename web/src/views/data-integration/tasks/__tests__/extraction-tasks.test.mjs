@@ -11,12 +11,12 @@ import { createSSRApp, reactive, watch } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { deferred, mount, root, settle } from '../../../../testing/view-harness.mjs'
+import { compile, deferred, mount, root, settle } from '../../../../testing/view-harness.mjs'
 import { load as loadReal } from '../../../semantic-assets/relation-types/__tests__/c1-render-harness.mjs'
 
 const entry = 'views/data-integration/tasks/ExtractionTasksPage.vue'
 const expose =
-  'tasks,page,loading,initialized,taskError,notice,canPrevious,canNext,previousPage,nextPage,loadTasks,loadOptions,optionLoading,openCreate,showCreate,createVisible,createSession,formModel,rules,formRef,selectedMappingId,selectedDatasourceId,publishedRevisionId,namespace,incremental,runAfter,chooseMapping,revisionLoading,createTask,createError,creating,validating,canCreate,cancelTask,cancellingId,cancellationRequested,auth,locale,progressText'
+  'tasks,page,total,pageSize,loading,initialized,taskError,notice,canPrevious,canNext,previousPage,nextPage,loadTasks,loadOptions,optionLoading,openCreate,showCreate,createVisible,createSession,formModel,rules,formRef,selectedMappingId,selectedDatasourceId,publishedRevisionId,namespace,incremental,runAfter,chooseMapping,revisionLoading,createTask,createError,creating,validating,canCreate,cancelTask,cancellingId,cancellationRequested,auth,locale,progressText'
 const task = (id = 1, extra = {}) => ({
   id,
   mapping_revision_id: 101,
@@ -33,6 +33,13 @@ const task = (id = 1, extra = {}) => ({
   started_at: null,
   finished_at: null,
   ...extra,
+})
+
+const taskPage = (items, total = items.length, page = 1, page_size = 20) => ({
+  items,
+  total,
+  page,
+  page_size,
 })
 
 async function setup(t, overrides = {}, role = 'EDITOR') {
@@ -66,9 +73,9 @@ async function setup(t, overrides = {}, role = 'EDITOR') {
     {
       '@/api/extraction': {
         extractionApi: {
-          tasks: async (page, signal) => {
+          tasksPage: async (page, signal) => {
             reads.push({ page, signal })
-            return [task()]
+            return taskPage([task()], 1, page)
           },
           createTask: async (input) => {
             writes.push(input)
@@ -517,13 +524,14 @@ test('task prev and next load real pages once for 21 rows and allow returning fr
   const calls = []
   const view = await setup(t, {
     extraction: {
-      tasks: async (page) => {
+      tasksPage: async (page) => {
         calls.push(page)
-        return all.slice((page - 1) * 20, page * 20)
+        return taskPage(all.slice((page - 1) * 20, page * 20), all.length, page)
       },
     },
   })
   assert.equal(view.vm.tasks.length, 20)
+  assert.equal(view.vm.total, 21)
   view.vm.previousPage()
   await settle()
   assert.deepEqual(calls, [1])
@@ -541,6 +549,11 @@ test('task prev and next load real pages once for 21 rows and allow returning fr
   await settle()
   view.vm.nextPage()
   await settle()
+  assert.deepEqual(calls, [1, 2, 1])
+  assert.equal(view.vm.total, 20)
+  assert.equal(view.vm.canNext, false)
+  view.vm.page = 2
+  await settle()
   assert.deepEqual(calls, [1, 2, 1, 2])
   assert.deepEqual(view.vm.tasks, [])
   assert.equal(view.vm.canPrevious, true)
@@ -549,11 +562,73 @@ test('task prev and next load real pages once for 21 rows and allow returning fr
   assert.deepEqual(calls, [1, 2, 1, 2, 1])
 })
 
+test('task page consumes the real paginated API and JSON envelope without slicing rows twice', async (t) => {
+  const built = await compile('api/extraction.ts', {}, '', (source) => `${source}\nexport { http }`)
+  t.after(built.cleanup)
+  const calls = []
+  built.mod.http.defaults.adapter = async (config) => {
+    assert.equal(config.url, '/extraction/tasks/page')
+    assert.equal(config.params.page_size, 20)
+    assert.ok(config.signal instanceof AbortSignal)
+    calls.push(config.params.page)
+    const items = config.params.page === 1 ? [task(3), task(2)] : [task(1)]
+    return {
+      config,
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      // A smaller server page size proves navigation uses response metadata.
+      data: { code: 'KG.OK', message: 'OK', data: taskPage(items, 3, config.params.page, 2) },
+    }
+  }
+  const view = await setup(t, { extraction: { tasksPage: built.mod.extractionApi.tasksPage } })
+  assert.deepEqual(
+    view.vm.tasks.map((item) => item.id),
+    [3, 2],
+  )
+  assert.equal(view.vm.total, 3)
+  assert.equal(view.vm.pageSize, 2)
+  assert.equal(view.vm.canNext, true)
+  view.vm.nextPage()
+  await settle()
+  assert.deepEqual(
+    view.vm.tasks.map((item) => item.id),
+    [1],
+  )
+  assert.equal(view.vm.total, 3)
+  assert.equal(view.vm.canNext, false)
+  assert.deepEqual(calls, [1, 2])
+})
+
+test('task pagination blocks a next page when the final page is exactly full', async (t) => {
+  const rows = Array.from({ length: 20 }, (_, i) => task(i + 1))
+  const view = await setup(t, { extraction: { tasksPage: async () => taskPage(rows, 20) } })
+  assert.equal(view.vm.tasks.length, 20)
+  assert.equal(view.vm.total, 20)
+  assert.equal(view.vm.canNext, false)
+  view.vm.nextPage()
+  await settle()
+  assert.equal(view.vm.page, 1)
+})
+
+test('empty task pages retain a zero total and disable both directions', async (t) => {
+  const view = await setup(t, { extraction: { tasksPage: async () => taskPage([]) } })
+  assert.deepEqual(view.vm.tasks, [])
+  assert.equal(view.vm.initialized, true)
+  assert.equal(view.vm.total, 0)
+  assert.equal(view.vm.canPrevious, false)
+  assert.equal(view.vm.canNext, false)
+  view.vm.nextPage()
+  view.vm.previousPage()
+  await settle()
+  assert.equal(view.vm.page, 1)
+})
+
 test('late task pages cannot replace current loading, rows or errors; failures remain explicit', async (t) => {
   const requests = []
   const view = await setup(t, {
     extraction: {
-      tasks: (page, signal) => {
+      tasksPage: (page, signal) => {
         const request = { page, signal, ...deferred() }
         requests.push(request)
         return request.promise
@@ -566,16 +641,18 @@ test('late task pages cannot replace current loading, rows or errors; failures r
   await settle()
   assert.equal(view.vm.loading, true)
   assert.equal(view.vm.taskError, '')
-  requests[1].resolve([task(21)])
+  requests[1].resolve(taskPage([task(21)], 41, 2))
   await settle()
   const old = view.vm.loadTasks()
   view.vm.page = 3
   await settle()
   requests[3].reject({ code: 'KG.REVISION_CONFLICT' })
   await settle()
-  requests[2].resolve([task(99)])
+  requests[2].resolve(taskPage([task(99)], 999, 2, 1))
   await old
   assert.equal(view.vm.tasks[0].id, 21)
+  assert.equal(view.vm.total, 41)
+  assert.equal(view.vm.pageSize, 20)
   assert.ok(view.vm.taskError)
   assert.equal(view.vm.canNext, false)
   assert.equal(view.vm.canPrevious, true)
@@ -585,14 +662,14 @@ test('task polling pauses for hidden documents and active reads and is cleaned o
   const requests = []
   const view = await setup(t, {
     extraction: {
-      tasks: (page, signal) => {
+      tasksPage: (page, signal) => {
         const request = { page, signal, ...deferred() }
         requests.push(request)
         return request.promise
       },
     },
   })
-  requests[0].resolve([task()])
+  requests[0].resolve(taskPage([task()]))
   await settle()
   assert.equal(view.timers.size, 1)
   const poll = view.timers.get(1)
@@ -606,12 +683,13 @@ test('task polling pauses for hidden documents and active reads and is cleaned o
   view.stop()
   assert.deepEqual(view.cleared, [1])
   assert.equal(requests[1].signal.aborted, true)
-  requests[1].resolve([task(99)])
+  requests[1].resolve(taskPage([task(99)], 999))
   await settle()
   poll()
   await view.vm.loadTasks()
   assert.equal(requests.length, 2)
   assert.equal(view.vm.tasks[0].id, 1)
+  assert.equal(view.vm.total, 1)
 })
 
 test('VIEWER handlers cannot open, create or cancel and worker cancellation remains pending', async (t) => {
@@ -620,7 +698,7 @@ test('VIEWER handlers cannot open, create or cancel and worker cancellation rema
   let cancellations = 0
   const view = await setup(t, {
     extraction: {
-      tasks: async () => [current],
+      tasksPage: async () => taskPage([current]),
       cancelTask: async () => {
         cancellations++
         return pending
@@ -670,11 +748,11 @@ test('task draft guard preserves declined drafts and an unmounted create cannot 
   assert.equal(view.reads.length, before)
 })
 
-test('real task SearchTable renders every current-page row without a total or second paginator and retains failure state', async () => {
+test('real task SearchTable renders every current-page row, server total and one paginator and retains failure state', async () => {
   const rows = Array.from({ length: 20 }, (_, i) => task(i + 21))
   const built = await loadReal(
     entry,
-    `tasks.value = ${JSON.stringify(rows)}; page.value = 2; initialized.value = true`,
+    `tasks.value = ${JSON.stringify(rows)}; total.value = 40; page.value = 2; initialized.value = true`,
   )
   const en = JSON.parse(await readFile(path.join(root, 'web/src/locales/en-US.json'), 'utf8'))
   const i18n = createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': en } })
@@ -693,6 +771,12 @@ test('real task SearchTable renders every current-page row without a total or se
   assert.ok(html.includes('Page 2'))
   assert.ok(html.includes('Next'))
   assert.ok(html.includes('Previous'))
+  assert.ok(html.includes('40 items'))
+  const nextButton = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].find(([button]) =>
+    button.includes('Next'),
+  )?.[0]
+  assert.ok(nextButton)
+  assert.ok(/\bdisabled(?:[\s=>])/.test(nextButton))
   assert.doesNotMatch(html, /type="search"|ui-pagination|20 results|class="n-data-table/)
   const failed = await loadReal(entry, "initialized.value = true; taskError.value = 'Read failed'")
   const errorHtml = await renderToString(

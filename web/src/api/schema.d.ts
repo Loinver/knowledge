@@ -1471,6 +1471,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/extraction/tasks/page': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Extraction Task Page
+     * @description 按任务 ID 倒序分页；total 为全部任务数，超出末页返回空 items。
+     */
+    get: operations['list_extraction_task_page_api_v1_extraction_tasks_page_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/extraction/tasks/{task_id}': {
     parameters: {
       query?: never
@@ -3634,6 +3654,23 @@ export interface components {
       message: string
       /** @description 业务数据；无数据时为 null */
       data?: components['schemas']['ExtractionTaskOut'] | null
+    }
+    /** ApiResponse[ExtractionTaskPage] */
+    ApiResponse_ExtractionTaskPage_: {
+      /**
+       * Code
+       * @description 业务状态码，成功固定为 KG.OK
+       * @default KG.OK
+       */
+      code: string
+      /**
+       * Message
+       * @description 兜底英文消息，界面一律按 code 走 i18n
+       * @default OK
+       */
+      message: string
+      /** @description 业务数据；无数据时为 null */
+      data?: components['schemas']['ExtractionTaskPage'] | null
     }
     /** ApiResponse[FactTraceOut] */
     ApiResponse_FactTraceOut_: {
@@ -6848,6 +6885,17 @@ export interface components {
       started_at: string | null
       /** Finished At */
       finished_at: string | null
+    }
+    /** ExtractionTaskPage */
+    ExtractionTaskPage: {
+      /** Items */
+      items: components['schemas']['ExtractionTaskOut'][]
+      /** Total */
+      total: number
+      /** Page */
+      page: number
+      /** Page Size */
+      page_size: number
     }
     /** FactEvidenceOut */
     FactEvidenceOut: {
@@ -14209,6 +14257,38 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ApiResponse_ExtractionTaskOut_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_extraction_task_page_api_v1_extraction_tasks_page_get: {
+    parameters: {
+      query?: {
+        page?: number
+        page_size?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiResponse_ExtractionTaskPage_']
         }
       }
       /** @description Validation Error */

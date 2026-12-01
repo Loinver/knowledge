@@ -64,7 +64,7 @@ test('task creation uses the latest selected mapping revision', async () => {
     {
       '@/api/extraction': {
         extractionApi: {
-          tasks: async () => [],
+          tasksPage: async () => ({ items: [], total: 0, page: 1, page_size: 20 }),
           createTask: async (p) => {
             writes.push(p)
             return { id: 1 }
@@ -116,14 +116,14 @@ test('task polling never starts after unmount during initial reads', async () =>
   const ctx = await mount(
     'views/data-integration/tasks/ExtractionTasksPage.vue',
     {
-      '@/api/extraction': { extractionApi: { tasks: () => initial.promise } },
+      '@/api/extraction': { extractionApi: { tasksPage: () => initial.promise } },
       '@/api/mappings': { mappingsApi: { list: async () => [] } },
       '@/api/datasources': { datasourcesApi: { list: async () => [] } },
     },
     'tasks',
   )
   ctx.stop()
-  initial.resolve([])
+  initial.resolve({ items: [], total: 0, page: 1, page_size: 20 })
   await settle()
   assert.equal(timers.length, 0)
   assert.deepEqual(clears, [])
