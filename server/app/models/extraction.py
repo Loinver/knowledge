@@ -56,7 +56,7 @@ class GraphRevision(Base):
     """图谱版本。is_current 是当前结果集指针。
 
     失败运行不覆盖 is_current；可从历史成功运行切回。
-    唯一性由应用层在发布事务里保证（同一时刻只有一个 is_current=True）。
+    发布事务切换指针，部分唯一索引保证至多一个 is_current=True。
     """
 
     __tablename__ = "graph_revision"
@@ -187,6 +187,7 @@ class ExtractionTask(Base):
     """
 
     __tablename__ = "extraction_task"
+    __table_args__ = (Index("ix_task_status", "status"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     mapping_revision_id: Mapped[int] = mapped_column(
