@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from app.api.errors import install_error_handler
@@ -17,7 +18,9 @@ from app.core.db import Base, get_session
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
 from app.domain.evidence_service import trace_entity_evidence, trace_fact
+from app.domain.extraction import publication, source_stages
 from app.domain.extraction_service import (
+    _publish_graph_revision,
     get_current_graph,
     get_evidence,
     get_run,
@@ -33,7 +36,13 @@ from app.domain.mapping_service import (
 from app.domain.metadata_service import capture_metadata
 from app.domain.source_service import create_datasource
 from app.models.data_access import Datasource
-from app.models.extraction import EntityIdentity, Quarantine
+from app.models.extraction import (
+    EntityIdentity,
+    ExtractionRun,
+    FactEvidence,
+    GraphRevision,
+    Quarantine,
+)
 from app.schemas.datasource import DatasourceCreate
 from app.schemas.mapping import (
     EntityMapCreate,
@@ -45,7 +54,7 @@ from app.schemas.mapping import (
 )
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from test_m3_extraction import _setup_onto
@@ -150,6 +159,167 @@ def _setup(session: Session, source_db: str) -> Datasource:
     start_run(session, map_rev.id, ds.id, "https://example.org/kg/")
     session.commit()
     return ds
+
+
+@pytest.mark.parametrize("publish_immediately", [True, False])
+def test_run_publication_and_evidence_follow_caller_rollback(
+    session: Session, source_db: str, publish_immediately: bool
+) -> None:
+    """同步发布与任务式延迟发布均留在调用方事务，回滚恢复旧证据。"""
+    ds = _setup(session, source_db)
+    previous = get_current_graph(session)
+    assert previous is not None
+    previous_id = previous.id
+    previous_run = get_run(session, previous.run_id)
+    fact = list_triples(session, previous_id)[0][0]
+    previous_trace = trace_fact(session, fact.subject, fact.predicate, fact.object_)
+
+    run = start_run(
+        session, previous_run.mapping_revision_id, ds.id, publish=publish_immediately
+    )
+    run_id = run.id
+    candidate = session.scalar(
+        select(GraphRevision).where(GraphRevision.run_id == run_id)
+    )
+    assert candidate is not None
+    candidate_id = candidate.id
+    if not publish_immediately:
+        assert candidate.publishable is False
+        assert get_current_graph(session).id == previous_id
+        assert trace_fact(session, fact.subject, fact.predicate, fact.object_) == (
+            previous_trace
+        )
+        assert _publish_graph_revision(session, run) is candidate
+    assert candidate.publishable is True
+    assert get_current_graph(session).id == candidate_id
+    candidate_evidence = get_evidence(
+        session, fact.subject, fact.predicate, fact.object_, candidate_id
+    )
+    assert candidate_evidence
+    assert {ev.run_id for ev in candidate_evidence} == {run_id}
+    assert {ev.mapping_revision_id for ev in candidate_evidence} == {
+        previous_run.mapping_revision_id
+    }
+    assert all(ev.column_transforms for ev in candidate_evidence)
+
+    session.rollback()
+
+    assert get_current_graph(session).id == previous_id
+    assert session.get(ExtractionRun, run_id) is None
+    assert session.get(GraphRevision, candidate_id) is None
+    assert not session.scalars(
+        select(EntityIdentity).where(EntityIdentity.graph_revision_id == candidate_id)
+    ).all()
+    assert not session.scalars(
+        select(FactEvidence).where(FactEvidence.graph_revision_id == candidate_id)
+    ).all()
+    assert (
+        trace_fact(session, fact.subject, fact.predicate, fact.object_)
+        == previous_trace
+    )
+
+
+@pytest.mark.parametrize("failure_boundary", ["source_evidence", "publication"])
+def test_real_stage_failure_rolls_back_candidate_and_preserves_previous_evidence(
+    session: Session,
+    source_db: str,
+    monkeypatch: pytest.MonkeyPatch,
+    failure_boundary: str,
+) -> None:
+    """注入真实模块绑定，证明实体证据/已发布候选不会逃逸外层回滚。"""
+    ds = _setup(session, source_db)
+    previous = get_current_graph(session)
+    assert previous is not None
+    previous_id = previous.id
+    previous_run = get_run(session, previous.run_id)
+    fact = list_triples(session, previous_id)[0][0]
+    previous_trace = trace_fact(session, fact.subject, fact.predicate, fact.object_)
+    reached: list[int] = []
+
+    def fail_after_publication(db: Session, run: ExtractionRun) -> GraphRevision:
+        candidate = original_publish(db, run)
+        assert candidate is not None
+        reached.append(run.id)
+        assert get_current_graph(db).id == candidate.id
+        raise RuntimeError("publication_boundary_failure")
+
+    original_publish = publication.publish_graph_revision
+    if failure_boundary == "publication":
+        injected = Mock(side_effect=fail_after_publication)
+        monkeypatch.setattr(publication, "publish_graph_revision", injected)
+    else:
+        original_evidence = source_stages._make_evidence
+
+        def fail_second_evidence(*args: object, **kwargs: object) -> FactEvidence:
+            evidence = original_evidence(*args, **kwargs)  # type: ignore[arg-type]
+            reached.append(evidence.run_id)
+            if len(reached) == 2:
+                raise RuntimeError("source_evidence_boundary_failure")
+            return evidence
+
+        injected = Mock(side_effect=fail_second_evidence)
+        monkeypatch.setattr(source_stages, "_make_evidence", injected)
+
+    with pytest.raises((KGError, RuntimeError)) as exc:
+        start_run(session, previous_run.mapping_revision_id, ds.id)
+    assert injected.call_count == (1 if failure_boundary == "publication" else 2)
+    assert reached
+    failed_run_id = reached[-1]
+    if failure_boundary == "source_evidence":
+        assert isinstance(exc.value, KGError)
+        assert exc.value.code == ErrorCode.SOURCE_UNREACHABLE
+        assert exc.value.params == {
+            "run_id": failed_run_id,
+            "datasource_id": ds.id,
+            "reason": "source_unreachable",
+        }
+        assert get_current_graph(session).id == previous_id
+    else:
+        assert str(exc.value) == "publication_boundary_failure"
+
+    session.rollback()
+
+    assert get_current_graph(session).id == previous_id
+    assert session.get(ExtractionRun, failed_run_id) is None
+    assert {gr.id for gr in session.scalars(select(GraphRevision))} == {previous_id}
+    assert {ev.run_id for ev in session.scalars(select(FactEvidence))} == {
+        previous_run.id
+    }
+    assert (
+        trace_fact(session, fact.subject, fact.predicate, fact.object_)
+        == previous_trace
+    )
+
+
+def test_current_switch_rollback_restores_fact_evidence(
+    session: Session, source_db: str
+) -> None:
+    """历史切换只 flush；调用方回滚后 current 与默认证据共同恢复。"""
+    ds = _setup(session, source_db)
+    historical = get_current_graph(session)
+    assert historical is not None
+    historical_id = historical.id
+    previous_run = get_run(session, historical.run_id)
+    start_run(session, previous_run.mapping_revision_id, ds.id)
+    session.commit()
+    current = get_current_graph(session)
+    assert current is not None
+    current_id = current.id
+    fact = list_triples(session, current_id)[0][0]
+    current_trace = trace_fact(session, fact.subject, fact.predicate, fact.object_)
+
+    switch_current(session, historical_id)
+    assert get_current_graph(session).id == historical_id
+    assert {
+        ev.run_id
+        for ev in get_evidence(session, fact.subject, fact.predicate, fact.object_)
+    } == {historical.run_id}
+    session.rollback()
+
+    assert get_current_graph(session).id == current_id
+    assert (
+        trace_fact(session, fact.subject, fact.predicate, fact.object_) == current_trace
+    )
 
 
 def test_trace_fact_returns_full_chain(session: Session, source_db: str) -> None:
