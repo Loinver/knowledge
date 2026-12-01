@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "baseline": {
+    "date": "2026-12-01",
+    "node": "v22.22.3"
+  },
+  "limits": {
+    "entry": {
+      "rawBytes": 488982,
+      "gzipBytes": 165318
+    },
+    "entryStaticClosure": {
+      "rawBytes": 731178,
+      "gzipBytes": 253181
+    },
+    "allJavaScript": {
+      "rawBytes": 1926140,
+      "gzipBytes": 643475
+    },
+    "routeChunks": {
+      "DesignerPage": {
+        "chunk": {
+          "rawBytes": 95539,
+          "gzipBytes": 29148
+        },
+        "staticClosure": {
+          "rawBytes": 923786,
+          "gzipBytes": 320402
+        }
+      },
+      "MappingWorkbenchPage": {
+        "chunk": {
+          "rawBytes": 81695,
+          "gzipBytes": 19645
+        },
+        "staticClosure": {
+          "rawBytes": 976665,
+          "gzipBytes": 333770
+        }
+      },
+      "GraphBrowsePage": {
+        "chunk": {
+          "rawBytes": 139710,
+          "gzipBytes": 43386
+        },
+        "staticClosure": {
+          "rawBytes": 1063147,
+          "gzipBytes": 368717
+        }
+      }
+    }
+  }
+}

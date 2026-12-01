@@ -48,3 +48,5 @@ flowchart LR
 - **历史资料**：[ADR](adr/)保留原始决策日期。当前树未保留的报告不可作为可访问证据；历史测试数字、临时端口、进程号和截图不作为当前运行承诺。
 
 API 字段和参数以运行服务的 `/openapi.json`、`/docs` 及[生成契约说明](development/architecture.md#接口与契约)为准，操作指南不维护第二份逐字段接口规范。
+
+架构整改的显式检查入口见[前端体积预算与图布局容量基准](development/performance-budget.md)。[浏览器会话存储迁移](adr/0007-browser-session-storage-proposal.md)仍是待确认提案，未改变当前认证行为。

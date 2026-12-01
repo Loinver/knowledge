@@ -28,6 +28,8 @@
     "check:api": "pnpm -C web check:api",
     "export:api": "node scripts/api-schema.mjs --export",
     "check:api:compat": "node scripts/openapi-compatibility.mjs",
+    "check:budget:web": "node scripts/check-web-budget.mjs",
+    "benchmark:graph": "node scripts/benchmark-graph.mjs",
     "check:docs": "node scripts/check-docs.mjs",
     "check:docs:staged": "node scripts/check-docs.mjs --staged",
     "test:docs": "node --test scripts/__tests__/check-docs.test.mjs",
