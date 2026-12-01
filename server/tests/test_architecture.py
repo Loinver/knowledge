@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import subprocess
 import sys
+from collections.abc import Iterator
 from importlib.util import resolve_name
 from pathlib import Path
 
@@ -34,16 +35,131 @@ FORBIDDEN = {
     "semantics": ("app.api", "app.domain", "app.core.db", "sqlalchemy"),
 }
 
+# Existing composition/lexical roots are classified explicitly, not a wildcard.
+ROOT_LAYERS = {"__init__.py": "core", "main.py": "api", "iri.py": "core"}
+RUNTIME_IMPORTS = (
+    "threading",
+    "concurrent.futures",
+    "asyncio.run",
+    "asyncio.create_task",
+    "asyncio.ensure_future",
+    "asyncio.new_event_loop",
+    "sqlalchemy.orm.sessionmaker",
+    "app.core.db.bound_scope",
+    "app.core.db.session_scope",
+)
+# BE-02: remove this exception when the existing extraction runtime is moved to
+# the application boundary. New domain modules cannot inherit this exemption.
+LEGACY_RUNTIME = "domain/extraction_task_service.py"
+
+
+def _name(node: ast.AST, symbols: dict[str, str]) -> str:
+    if isinstance(node, ast.Name):
+        return symbols.get(node.id, node.id)
+    if isinstance(node, ast.Attribute):
+        return f"{_name(node.value, symbols)}.{node.attr}"
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return symbols.get(node.value, node.value)
+    if isinstance(node, ast.Subscript):
+        return _name(
+            node.slice.elts[0] if isinstance(node.slice, ast.Tuple) else node.slice,
+            symbols,
+        )
+    return ""
+
+
+def _scope_nodes(node: ast.AST) -> Iterator[ast.AST]:
+    yield node
+    if isinstance(
+        node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+    ):
+        return
+    for child in ast.iter_child_nodes(node):
+        yield from _scope_nodes(child)
+
+
+def _session_calls(
+    body: list[ast.stmt], symbols: dict[str, str], inherited: set[str]
+) -> Iterator[ast.Call]:
+    nodes = [child for statement in body for child in _scope_nodes(statement)]
+    sessions = set(inherited)
+    for node in nodes:
+        if (
+            isinstance(node, ast.AnnAssign)
+            and _name(node.annotation, symbols) == "sqlalchemy.orm.Session"
+            and isinstance(node.target, ast.Name)
+        ):
+            sessions.add(node.target.id)
+    # Resolve local aliases without confusing another function's variables.
+    changed = True
+    while changed:
+        changed = False
+        for node in nodes:
+            if (
+                isinstance(node, ast.Assign)
+                and isinstance(node.value, ast.Name)
+                and node.value.id in sessions
+            ):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id not in sessions:
+                        sessions.add(target.id)
+                        changed = True
+    for node in nodes:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            arguments = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+            local = sessions - {arg.arg for arg in arguments}
+            local.update(
+                arg.arg
+                for arg in arguments
+                if arg.arg == "session"
+                or (
+                    arg.annotation is not None
+                    and _name(arg.annotation, symbols) == "sqlalchemy.orm.Session"
+                )
+            )
+            yield from _session_calls(node.body, symbols, local)
+        elif isinstance(node, ast.ClassDef):
+            yield from _session_calls(node.body, symbols, sessions)
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id in sessions
+        ):
+            yield node
+
 
 def violations(source: str, path: Path) -> list[str]:
     relative = path.relative_to(APP)
-    layer = relative.parts[0]
+    layer = (
+        ROOT_LAYERS.get(relative.name, "")
+        if len(relative.parts) == 1
+        else relative.parts[0]
+    )
     package = ".".join(("app", *relative.parts[:-1]))
+    if layer not in {*FORBIDDEN, "api"}:
+        return [f"unclassified application layer: {relative}"]
     forbidden = FORBIDDEN.get(layer, ())
+    if layer == "domain" and relative.as_posix() != LEGACY_RUNTIME:
+        forbidden += RUNTIME_IMPORTS
     if layer != "semantics":
         forbidden += ("rdflib", "pyshacl", "owlrl")
     errors: list[str] = []
-    for node in ast.walk(ast.parse(source, filename=str(path))):
+    tree = ast.parse(source, filename=str(path))
+    symbols: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                symbols[alias.asname or alias.name.split(".")[0]] = (
+                    alias.name if alias.asname else alias.name.split(".")[0]
+                )
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if node.level:
+                module = resolve_name("." * node.level + module, package)
+            for alias in node.names:
+                symbols[alias.asname or alias.name] = f"{module}.{alias.name}"
+    for node in ast.walk(tree):
         targets: list[str] = []
         if isinstance(node, ast.Import):
             targets = [alias.name for alias in node.names]
@@ -52,18 +168,19 @@ def violations(source: str, path: Path) -> list[str]:
             if node.level:
                 module = resolve_name("." * node.level + module, package)
             targets = [f"{module}.{alias.name}" for alias in node.names]
+        elif isinstance(node, ast.Call):
+            targets = [_name(node.func, symbols)]
         for target in targets:
             if any(
                 target == prefix or target.startswith(f"{prefix}.")
                 for prefix in forbidden
             ):
                 errors.append(f"{node.lineno}: {layer} must not depend on {target}")
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            owner = node.func.value
-            if not isinstance(owner, ast.Name) or owner.id != "session":
-                continue
+    for node in _session_calls(tree.body, symbols, {"session"}):
+        if isinstance(node.func, ast.Attribute):
             if layer == "domain" and node.func.attr in {
                 "commit",
+                "rollback",
                 "begin",
                 "begin_nested",
             }:
@@ -101,10 +218,48 @@ def test_backend_dependency_direction(path: Path) -> None:
         ("models/example.py", "from app.domain import ontology_service"),
         ("semantics/example.py", "from sqlalchemy.orm import Session"),
         ("core/example.py", "from starlette.responses import Response"),
+        ("other.py", "import json"),
+        ("runtime/example.py", "import asyncio"),
+        ("iri.py", "from app.domain import iri_service"),
+        (
+            "domain/example.py",
+            "from sqlalchemy.orm import Session as DB\n"
+            "def save(db: DB):\n    alias = db\n    alias.commit()",
+        ),
+        (
+            "domain/example.py",
+            "from sqlalchemy.orm import Session\n"
+            "def save(db: Session):\n    db.rollback()",
+        ),
+        (
+            "api/v1/example.py",
+            "import sqlalchemy.orm as orm\n"
+            "def load(db: orm.Session):\n    db.execute(query)",
+        ),
+        (
+            "domain/example.py",
+            "from app.core import db as database\ndatabase.bound_scope(factory)",
+        ),
+        ("domain/example.py", "import asyncio as aio\naio.create_task(work())"),
+        ("domain/example.py", "import sqlalchemy as sa\nsa.create_engine(url)"),
+        ("domain/example.py", "from concurrent.futures import ThreadPoolExecutor"),
     ],
 )
 def test_boundary_guard_rejects_reverse_dependencies(module: str, source: str) -> None:
     assert violations(source, APP / module)
+
+
+def test_session_aliases_do_not_leak_between_functions() -> None:
+    source = (
+        "from sqlalchemy.orm import Session\n"
+        "def allowed(db: Session):\n    db.flush()\n"
+        "def unrelated(db: dict):\n    return db.get('key')"
+    )
+    assert not violations(source, APP / "api/v1/example.py")
+
+
+def test_runtime_exception_cannot_hide_other_reverse_dependencies() -> None:
+    assert violations("from fastapi import Request", APP / LEGACY_RUNTIME)
 
 
 def test_domain_errors_import_without_web_framework() -> None:

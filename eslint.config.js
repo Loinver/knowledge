@@ -6,6 +6,8 @@ import simpleImportSort from 'eslint-plugin-simple-import-sort'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
+import viewBoundaries from './scripts/eslint-view-boundaries.mjs'
+
 // ESLint 9 flat config：统一从仓库根运行（eslint web / lint-staged 均如此）
 export default tseslint.config(
   {
@@ -124,6 +126,12 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    files: ['web/src/views/**/*.{ts,js,mjs,vue}'],
+    ignores: ['**/__tests__/**'],
+    plugins: { 'view-boundaries': viewBoundaries },
+    rules: { 'view-boundaries/no-cross-area-imports': 'error' },
   },
   prettier,
 )
