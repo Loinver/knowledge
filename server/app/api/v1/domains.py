@@ -26,6 +26,7 @@ from app.schemas.domain import (
     DomainMemberAdd,
     DomainMemberOut,
     DomainOut,
+    DomainPublishResult,
     DomainUpdate,
     PublishCheckResult,
 )
@@ -131,15 +132,16 @@ def publish_check_endpoint(
     return check_publish(session, domain)
 
 
-@router.post("/{domain_id}/publish")
+# Legacy callers read revision at the top level; preserve that response contract.
+@router.post("/{domain_id}/publish", response_model=DomainPublishResult)
 @audit_asset(AssetAuditAction.PUBLISH, AssetType.BUSINESS_DOMAIN, "domain_id")
 def publish_domain_endpoint(
     domain_id: int,
     if_edit_match: int | None = Header(None, ge=0),
     session: Session = Depends(get_session),
-) -> dict:
+) -> DomainPublishResult:
     domain = get_domain(session, domain_id)
     revision = publish_domain(session, domain, if_edit_match)
     edit_revision = domain.edit_revision
     session.commit()
-    return {"revision": revision, "edit_revision": edit_revision}
+    return DomainPublishResult(revision=revision, edit_revision=edit_revision)

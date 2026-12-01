@@ -40,6 +40,8 @@ flowchart LR
 
 ## 接口与契约
 
+业务域发布的 `POST /api/v1/domains/{domain_id}/publish` 现声明 [DomainPublishResult](../../server/app/schemas/domain.py)，前端从生成schema引用该类型。为兼容已有客户端，成功响应仍为顶层 `revision` 与 `edit_revision`，暂不套统一外壳；错误仍返回既有错误码、结构化参数及空data。原始HTTP测试在修改前后核对无令牌/匹配令牌、过期令牌、空域和不存在域，确保发布冻结、回滚及编辑修订含义保持。此处只补类型真值源，外壳迁移仍须独立的版本/兼容方案。以 `879186b` 为基线的OpenAPI对账仅改变该成功响应的schema：220个操作中未检出破坏性变化，210项人工审查提示与基线自身比较完全一致、没有新增；不能将工具的人工审查状态报告为兼容门禁全绿。
+
 服务启动后，`/openapi.json` 是生成接口描述，`/docs` 是交互式接口页面。多数JSON使用 `{code,message,data}` 外壳，错误可能带 `params`；业务域发布等现有例外需核对端点，文件下载等非JSON响应按类型处理。文档不复制整套接口字段，现状与新变更要求见[API规范](../../.agents/conventions/api-contract.md)。
 
 ```sh

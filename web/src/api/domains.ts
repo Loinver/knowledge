@@ -10,6 +10,7 @@ export type DomainDetail = S['DomainOut']
 export type DomainUpdate = S['DomainUpdate']
 export type DomainMember = S['DomainMemberOut']
 export type PublishCheckResult = S['PublishCheckResult']
+export type DomainPublishResult = S['DomainPublishResult']
 
 export const domainsApi = {
   list: (params?: { q?: string; page?: number; page_size?: number }, signal?: AbortSignal) => {
@@ -50,6 +51,8 @@ export const domainsApi = {
     http.get<PublishCheckResult>(`/domains/${id}/publish-check`, { signal }).then((r) => r.data),
   publish: (id: number, ifEditMatch?: number) =>
     http
-      .post(`/domains/${id}/publish`, undefined, { headers: { 'If-Edit-Match': ifEditMatch } })
+      .post<DomainPublishResult>(`/domains/${id}/publish`, undefined, {
+        headers: { 'If-Edit-Match': ifEditMatch },
+      })
       .then((r) => r.data),
 }

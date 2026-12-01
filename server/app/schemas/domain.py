@@ -77,6 +77,13 @@ class DomainPublishIssue(BaseModel):
     resource_id: int | None = None
 
 
+class DomainPublishResult(BaseModel):
+    """旧发布端点的裸响应，保持字段位置与编辑令牌含义。"""
+
+    revision: int
+    edit_revision: int
+
+
 class PublishCheckResult(BaseModel):
     """发布前检查结果。"""
 

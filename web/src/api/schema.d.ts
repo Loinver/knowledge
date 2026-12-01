@@ -6251,6 +6251,16 @@ export interface components {
       /** Resource Id */
       resource_id?: number | null
     }
+    /**
+     * DomainPublishResult
+     * @description 旧发布端点的裸响应，保持字段位置与编辑令牌含义。
+     */
+    DomainPublishResult: {
+      /** Revision */
+      revision: number
+      /** Edit Revision */
+      edit_revision: number
+    }
     /** DomainUpdate */
     DomainUpdate: {
       /** Label I18N */
@@ -12002,9 +12012,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': {
-            [key: string]: unknown
-          }
+          'application/json': components['schemas']['DomainPublishResult']
         }
       }
       /** @description Validation Error */
