@@ -25,7 +25,12 @@ function node(type, text = '') {
       ;(this.listeners[event] ??= []).push(handler)
     },
     getRootNode: () => null,
-    focus() {},
+    focus() {
+      this.focusCount = (this.focusCount ?? 0) + 1
+    },
+    get dataset() {
+      return { selection: this.props['data-selection'] }
+    },
     getBoundingClientRect: () => ({
       left: 0,
       top: 0,
@@ -288,8 +293,9 @@ const resource = (id, name, revision = 1) => ({
   edit_revision: 7,
   working_draft_id: `ontology:${id}:working`,
 })
-async function designer(t, role = 'EDITOR') {
+async function designer(t, role = 'EDITOR', extra = {}) {
   const writes = []
+  const detailReads = []
   const joins = deferred()
   const refs = new Map([
     [1, [10, 20]],
@@ -335,12 +341,24 @@ async function designer(t, role = 'EDITOR') {
           refs.get(args[0]).push(11)
         },
         saveCanvas: async (...args) => writes.push(['layout', ...args]),
+        removeRef: async (ontologyId, refId, revision) => {
+          writes.push(['remove', ontologyId, refId, revision])
+          refs.set(
+            ontologyId,
+            refs.get(ontologyId).filter((id) => id !== refId),
+          )
+        },
       },
     },
     '@/api/entity-types': {
       entityTypesApi: {
         list: async () => types,
-        get: async (id) => ({ ...types.find((type) => type.id === id), data_props: [] }),
+        get: async (id, signal) => {
+          detailReads.push([id, signal])
+          return extra.getType
+            ? extra.getType(id, signal)
+            : { ...types.find((type) => type.id === id), data_props: [] }
+        },
       },
     },
     '@/api/relations': {
@@ -370,8 +388,123 @@ async function designer(t, role = 'EDITOR') {
     [messageKey, { success() {}, error() {}, warning() {}, info() {} }],
     [dialogKey, { warning() {} }],
   ]
-  return { ...(await mount(t, Component, {}, {}, role, providers)), writes, joins }
+  return { ...(await mount(t, Component, {}, {}, role, providers)), writes, joins, detailReads }
 }
+
+function inspector(tree) {
+  return find(tree, (target) => target.props.id === 'designer-inspector')[0]
+}
+function inspectorButton(ctx, key) {
+  return find(
+    inspector(ctx.tree),
+    (target) => target.type === 'button' && text(target) === ctx.i18n.global.t(key),
+  )[0]
+}
+
+test('test_designer_inspector_close_reopen_and_remove_use_parent_selection_focus_and_revision', async (t) => {
+  const ctx = await designer(t)
+  await dispatch(item(ctx.tree, 'Employee'), 'onClick')
+  const body = find(ctx.tree, (target) => hasClass(target, 'body'))[0]
+  assert.equal(inspector(ctx.tree).parent, body, 'the aside stays a direct canvas sibling')
+  assert.ok(text(inspector(ctx.tree)).includes('Employee'))
+  const selectedNode = find(ctx.tree, (target) => target.props['data-selection'] === '10')[0]
+  const beforeFocus = selectedNode.focusCount ?? 0
+  await dispatch(inspectorButton(ctx, 'common.close'), 'onClick')
+  assert.equal(inspector(ctx.tree), undefined)
+  assert.equal(
+    selectedNode.focusCount,
+    beforeFocus + 1,
+    'the parent requests focus on the selected node',
+  )
+  assert.equal(hasClass(item(ctx.tree, 'Employee'), 'active'), true)
+  await dispatch(
+    find(ctx.tree, (target) => target.props['aria-controls'] === 'designer-inspector')[0],
+    'onClick',
+  )
+  assert.ok(text(inspector(ctx.tree)).includes('Employee'))
+  assert.deepEqual(
+    ctx.detailReads.map(([id]) => id),
+    [10],
+    'reopening does not request a new detail',
+  )
+  const results = () => inspectorButton(ctx, 'report.results')
+  assert.equal(results().props['aria-expanded'], false)
+  await dispatch(results(), 'onClick')
+  assert.equal(results().props['aria-expanded'], true)
+  assert.ok(find(ctx.tree, (target) => hasClass(target, 'validation')).length)
+  await dispatch(results(), 'onClick')
+  assert.equal(results().props['aria-expanded'], false)
+  await dispatch(item(ctx.tree, 'Unconfigured'), 'onClick')
+  assert.ok(text(inspector(ctx.tree)).includes('Unconfigured'))
+  assert.equal(find(inspector(ctx.tree), (target) => hasClass(target, 'inspect-props')).length, 0)
+  await dispatch(inspectorButton(ctx, 'designer.removeFromCanvas'), 'onClick')
+  assert.deepEqual(ctx.writes, [['remove', 1, 20, 7]])
+  assert.equal(item(ctx.tree, 'Unconfigured'), undefined)
+})
+
+test('test_designer_inspector_identity_and_frozen_transition_reject_obsolete_live_properties', async (t) => {
+  const late = deferred()
+  const ctx = await designer(t, 'EDITOR', {
+    getType: (id) =>
+      id === 10
+        ? late.promise
+        : {
+            ...resource(id, 'Project'),
+            data_props: [{ name: 'projectCode', datatype: 'string', nullable: false }],
+          },
+  })
+  await dispatch(item(ctx.tree, 'Employee'), 'onClick')
+  assert.ok(text(inspector(ctx.tree)).includes(ctx.i18n.global.t('common.loading')))
+  await dispatch(find(pool(ctx.tree), (target) => target.type === 'select')[0], 'onChange', 2)
+  await dispatch(item(ctx.tree, 'Project'), 'onClick')
+  assert.equal(ctx.detailReads[0][1].aborted, true)
+  assert.ok(text(inspector(ctx.tree)).includes('projectCode'))
+  late.resolve({
+    ...resource(10, 'Employee'),
+    data_props: [{ name: 'obsoleteCode', datatype: 'string', nullable: false }],
+  })
+  await settle()
+  assert.ok(text(inspector(ctx.tree)).includes('projectCode'))
+  assert.equal(text(inspector(ctx.tree)).includes('obsoleteCode'), false)
+  await dispatch(find(pool(ctx.tree), (target) => target.type === 'select')[1], 'onChange', 1)
+  await dispatch(item(ctx.tree, 'FrozenEmployee'), 'onClick')
+  assert.ok(text(inspector(ctx.tree)).includes('FrozenEmployee'))
+  assert.ok(
+    text(inspector(ctx.tree)).includes(
+      ctx.i18n.global.t('designerUi.frozenResource', { revision: 1 }),
+    ),
+  )
+  assert.equal(text(inspector(ctx.tree)).includes('projectCode'), false)
+  assert.equal(inspectorButton(ctx, 'designer.removeFromCanvas').props.disabled, true)
+  await dispatch(inspectorButton(ctx, 'designer.removeFromCanvas'), 'onClick')
+  assert.deepEqual(ctx.writes, [])
+  assert.deepEqual(
+    ctx.detailReads.map(([id]) => id),
+    [10, 12],
+    'frozen inspection never reads live details',
+  )
+  await dispatch(find(pool(ctx.tree), (target) => target.type === 'select')[1], 'onChange', 0)
+  assert.ok(
+    text(inspector(ctx.tree)).includes('Project'),
+    'working selection is restored by the parent',
+  )
+  assert.ok(text(inspector(ctx.tree)).includes('projectCode'))
+  assert.ok(
+    text(inspector(ctx.tree)).includes(
+      ctx.i18n.global.t('designerUi.livePinnedResource', { revision: 1 }),
+    ),
+  )
+})
+
+test('test_designer_inspector_viewer_can_inspect_and_close_but_cannot_remove', async (t) => {
+  const ctx = await designer(t, 'VIEWER')
+  await dispatch(item(ctx.tree, 'Employee'), 'onClick')
+  assert.equal(inspectorButton(ctx, 'designer.removeFromCanvas').props.disabled, true)
+  await dispatch(inspectorButton(ctx, 'designer.removeFromCanvas'), 'onClick')
+  await dispatch(inspectorButton(ctx, 'common.close'), 'onClick')
+  assert.equal(inspector(ctx.tree), undefined)
+  assert.deepEqual(ctx.writes, [])
+})
 
 test('test_designer_resource_pool_selection_filter_and_reopen_use_parent_state', async (t) => {
   const ctx = await designer(t)

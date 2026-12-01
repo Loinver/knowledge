@@ -50,6 +50,8 @@
 
 设计器的 [ResourcePool](../../web/src/views/ontology/designer/components/ResourcePool.vue) 只接收目录分类、选择、搜索、busy 和冻结状态，以 `select/add/update:search` 向父页表达操作；身份选择器与操作区由父页插槽传入。[useResourcePool](../../web/src/views/ontology/designer/composables/useResourcePool.ts) 只派生目录、筛选和计数。父页继续持有冻结/工作视图、本体与资源身份、修订号和写入编排，画布及历史行为保持原入口。
 
+后续拆出 [DesignerInspector](../../web/src/views/ontology/designer/components/DesignerInspector.vue)，消费选中资源的展示值、数据属性、冻结上下文和校验摘要，通过关闭、移除和报告展开事件与父页交互。资源请求、选择代次、移除时的编辑修订号与关闭后的焦点恢复仍在父页。组件自身保留属性列表、四态摘要与局部主题样式，不接收页面控制器或直接请求API。
+
 映射的 [useMappingPreview](../../web/src/views/data-integration/mapping/composables/useMappingPreview.ts) 管理只读编译预览、取消、错误和结果统计。页面提供 mapping、数据源、样本数、草稿签名和选择代次；结果必须同时匹配对象、编辑修订号、发布状态、代次与签名才能接受。保存草稿、发布、运行与离开保护仍由页面负责；同内容保存导致修订号推进时，只允许将原来匹配的预览重新绑定，草稿修改后的旧预览不能用于发布或运行。
 
 ## 维护与验证
