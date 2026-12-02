@@ -64,8 +64,8 @@ class MetadataSnapshotOut(BaseModel):
     id: int
     datasource_id: int
     revision: int
-    catalog: dict
-    diff: dict | None
+    catalog: Catalog
+    diff: CatalogDiff | None
     captured_at: datetime
 
 

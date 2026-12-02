@@ -10,6 +10,7 @@ export type DataTypeProp = S['DataTypePropOut']
 export type DataTypePropInput = S['DataTypePropCreate']
 export type EntityType = S['EntityTypeOut']
 export type EntityTypeBrief = S['EntityTypeBrief']
+export type EntityTypePage = S['EntityTypePage']
 export type EntityTypeCreate = S['EntityTypeCreate']
 export type EntityTypeUpdate = S['EntityTypeUpdate']
 export type EntityTypeStats = S['EntityTypeStatsOut']
@@ -22,6 +23,17 @@ export type TypeRevision = S['TypeRevisionOut']
 export type TypeValidation = S['TypeValidationOut']
 
 export const entityTypesApi = {
+  page: (
+    params?: {
+      q?: string
+      page?: number
+      page_size?: number
+      domain_id?: number
+      status?: ResourceStatus
+      violation_only?: boolean
+    },
+    signal?: AbortSignal,
+  ) => http.get<EntityTypePage>('/entity-types/page', { params, signal }).then((r) => r.data),
   list: (
     params?: { q?: string; page?: number; page_size?: number; domain_id?: number },
     signal?: AbortSignal,

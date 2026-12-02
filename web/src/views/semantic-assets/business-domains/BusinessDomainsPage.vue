@@ -85,6 +85,8 @@ let basicGeneration = 0
 const basicError = ref('')
 const basicFormRef = ref<FormInst | null>(null)
 const basicForm = ref({
+  currentRevision: 0,
+  editRevision: 0,
   labelZh: '',
   labelEn: '',
   definitionZh: '',
@@ -104,7 +106,7 @@ const pendingWrites = new Map<number, Promise<unknown>>()
 const canEdit = computed(
   () =>
     canWrite.value &&
-    !!selected.value &&
+    !!detail.value &&
     !loading.value &&
     !listError.value &&
     !membersLoading.value &&
@@ -221,6 +223,7 @@ async function loadMembers(context: DomainSelection) {
   membersLoading.value = true
   membersError.value = ''
   members.value = []
+  detail.value = null
   checkResult.value = null
   try {
     const pending = pendingWrites.get(context.id)
@@ -234,16 +237,16 @@ async function loadMembers(context: DomainSelection) {
         await select(null)
         return false
       }
-      selected.value = fresh
     }
     if (!isCurrentSelection(context)) return false
-    const [next, info] = await Promise.all([
-      domainsApi.members(context.id, context.controller.signal),
-      domainsApi.get(context.id, context.controller.signal),
-    ])
+    // 先读编辑版本，再读成员；两次读取之间的修改会在写入时触发冲突。
+    const info = await domainsApi.get(context.id, context.controller.signal)
+    if (!isCurrentSelection(context)) return false
+    const next = await domainsApi.members(context.id, context.controller.signal)
     if (!isCurrentSelection(context)) return false
     members.value = next
     detail.value = info
+    selected.value = info
     return true
   } catch (err) {
     if (isCurrentSelection(context)) membersError.value = toMessage(err)
@@ -263,8 +266,8 @@ async function refreshSelection() {
 
 async function updateDomain(write: (id: number, revision: number) => Promise<unknown>) {
   const context = selection
-  if (!context || !isCurrentSelection(context) || !canEdit.value || !selected.value) return false
-  const revision = selected.value.edit_revision
+  if (!context || !isCurrentSelection(context) || !canEdit.value || !detail.value) return false
+  const revision = detail.value.edit_revision
   working.value = true
   actionError.value = ''
   checkResult.value = null
@@ -288,7 +291,6 @@ async function updateDomain(write: (id: number, revision: number) => Promise<unk
       await select(null)
       return false
     }
-    selected.value = fresh
     return await loadMembers(context)
   } catch (err) {
     if (isCurrentSelection(context)) {
@@ -512,6 +514,8 @@ function openBasicEditor() {
   const info = detail.value
   if (!info || !canEdit.value || showBasicEditor.value) return
   basicForm.value = {
+    currentRevision: info.current_revision,
+    editRevision: info.edit_revision,
     labelZh: info.label_i18n?.['zh-CN'] ?? '',
     labelEn: info.label_i18n?.['en-US'] ?? '',
     definitionZh: info.definition_i18n?.['zh-CN'] ?? '',
@@ -524,10 +528,8 @@ function openBasicEditor() {
 
 async function saveBasic() {
   const context = selection
-  const info = detail.value
   if (
     !context ||
-    !info ||
     !isCurrentSelection(context) ||
     !canEdit.value ||
     !showBasicEditor.value ||
@@ -535,7 +537,6 @@ async function saveBasic() {
   )
     return
   const generation = basicGeneration
-  const revision = selected.value!.edit_revision
   const f = { ...basicForm.value }
   const current = () =>
     isCurrentSelection(context) && showBasicEditor.value && generation === basicGeneration
@@ -547,7 +548,7 @@ async function saveBasic() {
     } catch {
       return
     }
-    if (!current() || !canEdit.value || selected.value?.edit_revision !== revision) return
+    if (!current() || !canEdit.value) return
     const labelZh = f.labelZh.trim()
     const label: Record<string, string> = {
       'zh-CN': labelZh,
@@ -559,13 +560,13 @@ async function saveBasic() {
 
     // 走统一的写入口，沿用它的选中代次校验与冲突处理。
     // parent_id 显式传 null 表示解除父域（后端按 model_fields_set 区分「没传」）。
-    const updated = await updateDomain((id, revision) =>
+    const updated = await updateDomain((id) =>
       domainsApi.update(id, {
         label_i18n: label,
         definition_i18n: definition,
         parent_id: f.parentId,
-        if_match: info.current_revision,
-        if_edit_match: revision,
+        if_match: f.currentRevision,
+        if_edit_match: f.editRevision,
       }),
     )
     if (updated && current()) {

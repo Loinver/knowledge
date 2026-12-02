@@ -21,7 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 from sqlalchemy.types import JSON
 
-from app.core.db import Base
+from app.core.model_base import Base
 from app.models.domain import Ontology
 from app.models.enums import ResourceStatus
 

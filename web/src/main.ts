@@ -3,6 +3,12 @@ import './styles/global.css'
 import { createApp } from 'vue'
 
 import { registerUnauthorizedHandler } from './api/client'
+import {
+  BROWSER_SESSION_ENABLED,
+  getBrowserSessionState,
+  hasSession,
+  subscribeTokens,
+} from './api/tokens'
 import App from './App.vue'
 import { i18n } from './i18n'
 import { router } from './router'
@@ -15,5 +21,18 @@ registerUnauthorizedHandler(() => {
   if (pathname === '/login') return
   void router.replace({ name: 'login', query: { redirect: `${pathname}${search}${hash}` } })
 })
+
+if (BROWSER_SESSION_ENABLED) {
+  subscribeTokens(() => {
+    if (
+      getBrowserSessionState()?.state === 'blocked' &&
+      !hasSession() &&
+      !router.currentRoute.value.meta.public
+    ) {
+      const redirect = router.currentRoute.value.fullPath
+      void router.replace({ name: 'login', query: { redirect } })
+    }
+  })
+}
 
 createApp(App).use(pinia).use(router).use(i18n).mount('#app')

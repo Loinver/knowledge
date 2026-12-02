@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from app.api.errors import install_error_handler
-from app.api.v1.deps import authorize_business_request
+from app.api.v1.deps import authorize_business_request, modeling_semantics
 from app.api.v1.ontology_modeling import router
 from app.core.ai_client import CompatibleModel
 from app.core.crypto import encrypt
@@ -32,6 +32,7 @@ from app.models.ontology_modeling import (
 )
 from app.models.resource import ModelResource
 from app.schemas.ontology import OntologyCreate
+from app.semantics.rdflib_modeling import RdflibModelingSemantics
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select
@@ -246,6 +247,72 @@ def test_generation_review_atomic_apply_and_idempotent_receipt(
             session.scalar(select(func.count()).select_from(ModelingApplication)) == 1
         )
     assert len(env["calls"]) == 1
+
+
+@pytest.mark.parametrize("recheck_state", ["PASS", "NOT_RUN", "VIOLATION"])
+def test_injected_modeling_capability_controls_review_and_apply(
+    env: dict[str, Any], recheck_state: str
+) -> None:
+    """HTTP composition must supply the same capability to every apply stage."""
+    calls: list[str] = []
+    snapshots: list[tuple[dict, dict]] = []
+    original = RdflibModelingSemantics()
+
+    class InjectedSemantics:
+        def validate(self, plan: dict, context: dict) -> list[dict[str, Any]]:
+            calls.append("validate")
+            snapshots.append((plan, context))
+            checks = original.validate(plan, context)
+            if len(snapshots) > 1:
+                checks[0]["state"] = recheck_state
+            return checks
+
+        def constraint_rules(self, plan: dict) -> list[dict[str, Any]]:
+            calls.append("constraints")
+            assert plan == snapshots[-1][0]
+            return original.constraint_rules(plan)
+
+        def axiom_rules(self, plan: dict) -> list[dict[str, Any]]:
+            calls.append("axioms")
+            assert plan == snapshots[-1][0]
+            return original.axiom_rules(plan)
+
+    client = env["client"]
+    client.app.dependency_overrides[modeling_semantics] = InjectedSemantics
+    proposal = generated(env)
+    report = validated(env, proposal)
+    assert report["can_apply"]
+    assert calls == ["validate"]
+    response = client.post(
+        f"{API}/proposals/{proposal['id']}/apply",
+        json=apply_payload(env, report),
+        headers=headers(env, key="injected_semantics_0001"),
+    )
+    assert snapshots[0] == snapshots[1]
+    if recheck_state == "PASS":
+        assert response.status_code == 200, response.text
+        assert calls == ["validate", "validate", "constraints", "axioms"]
+        repeated = client.post(
+            f"{API}/proposals/{proposal['id']}/apply",
+            json=apply_payload(env, report),
+            headers=headers(env, key="injected_semantics_0001"),
+        )
+        assert repeated.json() == response.json()
+        assert calls == ["validate", "validate", "constraints", "axioms"]
+    else:
+        assert response.status_code == 422, response.text
+        assert response.json()["code"] == "KG.ONTOLOGY_CHECKS_INCOMPLETE"
+        assert calls == ["validate", "validate"]
+        with env["sessions"]() as session:
+            onto = session.get(Ontology, env["request"]["target_ontology_id"])
+            stored = session.get(ModelingProposal, proposal["id"])
+            assert onto is not None and onto.edit_revision == 0
+            assert stored is not None and stored.state == ModelingProposalState.READY
+            assert session.scalar(select(func.count()).select_from(ModelResource)) == 0
+            assert (
+                session.scalar(select(func.count()).select_from(ModelingApplication))
+                == 0
+            )
 
 
 def test_authorization_and_private_proposal_visibility(env: dict[str, Any]) -> None:

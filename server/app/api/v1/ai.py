@@ -8,15 +8,18 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import current_user
+from app.core import llm
 from app.core.db import get_session
 from app.domain.ai_suggestion_service import (
+    PreparedSuggestion,
     apply_suggestion,
     discard_suggestion,
-    extract_document_facts,
     get_suggestion,
     list_suggestions,
-    suggest_mapping,
-    suggest_ontology_completion,
+    persist_generated_suggestions,
+    prepare_document_facts,
+    prepare_mapping_suggestion,
+    prepare_ontology_completion,
 )
 from app.models.account import User
 from app.models.governance import AiSuggestion
@@ -30,6 +33,23 @@ def _out(item: AiSuggestion) -> AiSuggestionOut:
     return AiSuggestionOut.model_validate(item)
 
 
+def _generate(
+    session: Session, prepared: PreparedSuggestion | None
+) -> list[AiSuggestionOut]:
+    # Preparation contains only detached values. Return the connection before
+    # bounded inference, then validate and persist in a fresh write transaction.
+    session.rollback()
+    if prepared is None:
+        return []
+    raw = llm.chat_json(
+        prepared.system, prepared.user, endpoint=prepared.model.endpoint
+    )
+    with session.begin():
+        items = persist_generated_suggestions(session, prepared, raw)
+        result = [_out(item) for item in items]
+    return result
+
+
 @router.post(
     "/ontologies/{ontology_id}/suggest-completion",
     response_model=ApiResponse[list[AiSuggestionOut]],
@@ -38,9 +58,7 @@ def suggest_completion(
     ontology_id: int, session: Session = Depends(get_session)
 ) -> list[AiSuggestionOut]:
     """为草稿类型建议缺失的双语标签/定义（仅草稿资源）。"""
-    items = suggest_ontology_completion(session, ontology_id)
-    session.commit()
-    return [_out(item) for item in items]
+    return _generate(session, prepare_ontology_completion(session, ontology_id))
 
 
 @router.post(
@@ -53,9 +71,9 @@ def suggest_mapping_route(
     session: Session = Depends(get_session),
 ) -> list[AiSuggestionOut]:
     """按源表结构与本体类型建议字段映射（应用到映射草稿）。"""
-    items = suggest_mapping(session, mapping_id, datasource_id)
-    session.commit()
-    return [_out(item) for item in items]
+    return _generate(
+        session, prepare_mapping_suggestion(session, mapping_id, datasource_id)
+    )
 
 
 @router.post("/documents/extract", response_model=ApiResponse[list[AiSuggestionOut]])
@@ -63,9 +81,9 @@ def extract_facts(
     payload: DocumentExtractRequest, session: Session = Depends(get_session)
 ) -> list[AiSuggestionOut]:
     """从文本抽取候选事实（仅审阅；应用不落库）。"""
-    items = extract_document_facts(session, payload.ontology_id, payload.text)
-    session.commit()
-    return [_out(item) for item in items]
+    return _generate(
+        session, prepare_document_facts(session, payload.ontology_id, payload.text)
+    )
 
 
 @router.get("/suggestions", response_model=ApiResponse[list[AiSuggestionOut]])

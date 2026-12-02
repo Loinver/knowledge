@@ -484,7 +484,10 @@ test('test_legacy_deep_links_keep_query_hash_iri_reload_back_and_forward @naviga
   })
   const list = `/ontology/entity-types?${listQuery}#legacy-list`
   const graph = `/graph/entities/${encodeURIComponent(data.entityIri)}?graph=${data.graphId}&q=${encodeURIComponent(data.entityIri)}&page=1&size=25&sort=-iri#legacy-object`
-  const listLoaded = waitForApi(page, { path: '/entity-types', query: { q: data.published.name } })
+  const listLoaded = waitForApi(page, {
+    path: '/entity-types/page',
+    query: { q: data.published.name },
+  })
   await page.goto(list)
   await listLoaded
   await expect(page.getByRole('searchbox', { name: '搜索', exact: true })).toHaveValue(
@@ -494,7 +497,7 @@ test('test_legacy_deep_links_keep_query_hash_iri_reload_back_and_forward @naviga
   await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0)
   await expectLocation(page, list)
   const reloadedList = waitForApi(page, {
-    path: '/entity-types',
+    path: '/entity-types/page',
     query: { q: data.published.name },
   })
   await page.reload()

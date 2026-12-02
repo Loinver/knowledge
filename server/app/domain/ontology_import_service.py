@@ -19,7 +19,7 @@ from app.schemas.ontology_import import (
     OntologyImportPreview,
     OntologyImportResult,
 )
-from app.semantics.ontology_rdf import parse_ontology_rdf
+from app.semantics.ontology_documents import OntologyDocuments
 
 
 def _preview_conflicts(
@@ -93,8 +93,10 @@ def preview_import(
     rdf_format: ImportFormat,
     content: str,
     ontology_id: int | None = None,
+    *,
+    documents: OntologyDocuments,
 ) -> OntologyImportPreview:
-    parsed = parse_ontology_rdf(rdf_format, content)
+    parsed = documents.parse_import(rdf_format, content)
     conflicts = _preview_conflicts(session, parsed.resources, ontology_id)
     return OntologyImportPreview(
         format=rdf_format,
@@ -112,13 +114,19 @@ def apply_import(
     payload: OntologyImportApplyRequest,
     revision: int,
     if_edit_match: int | None = None,
+    *,
+    documents: OntologyDocuments,
 ) -> OntologyImportResult:
     ontology = get_ontology(session, payload.ontology_id)
     ontology = lock_ontology_edit(session, ontology, if_edit_match, if_match=revision)
     if ontology.status != ResourceStatus.DRAFT:
         raise KGError(ErrorCode.ALREADY_PUBLISHED, {"ontology_id": ontology.id})
     parsed = preview_import(
-        session, payload.format, payload.content, payload.ontology_id
+        session,
+        payload.format,
+        payload.content,
+        payload.ontology_id,
+        documents=documents,
     )
     if parsed.synonyms is not None and ontology.synonyms != [
         item.model_dump() for item in parsed.synonyms

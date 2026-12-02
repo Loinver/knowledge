@@ -27,6 +27,7 @@ from app.schemas.mapping import (
     MappingRevisionCreate,
     RelMapCreate,
 )
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from sqlalchemy import Engine, create_engine, event, inspect, select
 from sqlalchemy.dialects.mysql import pymysql
 from sqlalchemy.dialects.postgresql import psycopg2
@@ -362,7 +363,9 @@ def test_query_errors_do_not_leak_through_preview_or_quarantine(
             assert len(preview["errors"]) == 1
             assert preview["errors"][0]["code"] == "query_failed"
             assert preview["errors"][0]["message"] == "source_query_failed"
-            run = extraction_service.start_run(session, revision.id, ds.id)
+            run = extraction_service.start_run(
+                session, revision.id, ds.id, semantics=RdflibRuleSemantics()
+            )
             assert run.status == RunResult.FAILED
             assert (run.counts["evidence_count"], run.counts["quarantine_count"]) == (
                 0,

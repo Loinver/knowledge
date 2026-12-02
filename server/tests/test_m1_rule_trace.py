@@ -19,6 +19,8 @@ from app.models.resource import ModelResource
 from app.schemas.governance import RuleOut
 from app.schemas.ontology import OntologyCreate
 from app.schemas.type import EntityTypeCreate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -95,7 +97,9 @@ def test_rule_source_is_pinned_into_ontology_revision_and_queryable(
     )
     session.commit()
     assert session.scalar(select(OntologyRuleRef.rule_id)) == rule.id
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     revision = onto.current_revision
     snapshot = session.scalar(
@@ -132,7 +136,9 @@ def test_rule_trace_endpoint_returns_pinned_source(session: Session) -> None:
         ),
     )
     session.commit()
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     app = FastAPI()
     app.include_router(ontology_router, prefix="/api/v1")

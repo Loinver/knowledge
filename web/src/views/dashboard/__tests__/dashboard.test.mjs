@@ -283,7 +283,8 @@ for (const locale of ['zh-CN', 'en-US']) {
     )
     requests[0].reject({ code: 'KG.SOURCE_UNREACHABLE' })
     await settle()
-    assert.match(textContent(root), /KG.SOURCE_UNREACHABLE/)
+    assert.ok(textContent(root).includes(i18n.global.t('errors.KG.SOURCE_UNREACHABLE')))
+    assert.doesNotMatch(textContent(root), /KG.SOURCE_UNREACHABLE/)
     assert.equal(byClass(root, 'pipe-count').length, 0)
     assert.equal(byClass(root, 'metric').length, 0)
     assert.equal(byClass(root, 'empty-ok').length, 0)
@@ -300,7 +301,7 @@ for (const locale of ['zh-CN', 'en-US']) {
     assert.equal(requests.length, 2)
     assert.equal(requests[0].signal.aborted, true)
     assert.ok(textContent(root).includes(i18n.global.t('common.loading')))
-    assert.doesNotMatch(textContent(root), /KG.SOURCE_UNREACHABLE/)
+    assert.ok(!textContent(root).includes(i18n.global.t('errors.KG.SOURCE_UNREACHABLE')))
 
     requests[1].resolve({ data: empty })
     await settle()
@@ -462,7 +463,7 @@ test('a failed current-result read keeps totals and exposes retry without invent
   )
   await settle()
   const panel = byClass(root, 'observation-panel')[0]
-  assert.match(textContent(panel), /KG.SOURCE_UNREACHABLE/)
+  assert.ok(textContent(panel).includes(i18n.global.t('errors.KG.SOURCE_UNREACHABLE')))
   assert.equal(byClass(panel, 'result-count').length, 0)
   assert.equal(byClass(root, 'asset-value').length, 7)
   const retry = find(panel, (element) => element.type === 'button')[0]
@@ -546,7 +547,11 @@ test('failed asset previews do not turn into empty drafts or replace aggregate t
   )
   await settle()
   await settle()
-  assert.match(textContent(byClass(root, 'continue-panel')[0]), /KG.SOURCE_UNREACHABLE/)
+  assert.ok(
+    textContent(byClass(root, 'continue-panel')[0]).includes(
+      i18n.global.t('errors.KG.SOURCE_UNREACHABLE'),
+    ),
+  )
   assert.ok(
     textContent(byClass(root, 'content-panel')[0]).includes(
       i18n.global.t('workbenchDashboard.contentUnavailable'),

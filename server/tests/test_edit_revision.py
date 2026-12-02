@@ -41,6 +41,8 @@ from app.schemas.domain import DomainUpdate
 from app.schemas.mapping import MappingRevisionCreate
 from app.schemas.ontology import OntologyCreate, OntologyUpdate
 from app.schemas.type import EntityTypeCreate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, inspect, select, text
@@ -279,7 +281,13 @@ def test_mapping_publish_guards_last_saved_edit_and_keeps_frozen_revision(
     assert frozen["entity_maps"] == saved["entity_maps"]
     with sessions.begin() as session:
         onto = get_ontology(session, mapping["ontology_id"])
-        publish_ontology(session, onto, if_edit_match=onto.edit_revision)
+        publish_ontology(
+            session,
+            onto,
+            if_edit_match=onto.edit_revision,
+            documents=RdflibOntologyDocuments(),
+            backend=RdflibBackend(),
+        )
     assert client.get(f"{url}/published").json() == frozen
     current = client.get(url).json()
     assert (current["current_revision"], current["edit_revision"]) == (1, 2)
@@ -593,7 +601,16 @@ def test_publish_ontology_keeps_uncommitted_rows_on_a_shared_connection() -> Non
                 label_i18n={"en-US": "Draft"},
             ),
         )
-        assert publish_ontology(session, ontology, if_edit_match=0) == 1
+        assert (
+            publish_ontology(
+                session,
+                ontology,
+                if_edit_match=0,
+                documents=RdflibOntologyDocuments(),
+                backend=RdflibBackend(),
+            )
+            == 1
+        )
         session.commit()
     with Session(engine) as session:
         saved = session.scalar(select(Ontology))

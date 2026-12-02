@@ -12,11 +12,11 @@ from sqlalchemy.orm import Session
 
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
+from app.core.iri import is_valid_name, is_valid_namespace, is_valid_property_name
 from app.domain.enum_dictionary_service import create_dictionary
 from app.domain.iri_service import PREFIX_PATTERN
 from app.domain.ontology_service import create_ontology, publish_ontology
 from app.domain.status_service import publish_resource
-from app.iri import is_valid_name, is_valid_namespace, is_valid_property_name
 from app.models.domain import Ontology
 from app.models.enum_dictionary import EnumDictionary
 from app.models.enums import ResourceKind, ResourceStatus
@@ -37,7 +37,8 @@ from app.schemas.ontology_restore import (
     RestoreResourceOut,
 )
 from app.schemas.relation import CardinalitySpec
-from app.semantics.ontology_restore import RestoreDocument, parse_restore_document
+from app.semantics.backend import SemanticBackend
+from app.semantics.ontology_documents import OntologyDocuments, RestoreDocument
 
 
 def content_digest(rdf_format: ImportFormat, content: str) -> str:
@@ -102,9 +103,13 @@ def _lock_restore_transaction(session: Session) -> None:
 
 
 def inspect_restore(
-    session: Session, rdf_format: ImportFormat, content: str
+    session: Session,
+    rdf_format: ImportFormat,
+    content: str,
+    *,
+    documents: OntologyDocuments,
 ) -> tuple[RestoreDocument, OntologyRestorePreview]:
-    document = parse_restore_document(rdf_format, content)
+    document = documents.parse_restore(rdf_format, content)
     conflicts = list(document.issues)
 
     def conflict(iri: str, code: str, **params: object) -> None:
@@ -256,7 +261,11 @@ def inspect_restore(
 
 
 def restore_ontology(
-    session: Session, payload: OntologyRestoreRequest
+    session: Session,
+    payload: OntologyRestoreRequest,
+    *,
+    documents: OntologyDocuments,
+    backend: SemanticBackend,
 ) -> OntologyRestoreResult:
     """Recheck the reviewed file and create a complete local revision without overwrite.
 
@@ -267,7 +276,9 @@ def restore_ontology(
     if payload.ontology_id is not None:
         raise KGError(ErrorCode.INVALID_REQUEST, {"reason": "restore_creates_ontology"})
     _lock_restore_transaction(session)
-    document, preview = inspect_restore(session, payload.format, payload.content)
+    document, preview = inspect_restore(
+        session, payload.format, payload.content, documents=documents
+    )
     if preview.preview_digest != payload.preview_digest:
         raise KGError(ErrorCode.REVISION_CONFLICT, {"reason": "restore_preview_stale"})
     if not preview.can_apply or document.metadata is None:
@@ -373,7 +384,7 @@ def restore_ontology(
             ref_resource_ids=[item.id for item in resources.values()],
         ),
     )
-    publish_ontology(session, ontology)
+    publish_ontology(session, ontology, documents=documents, backend=backend)
     return OntologyRestoreResult(
         ontology_id=ontology.id,
         current_revision=ontology.current_revision,

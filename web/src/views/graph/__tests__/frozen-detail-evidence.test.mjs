@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 import { deferred, mount, settle } from '../../../testing/view-harness.mjs'
+
+const messages = JSON.parse(
+  await readFile(new URL('../../../locales/en-US.json', import.meta.url), 'utf8'),
+)
 
 const predicate = 'https://example.org/instances/WorksIn'
 const fact = { id: 7, subject: 'A', predicate, object_: 'B' }
@@ -251,7 +256,7 @@ test('catalog retry clears old labels on failure and restores only the pinned ve
   await settle()
   assert.equal(ctx.vm.frozenLabels.name(predicate), `${predicate} · Not translated`)
   assert.equal(ctx.vm.evidence.data.value.evidences[0].predicate, predicate)
-  assert.match(ctx.vm.frozenLabels.error.value, /KG.INTERNAL_ERROR/)
+  assert.equal(ctx.vm.frozenLabels.error.value, messages.errors.KG.INTERNAL_ERROR)
   fail = false
   ctx.vm.frozenLabels.reload()
   await settle()

@@ -6,9 +6,14 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import type {
+  Catalog,
+  CatalogDiff as CatalogDiffOut,
+  CatalogTable as CatalogTableOut,
+  ColumnDiff as ColumnDiffOut,
   DatasourceBrief,
   MetadataSnapshotBrief,
   MetadataSnapshotOut,
+  TableDiff as TableDiffOut,
   TableReferenceResponse,
 } from '@/api/datasources'
 import { datasourcesApi, metadataApi } from '@/api/datasources'
@@ -34,18 +39,7 @@ const canWrite = computed(() => ['ADMIN', 'EDITOR'].includes(auth.user?.role ?? 
 
 type DiffKind = 'added' | 'removed' | 'modified'
 
-interface CatalogColumn {
-  name: string
-  type: string
-  nullable: boolean
-  primary_key: boolean
-  foreign_key: string | null
-}
-
-interface CatalogTable {
-  name: string
-  type: string
-  columns: CatalogColumn[]
+interface CatalogTable extends CatalogTableOut {
   diff?: DiffKind
 }
 
@@ -54,30 +48,21 @@ interface CatalogSchema {
   tables: CatalogTable[]
 }
 
-interface ColumnDiff {
-  schema: string
-  table: string
-  column: string
-  type: DiffKind
-  details?: string
-}
-
-interface TableDiff {
-  schema: string
-  name: string
+interface ColumnDiff extends Omit<ColumnDiffOut, 'type'> {
   type: DiffKind
 }
 
-interface CatalogDiff {
+interface TableDiff extends Omit<TableDiffOut, 'type'> {
+  type: DiffKind
+}
+
+interface CatalogDiff extends Omit<CatalogDiffOut, 'tables' | 'columns'> {
   tables: TableDiff[]
   columns: ColumnDiff[]
-  summary: Record<string, number>
 }
 
-interface CatalogData {
+interface CatalogData extends Omit<Catalog, 'schemas'> {
   schemas: CatalogSchema[]
-  table_count: number
-  column_count: number
 }
 
 const { t, locale } = useI18n()
@@ -223,7 +208,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function parseCatalog(value: Record<string, unknown>): CatalogData {
+function parseCatalog(value: Catalog): CatalogData {
   const schemaValues = Array.isArray(value.schemas) ? value.schemas : []
   const parsedSchemas = schemaValues.flatMap((schemaValue) => {
     if (!isRecord(schemaValue) || typeof schemaValue.schema !== 'string') return []
@@ -266,7 +251,7 @@ function parseCatalog(value: Record<string, unknown>): CatalogData {
   }
 }
 
-function parseDiff(value: Record<string, unknown> | null): CatalogDiff {
+function parseDiff(value: CatalogDiffOut | null): CatalogDiff {
   if (!value) return { tables: [], columns: [], summary: {} }
   const tables = Array.isArray(value.tables)
     ? value.tables.flatMap((entry) => {

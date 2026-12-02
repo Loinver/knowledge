@@ -290,8 +290,15 @@ def list_entity_types(
     page: int = 1,
     page_size: int = 50,
     domain_id: int | None = None,
+    *,
+    status: ResourceStatus | None = None,
+    violation_only: bool = False,
+    violation_iris: set[str] | None = None,
 ) -> tuple[list[ModelResource], int]:
-    """分页列表 + 名称/IRI 搜索；可按业务域过滤（域成员表）。"""
+    """名称、业务域、状态与违反筛选均在计数和数据库分页前完成。
+
+    路由可传入同一次报告的 IRI 集合，使过滤与逐行违反徽标保持一致。
+    """
     stmt = select(ModelResource).where(ModelResource.kind == ResourceKind.ENTITY)
     if q:
         stmt = stmt.where(ModelResource.name.ilike(f"%{q}%"))
@@ -303,6 +310,11 @@ def list_entity_types(
                 )
             )
         )
+    if status is not None:
+        stmt = stmt.where(ModelResource.status == status)
+    if violation_only:
+        iris = _violation_iris(session) if violation_iris is None else violation_iris
+        stmt = stmt.where(ModelResource.iri.in_(iris))
     total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     stmt = (
         stmt.order_by(ModelResource.name, ModelResource.id)

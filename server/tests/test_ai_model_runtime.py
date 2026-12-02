@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.db import bound_scope
 from app.core.errors import KGError
 from app.domain import ai_model_service, knowledge_service
+from app.domain.knowledge_embedding import embedding_version
 from app.domain.knowledge_parser import ParsedDocument
 from app.models.ai_model import AiModelCapability, AiModelDefault
 from app.models.knowledge import KnowledgeChunk, KnowledgeIndex
@@ -138,7 +139,7 @@ def test_database_defaults_drive_embedding_and_chat_transport(
         )
         selected = ai_model_service.resolve_default(session, "EMBEDDING")
         assert selected is not None
-        fingerprint = knowledge_ai.embedding_version(selected.endpoint)
+        fingerprint = embedding_version(selected.endpoint)
     calls: list[tuple[str, str]] = []
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -207,7 +208,7 @@ def test_query_await_switch_uses_captured_fingerprint_for_candidates_and_respons
         )
         captured = ai_model_service.resolve_default(session, "EMBEDDING")
         assert captured is not None
-        fingerprint = knowledge_ai.embedding_version(captured.endpoint)
+        fingerprint = embedding_version(captured.endpoint)
     calls: list[str] = []
 
     def initial(request: httpx.Request) -> httpx.Response:
@@ -254,7 +255,7 @@ def test_query_await_switch_uses_captured_fingerprint_for_candidates_and_respons
     with factory() as session:
         current = ai_model_service.resolve_default(session, "EMBEDDING")
         assert current is not None and current.config_id == new.id
-        assert knowledge_ai.embedding_version(current.endpoint) != fingerprint
+        assert embedding_version(current.endpoint) != fingerprint
 
 
 @pytest.mark.parametrize("paragraphs", [1, 40])

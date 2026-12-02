@@ -50,6 +50,8 @@ REPORT_FIELDS = (
     "License-Expression",
     "License-Metadata",
 )
+# Requires pip-licenses >=5.5,<6 (server's dev dependency). Version 5.0 lacks
+# license_expression; 6.0 returns nullable expressions and list-valued metadata.
 SCAN_SCRIPT = """
 import json
 from piplicenses import create_parser, get_packages

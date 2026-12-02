@@ -39,6 +39,7 @@ from app.schemas.mapping import (
     MappingRevisionCreate,
     RelMode,
 )
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -180,7 +181,7 @@ def test_draft_cannot_run(session, source_db):
         .first()
     )
     with pytest.raises(KGError) as exc:
-        start_run(session, draft_rev.id, 1)
+        start_run(session, draft_rev.id, 1, semantics=RdflibRuleSemantics())
     assert exc.value.code == ErrorCode.VALIDATION_VIOLATION
 
 
@@ -189,7 +190,7 @@ def test_zero_output_failed(session, source_db):
     onto = _setup_onto(session)
     ds = _setup_ds(session, source_db)
     rev = _empty_mapping(session, onto)
-    run = start_run(session, rev.id, ds.id)
+    run = start_run(session, rev.id, ds.id, semantics=RdflibRuleSemantics())
     session.commit()
     assert run.status == RunResult.FAILED
     assert run.counts.get("entity_count", 0) == 0
@@ -202,7 +203,7 @@ def test_failure_does_not_overwrite_current(session, source_db):
 
     # 第一次成功运行
     good_rev = _good_mapping(session, onto)
-    start_run(session, good_rev.id, ds.id)
+    start_run(session, good_rev.id, ds.id, semantics=RdflibRuleSemantics())
     session.commit()
     gr_ok = get_current_graph(session)
     assert gr_ok is not None
@@ -210,7 +211,7 @@ def test_failure_does_not_overwrite_current(session, source_db):
 
     # 第二次失败运行（空表）
     empty_rev = _empty_mapping(session, onto)
-    run_fail = start_run(session, empty_rev.id, ds.id)
+    run_fail = start_run(session, empty_rev.id, ds.id, semantics=RdflibRuleSemantics())
     session.commit()
     assert run_fail.status == RunResult.FAILED
 
@@ -226,12 +227,12 @@ def test_result_set_switchable(session, source_db):
     ds = _setup_ds(session, source_db)
     rev = _good_mapping(session, onto)
 
-    start_run(session, rev.id, ds.id)
+    start_run(session, rev.id, ds.id, semantics=RdflibRuleSemantics())
     session.commit()
     gr1 = get_current_graph(session)
     assert gr1 is not None
 
-    start_run(session, rev.id, ds.id)
+    start_run(session, rev.id, ds.id, semantics=RdflibRuleSemantics())
     session.commit()
     gr2 = get_current_graph(session)
     assert gr2 is not None
@@ -249,7 +250,7 @@ def test_cannot_switch_failed_run(session, source_db):
     onto = _setup_onto(session)
     ds = _setup_ds(session, source_db)
     empty_rev = _empty_mapping(session, onto)
-    run = start_run(session, empty_rev.id, ds.id)
+    run = start_run(session, empty_rev.id, ds.id, semantics=RdflibRuleSemantics())
     session.commit()
     assert run.status == RunResult.FAILED
 
@@ -269,11 +270,11 @@ def test_version_list_includes_history(session, source_db):
     ds = _setup_ds(session, source_db)
     rev = _good_mapping(session, onto)
 
-    start_run(session, rev.id, ds.id)
+    start_run(session, rev.id, ds.id, semantics=RdflibRuleSemantics())
     session.commit()
-    start_run(session, rev.id, ds.id)
+    start_run(session, rev.id, ds.id, semantics=RdflibRuleSemantics())
     session.commit()
-    start_run(session, rev.id, ds.id)
+    start_run(session, rev.id, ds.id, semantics=RdflibRuleSemantics())
     session.commit()
 
     revisions, total = list_graph_revisions(session)
@@ -290,9 +291,9 @@ def test_is_current_uniqueness(session, source_db):
     ds = _setup_ds(session, source_db)
     rev = _good_mapping(session, onto)
 
-    start_run(session, rev.id, ds.id)
+    start_run(session, rev.id, ds.id, semantics=RdflibRuleSemantics())
     session.commit()
-    start_run(session, rev.id, ds.id)
+    start_run(session, rev.id, ds.id, semantics=RdflibRuleSemantics())
     session.commit()
 
     revisions, _ = list_graph_revisions(session)

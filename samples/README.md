@@ -32,6 +32,8 @@
 M3 的 8 步贯通测试跑在这份数据上：建类型 → 装配本体 → 配映射 → 跑抽取 → 验证幂等 → 制造失败 → 追溯证据。
 五场景数据用于验收：多态股东判别映射、跨表业务键融合、部门无环/持股合计/签约方规则、组织树与股权穿透图谱形态。
 
+本次五场景验收按企业整体记录股权违规的隔离来源。当前冻结映射的 `R-EQUITY-SUM` 对自然人持股关系 `InvestsIn` 汇总。企业 1001 的两条持股合计 105%，隔离记录覆盖两条命中持股、该企业的一条实体来源和五条交易来源。表中 160% 和 105% 是源库合计所有股东的口径。
+
 ## 当前表与安全重建
 
 当前表：`enterprise`、`hr_employee`、`ct_contract`、`ct_contract_project`、`ct_contract_party`、`pm_project`、`pm_project_member`、`org_department`、`org_position`、`org_employment`、`org_executive_role`、`eq_shareholder`、`eq_equity_holding`、`person_relation`、`crm_customer`、`crm_supplier`、`crm_trade_transaction`。

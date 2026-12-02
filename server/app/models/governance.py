@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -17,7 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
 
-from app.core.db import Base
+from app.core.model_base import Base
 
 
 class Rule(Base):
@@ -92,6 +93,7 @@ class AiSuggestion(Base):
     """
 
     __tablename__ = "ai_suggestion"
+    __table_args__ = (Index("ix_suggestion_status", "status"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     kind: Mapped[str] = mapped_column(String(32), nullable=False)

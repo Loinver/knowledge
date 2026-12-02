@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test'
 
+import type { components } from '../web/src/api/schema'
 import { ensureAdmin } from './admin'
 
 type ApiEnvelope<T> = { code?: string; data?: T }
@@ -130,13 +131,17 @@ async function seedOntology(request: APIRequestContext) {
     ...Object.values(entityTypes).map((item) => item.id),
     ...relationTypes.map((item) => item.id),
   ]
-  const domain = await postData<{ id: number }>(request, '/domains', {
+  const domain = await postData<components['schemas']['DomainOut']>(request, '/domains', {
     name: 'E2EBusinessDomain',
     iri: 'https://example.org/e2e/domain#operations',
     label_i18n: { 'zh-CN': '端到端业务域', 'en-US': 'E2E business domain' },
     member_ids: memberIds,
   })
-  await postData(request, '/domains/' + domain.id + '/publish')
+  await responseData(
+    await request.post(`/api/v1/domains/${domain.id}/publications`, {
+      headers: { ...apiHeaders, 'If-Edit-Match': String(domain.edit_revision) },
+    }),
+  )
 
   const ontology = await postData<{ id: number }>(request, '/ontologies', {
     name: 'E2EOntology',

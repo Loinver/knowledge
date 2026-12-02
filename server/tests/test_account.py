@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -18,6 +19,7 @@ from pathlib import Path
 from threading import Barrier, Event
 from typing import Any
 
+import httpx
 import pytest
 from app.api.errors import install_error_handler
 from app.api.v1.accounts import router as accounts_router
@@ -76,9 +78,25 @@ def client(sessions: sessionmaker[Session]) -> Iterator[TestClient]:
     app.include_router(auth_router, prefix=API)
     app.include_router(accounts_router, prefix=API)
     install_error_handler(app)
-    app.dependency_overrides[get_session] = lambda: sessions()
+
+    def session_override() -> Iterator[Session]:
+        with sessions() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = session_override
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture()
+def json_client(client: TestClient) -> TestClient:
+    """旧 JSON 客户端逐次省略 Cookie，使用请求体与 Bearer 凭据维护会话。"""
+
+    def omit_cookies(request: httpx.Request) -> None:
+        request.headers.pop("cookie", None)
+
+    client.event_hooks["request"].append(omit_cookies)
+    return client
 
 
 @pytest.fixture()
@@ -99,12 +117,27 @@ def auth_header(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def token_payload(response: httpx.Response, status_code: int = 200) -> dict[str, Any]:
+    """读取原始 HTTP JSON，校验旧客户端消费的外壳和双令牌字段。"""
+    assert response.status_code == status_code, response.text
+    body = json.loads(response.text)
+    assert body["code"] == "KG.OK"
+    assert body["message"] == "OK"
+    tokens = body["data"]
+    assert isinstance(tokens, dict)
+    assert {"access_token", "refresh_token", "expires_in"} <= tokens.keys()
+    assert isinstance(tokens["access_token"], str) and tokens["access_token"]
+    assert isinstance(tokens["refresh_token"], str) and tokens["refresh_token"]
+    assert tokens["access_token"] != tokens["refresh_token"]
+    assert type(tokens["expires_in"]) is int and tokens["expires_in"] > 0
+    return tokens
+
+
 def login(client: TestClient, account: str, password: str) -> dict[str, Any]:
     response = client.post(
         f"{API}/auth/login", json={"account": account, "password": password}
     )
-    assert response.status_code == 200, response.text
-    return response.json()
+    return token_payload(response)
 
 
 def make_member(
@@ -143,6 +176,7 @@ def _create_payload(username: str, role: UserRole) -> Any:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("json_client")
 def test_public_registration_is_closed_by_default(client: TestClient) -> None:
     """默认配置下注册入口关闭，且没有任何账号被建出来。"""
     assert client.get(f"{API}/auth/config").json()["registration_enabled"] is False
@@ -155,9 +189,12 @@ def test_public_registration_is_closed_by_default(client: TestClient) -> None:
         },
     )
     assert response.status_code == 403
-    assert response.json()["code"] == "AUTH.REGISTRATION_CLOSED"
+    body = json.loads(response.text)
+    assert body["code"] == "AUTH.REGISTRATION_CLOSED"
+    assert body["data"] is None and isinstance(body["params"], dict)
 
 
+@pytest.mark.usefixtures("json_client")
 def test_public_registration_creates_viewer_when_enabled(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -173,11 +210,12 @@ def test_public_registration_creates_viewer_when_enabled(
             "password": "newcomer-password",
         },
     )
-    assert response.status_code == 201, response.text
-    tokens = response.json()
-    me = (
-        client.get(f"{API}/auth/me", headers=auth_header(tokens["access_token"]))
-    ).json()
+    tokens = token_payload(response, status_code=201)
+    response = client.get(f"{API}/auth/me", headers=auth_header(tokens["access_token"]))
+    assert response.status_code == 200
+    body = json.loads(response.text)
+    assert body["code"] == "KG.OK" and body["message"] == "OK"
+    me = body["data"]
     # 注册不能提权：新账号一律只读
     assert me["role"] == "VIEWER"
     assert me["username"] == "newcomer"
@@ -206,6 +244,7 @@ def test_bootstrap_admin_refuses_when_accounts_exist(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("json_client")
 def test_login_accepts_username_or_email_case_insensitively(
     client: TestClient, admin: User
 ) -> None:
@@ -215,17 +254,22 @@ def test_login_accepts_username_or_email_case_insensitively(
 
     me = client.get(f"{API}/auth/me", headers=auth_header(tokens["access_token"]))
     assert me.status_code == 200
-    assert me.json() == {
-        "id": admin.id,
-        "username": "root",
-        "email": "root@example.org",
-        "role": "ADMIN",
-        "status": "ACTIVE",
-        "display_name": "平台管理员",
-        "avatar_url": None,
-        "last_login_at": me.json()["last_login_at"],
+    body = json.loads(me.text)
+    assert body == {
+        "code": "KG.OK",
+        "message": "OK",
+        "data": {
+            "id": admin.id,
+            "username": "root",
+            "email": "root@example.org",
+            "role": "ADMIN",
+            "status": "ACTIVE",
+            "display_name": "平台管理员",
+            "avatar_url": None,
+            "last_login_at": body["data"]["last_login_at"],
+        },
     }
-    assert me.json()["last_login_at"] is not None
+    assert body["data"]["last_login_at"] is not None
 
     assert login(client, "root@example.org", ADMIN_PASSWORD)["access_token"]
 
@@ -335,6 +379,7 @@ def test_missing_or_bogus_token_is_rejected(client: TestClient, admin: User) -> 
     assert bogus.json()["code"] == "AUTH.TOKEN_EXPIRED"
 
 
+@pytest.mark.usefixtures("json_client")
 def test_refresh_rotates_and_replay_is_rejected(
     client: TestClient, admin: User
 ) -> None:
@@ -342,21 +387,20 @@ def test_refresh_rotates_and_replay_is_rejected(
     rotated = client.post(
         f"{API}/auth/refresh", json={"refresh_token": first["refresh_token"]}
     )
-    assert rotated.status_code == 200, rotated.text
-    second = rotated.json()
+    second = token_payload(rotated)
+    assert second["access_token"] != first["access_token"]
     assert second["refresh_token"] != first["refresh_token"]
-    assert (
-        client.get(
-            f"{API}/auth/me", headers=auth_header(second["access_token"])
-        ).status_code
-        == 200
-    )
+    restored = client.get(f"{API}/auth/me", headers=auth_header(second["access_token"]))
+    assert restored.status_code == 200
+    assert json.loads(restored.text)["data"]["id"] == admin.id
 
     replayed = client.post(
         f"{API}/auth/refresh", json={"refresh_token": first["refresh_token"]}
     )
     assert replayed.status_code == 401
-    assert replayed.json()["code"] == "AUTH.TOKEN_EXPIRED"
+    body = json.loads(replayed.text)
+    assert body["code"] == "AUTH.TOKEN_EXPIRED"
+    assert body["data"] is None and isinstance(body["params"], dict)
 
 
 def test_refresh_is_consumed_once_across_independent_connections(
@@ -443,6 +487,7 @@ def test_refresh_consumption_and_successors_rollback_together(
         )
 
 
+@pytest.mark.usefixtures("json_client")
 def test_logout_revokes_both_tokens(client: TestClient, admin: User) -> None:
     tokens = login(client, "root", ADMIN_PASSWORD)
     logged_out = client.post(
@@ -451,38 +496,44 @@ def test_logout_revokes_both_tokens(client: TestClient, admin: User) -> None:
         headers=auth_header(tokens["access_token"]),
     )
     assert logged_out.status_code == 200
+    assert json.loads(logged_out.text) == {
+        "code": "KG.OK",
+        "message": "OK",
+        "data": None,
+    }
 
-    assert (
-        client.get(
-            f"{API}/auth/me", headers=auth_header(tokens["access_token"])
-        ).status_code
-        == 401
+    expired_access = client.get(
+        f"{API}/auth/me", headers=auth_header(tokens["access_token"])
     )
-    assert (
-        client.post(
-            f"{API}/auth/refresh", json={"refresh_token": tokens["refresh_token"]}
-        ).status_code
-        == 401
+    expired_refresh = client.post(
+        f"{API}/auth/refresh", json={"refresh_token": tokens["refresh_token"]}
     )
+    for response in (expired_access, expired_refresh):
+        assert response.status_code == 401
+        body = json.loads(response.text)
+        assert body["code"] == "AUTH.TOKEN_EXPIRED"
+        assert body["data"] is None and isinstance(body["params"], dict)
 
 
+@pytest.mark.usefixtures("json_client")
 def test_logout_without_body_still_revokes_access_token(
     client: TestClient, admin: User
 ) -> None:
     """M1 前端登出时还没带请求体，接口不能因此报 422。"""
     tokens = login(client, "root", ADMIN_PASSWORD)
-    assert (
-        client.post(
-            f"{API}/auth/logout", headers=auth_header(tokens["access_token"])
-        ).status_code
-        == 200
+    logged_out = client.post(
+        f"{API}/auth/logout", headers=auth_header(tokens["access_token"])
     )
-    assert (
-        client.get(
-            f"{API}/auth/me", headers=auth_header(tokens["access_token"])
-        ).status_code
-        == 401
-    )
+    assert logged_out.status_code == 200
+    assert json.loads(logged_out.text) == {
+        "code": "KG.OK",
+        "message": "OK",
+        "data": None,
+    }
+    expired = client.get(f"{API}/auth/me", headers=auth_header(tokens["access_token"]))
+    assert expired.status_code == 401
+    body = json.loads(expired.text)
+    assert body["code"] == "AUTH.TOKEN_EXPIRED" and body["data"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -516,6 +567,7 @@ def test_weak_password_is_reported_as_auth_error(
     assert caught.value.params == {"min_length": 8}
 
 
+@pytest.mark.usefixtures("json_client")
 def test_change_password_keeps_current_session_and_kills_others(
     client: TestClient, admin: User
 ) -> None:
@@ -528,15 +580,15 @@ def test_change_password_keeps_current_session_and_kills_others(
         headers=auth_header(current["access_token"]),
     )
     assert wrong_old.status_code == 400
-    assert wrong_old.json()["code"] == "AUTH.OLD_PASSWORD_INVALID"
+    body = json.loads(wrong_old.text)
+    assert body["code"] == "AUTH.OLD_PASSWORD_INVALID" and body["data"] is None
 
     changed = client.put(
         f"{API}/users/me/password",
         json={"old_password": ADMIN_PASSWORD, "new_password": "brand-new-1"},
         headers=auth_header(current["access_token"]),
     )
-    assert changed.status_code == 200, changed.text
-    renewed = changed.json()
+    renewed = token_payload(changed)
     assert renewed["access_token"] != current["access_token"]
     assert renewed["refresh_token"] != current["refresh_token"]
 
@@ -569,10 +621,12 @@ def test_change_password_keeps_current_session_and_kills_others(
     refreshed = client.post(
         f"{API}/auth/refresh", json={"refresh_token": renewed["refresh_token"]}
     )
-    assert refreshed.status_code == 200
+    restored = token_payload(refreshed)
+    assert restored["access_token"] != renewed["access_token"]
+    assert restored["refresh_token"] != renewed["refresh_token"]
     assert (
         client.get(
-            f"{API}/auth/me", headers=auth_header(refreshed.json()["access_token"])
+            f"{API}/auth/me", headers=auth_header(restored["access_token"])
         ).status_code
         == 200
     )

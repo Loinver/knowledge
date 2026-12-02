@@ -7,7 +7,7 @@ from logging.config import fileConfig
 import app.models  # noqa: F401  确保所有模型被注册
 from alembic import context
 from app.core.config import get_settings
-from app.core.db import Base
+from app.core.model_base import Base
 from sqlalchemy import engine_from_config, pool
 
 config = context.config

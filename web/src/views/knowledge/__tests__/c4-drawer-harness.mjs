@@ -133,7 +133,19 @@ async function compile(entryName, api, session) {
             )
             builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: value }) => ({
               contents: value.endsWith('/tokens')
-                ? `const session=globalThis[${JSON.stringify(key)}].session; export const getSessionGeneration=()=>session.generation; export const subscribeTokens=listener=>{session.listeners.add(listener);return()=>session.listeners.delete(listener)}; export const hasSession=()=>true; export const getAccessToken=()=> 'fixture'; export const clearTokens=()=>{}; export const storeTokens=()=>true;`
+                ? `const session=globalThis[${JSON.stringify(key)}].session;
+                  export const BROWSER_SESSION_ENABLED = false;
+                  export const browserSessionSupportError = () => '';
+                  export const getBrowserSessionState = () => null;
+                  export const getSessionGeneration = () => session.generation;
+                  export const subscribeTokens = listener => {
+                    session.listeners.add(listener);
+                    return () => session.listeners.delete(listener);
+                  };
+                  export const hasSession = () => true;
+                  export const getAccessToken = () => 'fixture';
+                  export const clearTokens = () => {};
+                  export const storeTokens = () => true;`
                 : `export const ${value.split('/').at(-1)}Api = globalThis[${JSON.stringify(key)}].api[${JSON.stringify(value.split('/').at(-1))}] ?? {}`,
             }))
             builder.onResolve({ filter: /^@\// }, ({ path: value, kind, resolveDir }) =>

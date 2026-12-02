@@ -18,6 +18,7 @@ from app.semantics.ontology_rdf import (
     OntologyRdfResource,
     serialize_ontology_rdf,
 )
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import Session
 
@@ -71,12 +72,16 @@ def test_preview_is_readonly_and_digest_tracks_source_and_database(
         statements.append(statement.lstrip().split()[0].upper())
 
     event.listen(session.get_bind(), "before_cursor_execute", track)
-    _, before = inspect_restore(session, "turtle", content())
+    _, before = inspect_restore(
+        session, "turtle", content(), documents=RdflibOntologyDocuments()
+    )
     assert before.can_apply, before.model_dump()
     assert before.source_revision == 3
     assert statements and set(statements) <= {"SELECT", "PRAGMA"}
     event.remove(session.get_bind(), "before_cursor_execute", track)
-    _, changed = inspect_restore(session, "turtle", content() + "\n")
+    _, changed = inspect_restore(
+        session, "turtle", content() + "\n", documents=RdflibOntologyDocuments()
+    )
     assert before.preview_digest != changed.preview_digest
     ns = register_namespace(session, "ex", "https://example.org/kg#")
     session.add(
@@ -88,7 +93,9 @@ def test_preview_is_readonly_and_digest_tracks_source_and_database(
         )
     )
     session.flush()
-    _, conflict = inspect_restore(session, "turtle", content())
+    _, conflict = inspect_restore(
+        session, "turtle", content(), documents=RdflibOntologyDocuments()
+    )
     assert not conflict.can_apply
     assert "RESOURCE_EXISTS" in {item.code for item in conflict.conflicts}
     assert conflict.preview_digest != before.preview_digest
@@ -98,7 +105,9 @@ def test_preview_reports_namespace_and_ontology_conflicts(session: Session) -> N
     register_namespace(session, "ex", "https://example.org/other#")
     session.add(Ontology(name="RestoreExample", iri="https://example.org/other"))
     session.flush()
-    _, preview = inspect_restore(session, "turtle", content())
+    _, preview = inspect_restore(
+        session, "turtle", content(), documents=RdflibOntologyDocuments()
+    )
     assert not preview.can_apply
     assert {item.code for item in preview.conflicts} >= {
         "ONTOLOGY_EXISTS",
@@ -118,6 +127,7 @@ def test_preview_exposes_unsupported_statements_without_applying_anything(
             "\n<https://example.org/kg#Employee> "
             '<https://example.org/externalRule> "opaque" .'
         ),
+        documents=RdflibOntologyDocuments(),
     )
     assert not preview.can_apply
     assert any("externalRule" in triple for triple in preview.unsupported_triples)

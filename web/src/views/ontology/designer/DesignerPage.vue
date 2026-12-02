@@ -19,12 +19,10 @@ import type { RelationTypeBrief, RelationTypeDetail } from '@/api/relations'
 import { relationsApi } from '@/api/relations'
 import type { ValidationReport, ValidationResultItem } from '@/api/validation'
 import { validationApi } from '@/api/validation'
-import FormActions from '@/components/business/FormActions.vue'
+import { FormActions, FormContainer, FormField } from '@/components/business'
 import { fieldRules, readField, validateFieldValue } from '@/components/business/formValidation'
 import { dragPosition, isDrag, wheelCamera, zoomAt } from '@/components/graph/viewport'
 import {
-  FormContainer,
-  FormField,
   UiAlert,
   UiButton,
   UiDrawer,
@@ -42,10 +40,17 @@ import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
 import { useAuthStore } from '@/stores/auth'
 import AiSuggestions from '@/views/ontology/designer/components/AiSuggestions.vue'
 import { designerEdges } from '@/views/ontology/designer/components/designerGeometry'
+import DesignerInspector from '@/views/ontology/designer/components/DesignerInspector.vue'
+import DesignerScene from '@/views/ontology/designer/components/DesignerScene.vue'
+import type { SelectedInspector } from '@/views/ontology/designer/components/inspectorTypes'
 import AiModeling from '@/views/ontology/designer/components/modeling/AiModeling.vue'
+import ResourcePool from '@/views/ontology/designer/components/ResourcePool.vue'
+import ValidationPanel from '@/views/ontology/designer/components/ValidationPanel.vue'
 import { useDesignerHistory } from '@/views/ontology/designer/composables/useDesignerHistory'
+import type { PoolKind } from '@/views/ontology/designer/composables/useResourcePool'
+import { useResourcePool } from '@/views/ontology/designer/composables/useResourcePool'
 
-const { t, te, locale } = useI18n()
+const { t, locale } = useI18n()
 const message = useMessage()
 const { toMessage } = useApiError()
 const route = useRoute()
@@ -80,7 +85,6 @@ const legendButton = ref<HTMLButtonElement | null>(null)
 function setLegendButton(value: Element | ComponentPublicInstance | null) {
   legendButton.value = (value && '$el' in value ? value.$el : value) as HTMLButtonElement | null
 }
-const poolSearch = ref('')
 function onViewportResize() {
   if (window.innerWidth < 1024) poolOpen.value = false
   if (window.innerWidth < 768) inspectorOpen.value = false
@@ -561,116 +565,41 @@ function relationLabel(label: string) {
   }
 }
 
-const availableTypes = computed(() =>
-  entityTypes.value.filter((tp) => !canvasTypeIds.value.includes(tp.id)),
-)
-const availableRelations = computed(() =>
-  relations.value.filter((r) => !canvasRelationIds.value.includes(r.id)),
-)
-const availableDomains = computed(() =>
-  domains.value.filter((domain) => !canvasDomainIds.value.includes(domain.id)),
-)
-
 /** 端点没有全部在画布上的关系：画不出连线，标成「未配置」而不是静默丢掉。 */
 const unconfiguredRelationIds = computed(() =>
   canvasRelationIds.value.filter((id) => !edges.value.some((edge) => edge.id === id)),
 )
 
-type PoolItem = { id: number; label: string; status: ResourceStatus; unconfigured: boolean }
-type PoolCategory = { kind: 'type' | 'relation' | 'domain'; label: string; items: PoolItem[] }
-
-function poolLabel(labels: Record<string, string> | null | undefined, fallback: string): string {
-  return pickLabel(labels, fallback)
-}
-
-/** 资源池按「类型 / 关系 / 域」分类并计数 —— 一眼看出还剩哪类没装配。 */
-const canvasCategories = computed<PoolCategory[]>(() => [
-  {
-    kind: 'type',
-    label: t('designer.categoryTypes'),
-    items: canvasTypeIds.value.map((id) => {
-      const tp = typeById.value[id]
-      return {
-        id,
-        label: poolLabel(tp?.label_i18n, String(id)),
-        status: tp?.status ?? 'DRAFT',
-        unconfigured: false,
-      }
-    }),
-  },
-  {
-    kind: 'relation',
-    label: t('designer.categoryRelations'),
-    items: canvasRelationIds.value.map((id) => {
-      const rel = relationById.value[id]
-      return {
-        id,
-        label: poolLabel(rel?.label_i18n, String(id)),
-        status: rel?.status ?? 'DRAFT',
-        unconfigured: unconfiguredRelationIds.value.includes(id),
-      }
-    }),
-  },
-  {
-    kind: 'domain',
-    label: t('designer.categoryDomains'),
-    items: canvasDomainIds.value.map((id) => {
-      const domain = domainById.value[id]
-      return {
-        id,
-        label: poolLabel(domain?.label_i18n, String(id)),
-        status: domain?.status ?? 'DRAFT',
-        unconfigured: false,
-      }
-    }),
-  },
-])
-
-const availableCategories = computed<PoolCategory[]>(() => [
-  {
-    kind: 'type',
-    label: t('designer.categoryTypes'),
-    items: availableTypes.value.map((tp) => ({
-      id: tp.id,
-      label: poolLabel(tp.label_i18n, tp.name),
-      status: tp.status,
-      unconfigured: false,
-    })),
-  },
-  {
-    kind: 'relation',
-    label: t('designer.categoryRelations'),
-    items: availableRelations.value.map((r) => ({
-      id: r.id,
-      label: poolLabel(r.label_i18n, r.name),
-      status: r.status,
-      unconfigured: false,
-    })),
-  },
-  {
-    kind: 'domain',
-    label: t('designer.categoryDomains'),
-    items: availableDomains.value.map((domain) => ({
-      id: domain.id,
-      label: poolLabel(domain.label_i18n, domain.name),
-      status: domain.status,
-      unconfigured: false,
-    })),
-  },
-])
-
-const canvasTotal = computed(() =>
-  canvasCategories.value.reduce((sum, cat) => sum + cat.items.length, 0),
+const {
+  search: poolSearch,
+  canvasTotal,
+  canvasCategories: filteredCanvasCategories,
+  availableCategories: filteredAvailableCategories,
+} = useResourcePool(
+  () => [
+    {
+      kind: 'type',
+      resources: entityTypes.value,
+      byId: typeById.value,
+      canvasIds: canvasTypeIds.value,
+    },
+    {
+      kind: 'relation',
+      resources: relations.value,
+      byId: relationById.value,
+      canvasIds: canvasRelationIds.value,
+      unconfiguredIds: unconfiguredRelationIds.value,
+    },
+    {
+      kind: 'domain',
+      resources: domains.value,
+      byId: domainById.value,
+      canvasIds: canvasDomainIds.value,
+      canAdd: (id) => !!domainById.value[id]?.current_revision,
+    },
+  ],
+  pickLabel,
 )
-function filterPool(categories: PoolCategory[]) {
-  const query = poolSearch.value.trim().toLocaleLowerCase()
-  return categories.map((category) => ({
-    ...category,
-    items: category.items.filter((item) => item.label.toLocaleLowerCase().includes(query)),
-  }))
-}
-const filteredCanvasCategories = computed(() => filterPool(canvasCategories.value))
-const filteredAvailableCategories = computed(() => filterPool(availableCategories.value))
 const inspectedProperties = computed(() => {
   if (frozenRevision.value !== null) {
     return selected.value?.kind === 'entity'
@@ -686,6 +615,13 @@ const inspectedRevision = computed(() =>
 )
 const pinnedRevision = computed(
   () => refs.value.find((ref) => ref.resource_id === selected.value?.id)?.pinned_revision,
+)
+const inspectedResourceContext = computed(() =>
+  frozenRevision.value !== null
+    ? t('designerUi.frozenResource', { revision: inspectedRevision.value })
+    : pinnedRevision.value
+      ? t('designerUi.livePinnedResource', { revision: pinnedRevision.value })
+      : t('designerUi.liveResource'),
 )
 const revisionOptions = computed(() => [
   { value: 0, label: t('designerUi.workingContent') },
@@ -742,53 +678,12 @@ async function changeRevision(version: number) {
 }
 
 /** 池子里点一下：类型/域直接选中，关系要补详情。 */
-function selectPoolItem(kind: PoolCategory['kind'], id: number) {
+function selectPoolItem(kind: PoolKind, id: number) {
   inspectorOpen.value = true
   if (kind === 'relation') selectRelation(id)
   else if (kind === 'domain') selectNode(`domain-${id}`)
   else selectNode(String(id))
 }
-
-function isPoolItemActive(kind: PoolCategory['kind'], id: number): boolean {
-  if (kind === 'relation') return selectedKey.value === `rel-${id}`
-  if (kind === 'domain') return selectedKey.value === `domain-${id}`
-  return selectedKey.value === String(id)
-}
-
-type SelectedInspector =
-  | {
-      kind: 'entity'
-      key: string
-      id: number
-      label: string
-      name: string
-      iri: string
-      status: ResourceStatus
-      x: number
-      y: number
-      domainLabels: string[]
-    }
-  | {
-      kind: 'relation'
-      key: string
-      id: number
-      label: string
-      name: string
-      iri: string
-      status: ResourceStatus
-      domainLabel: string
-      rangeLabel: string
-    }
-  | {
-      kind: 'domain'
-      key: string
-      id: number
-      label: string
-      name: string
-      iri: string
-      status: ResourceStatus
-      memberCount: number
-    }
 
 const selected = computed<SelectedInspector | null>(() => {
   const key = selectedKey.value
@@ -1489,7 +1384,7 @@ async function addToCanvas(resourceId: number) {
   )
 }
 
-async function addPoolItem(kind: PoolCategory['kind'], id: number) {
+async function addPoolItem(kind: PoolKind, id: number) {
   if (kind !== 'domain') {
     await addToCanvas(id)
     return
@@ -1752,45 +1647,12 @@ async function runValidation() {
   }
 }
 
-const VALIDATION_STATE_VAR: Record<string, string> = {
-  PASS: 'var(--status-pass)',
-  VIOLATION: 'var(--status-violation)',
-  NA: 'var(--status-na)',
-  NOT_RUN: 'var(--status-not-run)',
-}
-
-function validationSummaryText(report: ValidationReport): string {
-  const s = report.summary
-  return t('designer.validationSummary', {
-    pass: s.pass,
-    violation: s.violation,
-    na: s.na,
-    notRun: s.not_run,
-  })
-}
-
-/** 校验项名称走 i18n（A01–A08 文案在 report.checks 里）；未见过的码原样显示。 */
-function checkLabel(code: string): string {
-  const key = `report.checks.${code}`
-  return te(key) ? t(key) : code
-}
-
 const unconfiguredLabels = computed(() =>
   unconfiguredRelationIds.value.map((rid) =>
-    poolLabel(relationById.value[rid]?.label_i18n, String(rid)),
+    pickLabel(relationById.value[rid]?.label_i18n, String(rid)),
   ),
 )
 usePageIdentity(() => detail.value?.name)
-const validationReadouts = computed(() =>
-  (['PASS', 'VIOLATION', 'NA', 'NOT_RUN'] as const).map((state) => ({
-    state,
-    count:
-      validationReport.value?.summary[
-        state.toLowerCase() as 'pass' | 'violation' | 'na' | 'not_run'
-      ],
-  })),
-)
-
 async function closeCreate() {
   if (createLoading.value || !(await confirmDiscard())) return
   showCreate.value = false
@@ -1924,41 +1786,14 @@ onBeforeUnmount(() => {
       </header>
 
       <!-- 资产层校验结果：装配完在这里就能看出能不能发布 -->
-      <section v-if="showValidation" class="validation">
-        <header class="validation-head">
-          <b>{{ t('designer.validationTitle') }}</b>
-          <span v-if="validationReport" class="validation-summary mono">
-            {{ validationSummaryText(validationReport) }}
-          </span>
-          <span class="spacer" />
-          <UiButton
-            variant="ghost"
-            size="small"
-            attr-type="button"
-            class="validation-close"
-            @click="showValidation = false"
-          >
-            {{ t('common.close') }}
-          </UiButton>
-        </header>
-        <UiAlert v-if="validationError" type="error" role="alert">{{ validationError }}</UiAlert>
-        <p v-else-if="validating && !validationResults.length" role="status">
-          {{ t('common.loading') }}
-        </p>
-        <ul v-else-if="validationResults.length" class="validation-list">
-          <li
-            v-for="(item, index) in validationResults"
-            :key="`${item.check_code}-${item.focus_node ?? 'root'}-${index}`"
-          >
-            <span class="check-tag" :style="{ '--dot': VALIDATION_STATE_VAR[item.state] }">
-              <i class="status-dot" />
-              {{ t(`report.states.${item.state}`) }}
-            </span>
-            <span class="check-name">{{ checkLabel(item.check_code) }}</span>
-            <span v-if="item.message" class="check-msg">{{ item.message }}</span>
-          </li>
-        </ul>
-      </section>
+      <ValidationPanel
+        v-if="showValidation"
+        :report="validationReport"
+        :results="validationResults"
+        :loading="validating"
+        :error="validationError"
+        @close="showValidation = false"
+      />
 
       <UiAlert v-if="catalogError" type="error" role="alert">
         {{ catalogError }}
@@ -2002,14 +1837,19 @@ onBeforeUnmount(() => {
 
       <div v-else-if="ontologies.length" class="body">
         <!-- 左：资源面板 -->
-        <aside
+        <ResourcePool
           v-if="poolOpen && !focusMode"
-          id="designer-resources"
-          class="panel pool"
-          :aria-label="t('designer.resourcePool')"
+          v-model:search="poolSearch"
+          :canvas-categories="filteredCanvasCategories"
+          :available-categories="filteredAvailableCategories"
+          :canvas-total="canvasTotal"
+          :selected-key="selectedKey"
+          :busy="!canEdit"
+          :frozen="frozenRevision !== null"
+          @select="selectPoolItem"
+          @add="addPoolItem"
         >
-          <div class="panel-head">
-            <span>{{ t('designer.resourcePool') }}</span>
+          <template #header-actions>
             <UiButton size="tiny" :disabled="!canEdit" @click="openCreate">
               {{ t('designer.createOnCanvas') }}
             </UiButton>
@@ -2023,118 +1863,37 @@ onBeforeUnmount(() => {
             >
               {{ t('common.close') }}
             </UiButton>
-          </div>
-          <div class="identity-context">
-            <UiSelect
-              :value="ontologyId"
-              :options="ontologies.map((o) => ({ label: o.name, value: o.id }))"
-              :placeholder="t('designer.selectOntology')"
-              :loading="catalogLoading"
-              :disabled="catalogLoading || !!catalogError"
-              class="onto-select"
-              :aria-label="t('designer.selectOntology')"
-              @update:value="selectOntology"
-            />
-            <UiSelect
-              v-if="detail"
-              :value="frozenRevision ?? 0"
-              :options="revisionOptions"
-              :aria-label="t('designerUi.versionView')"
-              :disabled="saving || working"
-              size="small"
-              class="revision-select"
-              @update:value="changeRevision"
-            />
-          </div>
-          <UiInput
-            v-model:value="poolSearch"
-            class="pool-search"
-            clearable
-            :placeholder="t('designerUi.searchResources')"
-            :aria-label="t('designerUi.searchResources')"
-          />
-          <div class="pool-body">
+          </template>
+          <template #identity>
+            <div class="identity-context">
+              <UiSelect
+                :value="ontologyId"
+                :options="ontologies.map((o) => ({ label: o.name, value: o.id }))"
+                :placeholder="t('designer.selectOntology')"
+                :loading="catalogLoading"
+                :disabled="catalogLoading || !!catalogError"
+                class="onto-select"
+                :aria-label="t('designer.selectOntology')"
+                @update:value="selectOntology"
+              />
+              <UiSelect
+                v-if="detail"
+                :value="frozenRevision ?? 0"
+                :options="revisionOptions"
+                :aria-label="t('designerUi.versionView')"
+                :disabled="saving || working"
+                size="small"
+                class="revision-select"
+                @update:value="changeRevision"
+              />
+            </div>
+          </template>
+          <template #actions>
             <UiButton size="small" :disabled="!canEdit" @click="openRules">{{
               t('designer.configureRules')
             }}</UiButton>
-            <div class="pool-group">
-              <span>{{ t('designer.inCanvas') }}</span>
-              <span class="mono pool-count">{{ canvasTotal }}</span>
-            </div>
-            <template v-for="cat in filteredCanvasCategories" :key="`c-${cat.kind}`">
-              <div v-if="cat.items.length" class="pool-subgroup">
-                <span>{{ cat.label }}</span>
-                <span class="mono">{{ cat.items.length }}</span>
-              </div>
-              <UiButton
-                v-for="item in cat.items"
-                :key="`c-${cat.kind}-${item.id}`"
-                variant="ghost"
-                size="small"
-                attr-type="button"
-                class="pool-item on"
-                :class="{ active: isPoolItemActive(cat.kind, item.id) }"
-                @click="selectPoolItem(cat.kind, item.id)"
-              >
-                <i
-                  class="dot"
-                  :style="{
-                    background:
-                      cat.kind === 'type'
-                        ? 'var(--graph-entity)'
-                        : cat.kind === 'relation'
-                          ? 'var(--graph-relation)'
-                          : 'var(--foreground-secondary)',
-                  }"
-                />
-                <span class="pool-name">{{ item.label }}</span>
-                <!-- 端点没全部入画布的关系画不出连线，明确标出来而不是静默消失 -->
-                <span v-if="item.unconfigured" class="pool-tag">
-                  {{ t('designer.legendUnconfigured') }}
-                </span>
-              </UiButton>
-            </template>
-            <div v-if="!canvasTotal" class="pool-empty">{{ t('common.empty') }}</div>
-
-            <div v-if="frozenRevision === null" class="pool-group">
-              {{ t('designer.notInCanvas') }}
-            </div>
-            <template
-              v-for="cat in frozenRevision === null ? filteredAvailableCategories : []"
-              :key="`a-${cat.kind}`"
-            >
-              <div v-if="cat.items.length" class="pool-subgroup">
-                <span>{{ cat.label }}</span>
-                <span class="mono">{{ cat.items.length }}</span>
-              </div>
-              <UiButton
-                v-for="item in cat.items"
-                :key="`a-${cat.kind}-${item.id}`"
-                variant="ghost"
-                size="small"
-                attr-type="button"
-                class="pool-item addable"
-                :disabled="
-                  !canEdit || (cat.kind === 'domain' && !domainById[item.id]?.current_revision)
-                "
-                :title="cat.kind === 'domain' ? t('designer.addDomainMembersHint') : undefined"
-                @click="addPoolItem(cat.kind, item.id)"
-              >
-                <i class="dot" :style="{ background: STATUS_VAR[item.status] }" />
-                <span class="pool-name">{{ item.label }}</span>
-                <span
-                  class="plus"
-                  :aria-label="
-                    t(cat.kind === 'domain' ? 'designer.addDomainMembers' : 'designer.addToCanvas')
-                  "
-                />
-              </UiButton>
-            </template>
-          </div>
-          <div class="pool-foot">
-            {{ t(frozenRevision === null ? 'designerUi.workingHint' : 'designerUi.frozenHint') }}
-          </div>
-        </aside>
+          </template>
+        </ResourcePool>
         <!-- B-7 画布直接建模：新建实体类型弹窗 -->
         <UiModal
           :show="showCreate"
@@ -2280,130 +2039,21 @@ onBeforeUnmount(() => {
           </div>
           <UiSpin :show="loading || historyLoading" class="canvas-spin">
             <div ref="worldEl" class="world" :style="worldStyle">
-              <svg class="edges" :width="WORLD_W" :height="WORLD_H">
-                <defs>
-                  <marker
-                    id="edge-arrow"
-                    viewBox="0 0 10 10"
-                    refX="9"
-                    refY="5"
-                    markerWidth="6"
-                    markerHeight="6"
-                    orient="auto-start-reverse"
-                  >
-                    <path
-                      d="M2 1L8 5L2 9"
-                      fill="none"
-                      stroke="var(--graph-relation)"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                    />
-                  </marker>
-                </defs>
-
-                <!-- 业务域分区：画在连线与节点之下，让「域」在画布上可见 -->
-                <g v-for="band in domainBands" :key="`band-${band.id}`" class="band">
-                  <rect
-                    :x="band.x"
-                    :y="band.y"
-                    :width="band.w"
-                    :height="band.h"
-                    rx="14"
-                    class="band-rect"
-                    :class="{ 'band-rect--empty': band.count === 0 }"
-                  />
-                  <text :x="band.x + 14" :y="band.y + 17" class="band-label">
-                    {{ band.label }} · {{ band.count }}
-                  </text>
-                </g>
-
-                <g
-                  v-for="edge in edges"
-                  :key="edge.key"
-                  class="edge"
-                  :class="{ selected: selectedKey === edge.key }"
-                >
-                  <path
-                    class="edge-hit"
-                    :d="edge.d"
-                    fill="none"
-                    stroke="transparent"
-                    stroke-width="18"
-                    pointer-events="stroke"
-                    tabindex="0"
-                    role="button"
-                    :data-selection="edge.key"
-                    :aria-label="t('designer.selectRelation', { name: edge.label })"
-                    @click.stop="selectRelation(edge.id)"
-                    @keydown.enter.stop="selectRelation(edge.id)"
-                    @keydown.space.prevent.stop="selectRelation(edge.id)"
-                  />
-                  <path
-                    :d="edge.d"
-                    fill="none"
-                    :stroke="
-                      selectedKey === edge.key
-                        ? 'var(--action-primary)'
-                        : edge.status === 'PUBLISHED'
-                          ? 'var(--graph-relation)'
-                          : 'var(--border-emphasis)'
-                    "
-                    :stroke-width="selectedKey === edge.key ? 2.6 : 1.6"
-                    marker-end="url(#edge-arrow)"
-                  />
-                  <g
-                    class="edge-label-button"
-                    role="button"
-                    :aria-label="t('designer.selectRelation', { name: edge.label })"
-                    @click.stop="selectRelation(edge.id)"
-                  >
-                    <title>{{ edge.label }}</title>
-                    <rect
-                      :x="edge.lx - edge.labelWidth / 2"
-                      :y="edge.ly - 13"
-                      :width="edge.labelWidth"
-                      height="26"
-                      rx="5"
-                    />
-                    <text :x="edge.lx" :y="edge.ly + 4" text-anchor="middle" class="edge-label">
-                      {{ edge.displayLabel }}
-                    </text>
-                  </g>
-                </g>
-              </svg>
-
-              <div
-                v-for="node in nodes"
-                :key="node.key"
-                class="node"
-                role="button"
-                tabindex="0"
-                :aria-label="node.label"
-                :aria-pressed="selectedKey === node.key"
-                :data-selection="node.key"
-                :title="node.label + '\n' + node.iri"
-                :class="{ on: selectedKey === node.key, dragging: dragging?.key === node.key }"
-                :style="{
-                  left: `${node.x}px`,
-                  top: `${node.y}px`,
-                  width: `${NODE_W}px`,
-                  height: `${NODE_H}px`,
-                }"
-                @pointerdown="onNodeDown(node.key, $event)"
-                @keydown.enter.stop="selectNode(node.key)"
-                @keydown.space.prevent.stop="selectNode(node.key)"
-              >
-                <span class="node-head">
-                  <svg class="node-icon" viewBox="0 0 20 20" aria-hidden="true">
-                    <path d="m10 2 7 4v8l-7 4-7-4V6Zm0 8 7-4M10 10 3 6m7 4v8" />
-                  </svg>
-                  <span class="node-label">{{ node.label }}</span>
-                </span>
-                <span class="node-meta">{{ node.name }}</span>
-                <span class="node-status" :style="{ color: STATUS_VAR[node.status] }">{{
-                  t(`resourceStatus.${node.status}`)
-                }}</span>
-              </div>
+              <DesignerScene
+                :nodes="nodes"
+                :edges="edges"
+                :domain-bands="domainBands"
+                :selected-key="selectedKey"
+                :dragging-key="dragging?.key"
+                :world-width="WORLD_W"
+                :world-height="WORLD_H"
+                :node-width="NODE_W"
+                :node-height="NODE_H"
+                :status-colors="STATUS_VAR"
+                @node-pointer-down="onNodeDown"
+                @select-node="selectNode"
+                @select-relation="selectRelation"
+              />
 
               <div
                 v-if="!loading && !historyLoading && !historyError && !loadError && !nodes.length"
@@ -2478,156 +2128,19 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 右：属性检查器 -->
-        <aside
+        <DesignerInspector
           v-if="inspectorOpen && selected && !focusMode"
-          id="designer-inspector"
-          class="panel inspector"
-          :aria-label="t('designer.inspector')"
-        >
-          <div class="panel-head">
-            <span>{{ t('designer.inspector') }}</span
-            ><UiButton
-              variant="ghost"
-              size="small"
-              class="panel-close"
-              attr-type="button"
-              @click="closeInspector"
-            >
-              {{ t('common.close') }}
-            </UiButton>
-          </div>
-          <div v-if="selected" class="inspect-body">
-            <div class="inspect-title">
-              <i
-                class="dot"
-                :style="{
-                  background:
-                    selected.kind === 'entity'
-                      ? 'var(--graph-entity)'
-                      : selected.kind === 'relation'
-                        ? 'var(--graph-relation)'
-                        : 'var(--foreground-secondary)',
-                  width: '8px',
-                  height: '8px',
-                }"
-              />
-              <b>{{ selected.label }}</b>
-              <span class="status-tag" :style="{ '--dot': STATUS_VAR[selected.status] }">
-                <i class="status-dot" />
-                {{ t(`resourceStatus.${selected.status}`) }}
-              </span>
-            </div>
-            <span class="iri inspect-iri">{{ selected.iri }}</span>
-            <p class="resource-context">
-              {{
-                frozenRevision !== null
-                  ? t('designerUi.frozenResource', { revision: inspectedRevision })
-                  : pinnedRevision
-                    ? t('designerUi.livePinnedResource', { revision: pinnedRevision })
-                    : t('designerUi.liveResource')
-              }}
-            </p>
-
-            <dl class="inspect-kv">
-              <dt>{{ t('common.name') }}</dt>
-              <dd class="mono">{{ selected.name }}</dd>
-              <template v-if="selected.kind === 'entity'">
-                <dt>{{ t('designer.nodePosition') }}</dt>
-                <dd class="mono">
-                  {{ t('designer.positionValue', { x: selected.x, y: selected.y }) }}
-                </dd>
-                <dt>{{ t('designer.domainMembership') }}</dt>
-                <dd>
-                  {{
-                    selected.domainLabels.length
-                      ? selected.domainLabels.join(' · ')
-                      : t('common.noneValue')
-                  }}
-                </dd>
-              </template>
-              <template v-else-if="selected.kind === 'relation'">
-                <dt>{{ t('designer.relationDomain') }}</dt>
-                <dd>{{ selected.domainLabel || t('common.noneValue') }}</dd>
-                <dt>{{ t('designer.relationRange') }}</dt>
-                <dd>{{ selected.rangeLabel || t('common.noneValue') }}</dd>
-              </template>
-              <template v-else>
-                <dt>{{ t('designer.domainMembers') }}</dt>
-                <dd class="mono">{{ selected.memberCount }}</dd>
-              </template>
-            </dl>
-
-            <!-- 数据属性清单：装配时最需要知道这个类型有哪些属性（映射阶段依赖它） -->
-            <div v-if="selected.kind === 'entity'" class="inspect-props">
-              <div class="inspect-props-head">
-                <span>{{ t('entityType.dataProps') }}</span>
-                <span v-if="!typeDetailLoading && !typeDetailError" class="mono">{{
-                  inspectedProperties.length
-                }}</span>
-              </div>
-              <p v-if="typeDetailLoading" class="inspect-empty">{{ t('common.loading') }}</p>
-              <UiAlert v-else-if="typeDetailError" type="error">{{ typeDetailError }}</UiAlert>
-              <template v-else-if="inspectedProperties.length">
-                <ul class="prop-list">
-                  <li v-for="prop in inspectedProperties" :key="prop.name">
-                    <div class="prop-name">
-                      <strong>{{ pickLabel(prop.label_i18n, prop.name) }}</strong>
-                      <code>{{ prop.name }}</code>
-                    </div>
-                    <div class="prop-constraints">
-                      <span class="prop-type">{{
-                        t(`entityProps.datatypes.${prop.datatype}`)
-                      }}</span>
-                      <span>{{
-                        t(
-                          !prop.nullable || (prop.min_cardinality ?? 0) > 0
-                            ? 'assetWorkbench.required'
-                            : 'assetWorkbench.optional',
-                        )
-                      }}</span>
-                    </div>
-                  </li>
-                </ul>
-              </template>
-              <p v-else class="inspect-empty">{{ t('common.empty') }}</p>
-            </div>
-
-            <p v-if="selected.kind === 'domain'" class="inspect-empty">
-              {{ t('designer.domainMembersHint') }}
-            </p>
-            <UiButton
-              v-else
-              size="small"
-              block
-              :disabled="!canEdit"
-              @click="removeFromCanvas(selected.id)"
-            >
-              {{ t('designer.removeFromCanvas') }}
-            </UiButton>
-          </div>
-          <div v-else class="inspect-empty">{{ t('designer.selectNode') }}</div>
-          <section class="inspection-validation">
-            <header>{{ t('designer.validationTitle') }}</header>
-            <div class="validation-readouts">
-              <div
-                v-for="entry in validationReadouts"
-                :key="entry.state"
-                :style="{ '--state': VALIDATION_STATE_VAR[entry.state] }"
-              >
-                <code>{{ entry.state }}</code
-                ><strong>{{ entry.count ?? '—' }}</strong>
-                <span>{{ t(`report.states.${entry.state}`) }}</span>
-              </div>
-            </div>
-            <p v-if="!validationReport">{{ t('studio.validationPending') }}</p>
-            <UiButton
-              size="small"
-              :aria-expanded="showValidation"
-              @click="showValidation = !showValidation"
-              >{{ t('report.results') }}</UiButton
-            >
-          </section>
-        </aside>
+          v-model:validation-open="showValidation"
+          :selected="selected"
+          :properties="inspectedProperties"
+          :properties-loading="typeDetailLoading"
+          :properties-error="typeDetailError"
+          :resource-context="inspectedResourceContext"
+          :can-edit="canEdit"
+          :validation-summary="validationReport?.summary ?? null"
+          @close="closeInspector"
+          @remove="removeFromCanvas"
+        />
       </div>
       <footer v-if="detail" class="canvas-status">
         <span>{{
@@ -2728,47 +2241,6 @@ onBeforeUnmount(() => {
   gap: var(--space-2);
   padding: 12px;
   border-bottom: 1px solid var(--border-muted);
-}
-.inspection-validation {
-  margin-top: auto;
-  padding: var(--space-4);
-  border-top: 1px solid var(--border-default);
-  display: grid;
-  gap: var(--space-3);
-  background: var(--surface-inset);
-}
-.inspection-validation header {
-  color: var(--foreground-primary);
-  font-size: var(--font-caption);
-  font-weight: 600;
-}
-.inspection-validation p {
-  margin: 0;
-  color: var(--foreground-secondary);
-  font-size: var(--font-caption);
-}
-.validation-readouts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-.validation-readouts > div {
-  padding: var(--space-2);
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 5px;
-  border: 1px solid var(--border-default);
-  background: var(--surface-panel);
-}
-.validation-readouts code,
-.validation-readouts strong {
-  color: var(--state);
-  font-size: var(--font-caption);
-}
-.validation-readouts span {
-  grid-column: 1 / -1;
-  font-size: var(--font-caption);
-  color: var(--foreground-secondary);
 }
 .designer {
   display: flex;
@@ -2894,45 +2366,6 @@ onBeforeUnmount(() => {
 }
 
 /* ── 侧栏面板 ───────────────────────────────────────────── */
-.panel {
-  display: flex;
-  flex-direction: column;
-  flex: none;
-  background: var(--surface-panel);
-  min-height: 0;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-panel);
-  overflow: hidden;
-}
-
-.pool {
-  width: 224px;
-}
-
-.inspector {
-  width: 282px;
-  overflow: auto;
-}
-
-.panel-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  color: var(--foreground-secondary);
-  font-size: var(--font-caption);
-  border-bottom: 1px solid var(--border-muted);
-}
-.panel-head > span:first-child {
-  flex: 1;
-}
-.pool .panel-head {
-  flex-wrap: wrap;
-}
-.pool .panel-head :deep(button:not(.panel-close)) {
-  order: 3;
-  flex: 0 0 100%;
-}
 .panel-close {
   border: 0;
   background: transparent;
@@ -2941,129 +2374,6 @@ onBeforeUnmount(() => {
   cursor: pointer;
   padding: var(--space-1);
 }
-.pool-search {
-  margin: 10px;
-  width: calc(100% - 20px);
-}
-.resource-context {
-  margin: 0;
-  padding: 10px;
-  background: var(--surface-muted);
-  border-radius: var(--radius-control);
-  font-size: var(--font-caption);
-}
-
-.pool-body {
-  flex: 1;
-  padding: 10px;
-  overflow: auto;
-}
-
-.pool-group {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 6px;
-  color: var(--foreground-muted);
-  font-size: var(--font-caption);
-}
-
-/* 类型 / 关系 / 域 三个子分组，各带计数 */
-.pool-subgroup {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 6px 2px 10px;
-  color: var(--foreground-secondary);
-  font-size: var(--font-caption);
-}
-
-.pool-count {
-  color: var(--foreground-muted);
-  font-size: var(--font-caption);
-}
-
-.pool-item {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  width: 100%;
-  padding: 7px 10px;
-  margin-bottom: var(--space-1);
-  font: inherit;
-  font-size: var(--font-caption);
-  color: var(--foreground-secondary);
-  text-align: left;
-  cursor: pointer;
-  background: var(--surface-raised);
-  border: 1px solid var(--border-muted);
-  border-radius: var(--radius-control);
-  transition: border-color var(--duration-fast) var(--ease-out);
-}
-
-.pool-item:hover {
-  border-color: var(--action-primary);
-}
-
-/* on = 已在画布；active = 当前选中。两者语义不同，样式也分开 */
-.pool-item.on {
-  color: var(--foreground-primary);
-  background: transparent;
-  border-color: transparent;
-}
-
-.pool-item.active {
-  background: var(--action-soft);
-  border-color: var(--action-primary);
-}
-
-.pool-tag {
-  flex: none;
-  margin-left: auto;
-  padding: 1px 6px;
-  font-size: var(--font-caption);
-  color: var(--status-not-run);
-  border: 1px solid var(--status-not-run);
-  border-radius: var(--radius-pill);
-}
-
-.pool-item.addable {
-  background: transparent;
-  border-color: transparent;
-}
-.pool-item:disabled {
-  cursor: default;
-  opacity: 0.65;
-}
-
-.pool-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.plus {
-  margin-left: auto;
-  color: var(--foreground-disabled);
-}
-.plus::before {
-  content: '+';
-}
-
-.pool-empty {
-  padding: 8px 6px;
-  color: var(--foreground-disabled);
-  font-size: var(--font-caption);
-}
-
-.pool-foot {
-  padding: 10px 14px;
-  color: var(--foreground-muted);
-  font-size: var(--font-caption);
-  line-height: 1.7;
-  border-top: 1px solid var(--border-muted);
-}
-
 /* ── 画布 ───────────────────────────────────────────────── */
 .canvas {
   position: relative;
@@ -3094,116 +2404,6 @@ onBeforeUnmount(() => {
   top: 0;
   left: 0;
   transform-origin: 0 0;
-}
-
-.edges {
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  overflow: visible;
-}
-
-.edge-label {
-  font-size: var(--font-small);
-  fill: var(--foreground-secondary);
-  pointer-events: none;
-}
-.edge-label-button {
-  pointer-events: all;
-  cursor: pointer;
-}
-.edge-label-button rect {
-  fill: var(--surface-panel);
-  stroke: var(--border-default);
-}
-.edge.selected .edge-label-button rect {
-  fill: var(--action-soft);
-  stroke: var(--action-primary);
-}
-.edge.selected .edge-label {
-  fill: var(--action-primary);
-}
-.edge-hit {
-  cursor: pointer;
-}
-.edge-hit:focus-visible {
-  stroke: var(--action-primary);
-  stroke-opacity: 0.35;
-  stroke-width: 18;
-  outline: none;
-}
-
-.node {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  justify-content: center;
-  padding: 0 12px;
-  cursor: grab;
-  background: var(--surface-panel);
-  border: 1px solid var(--border-emphasis);
-  border-radius: var(--radius-control);
-  transition: box-shadow var(--duration-fast) var(--ease-out);
-}
-
-.node:hover {
-  box-shadow: var(--shadow-raised);
-}
-
-.node.on {
-  border-color: var(--action-primary);
-  box-shadow: var(--glow);
-}
-
-.node.dragging {
-  cursor: grabbing;
-  box-shadow: var(--glow);
-}
-
-.node-head {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-}
-
-.node-label {
-  font-size: var(--font-small);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.node-icon {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  fill: none;
-  stroke: var(--graph-entity);
-  stroke-width: 1.3;
-}
-.node-status {
-  color: var(--foreground-muted);
-  font-size: var(--font-caption);
-  padding-left: 25px;
-}
-
-.node-iri {
-  overflow: hidden;
-  color: var(--action-primary);
-  font-size: var(--font-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.node-meta {
-  color: var(--foreground-muted);
-  font-size: var(--font-caption);
-  padding-left: 25px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .world-empty {
@@ -3336,222 +2536,6 @@ onBeforeUnmount(() => {
   border-color: var(--status-not-run);
 }
 
-/* ── 业务域分区 ─────────────────────────────────────────── */
-.band-rect {
-  fill: var(--action-soft);
-  stroke: var(--border-default);
-  stroke-width: 1;
-}
-
-/* 还没有成员上画布的域：虚线框，一眼看出「这个域还是空的」 */
-.band-rect--empty {
-  fill: transparent;
-  stroke-dasharray: 6 5;
-}
-
-.band-label {
-  font-size: var(--font-caption);
-  font-weight: 500;
-  fill: var(--foreground-secondary);
-}
-
-/* ── 资产层校验 ─────────────────────────────────────────── */
-.validation {
-  flex: none;
-  /* 8 项检查 + 标题刚好放得下，再多才滚动 */
-  max-height: 280px;
-  padding: 10px var(--space-4) 12px;
-  overflow: auto;
-  background: var(--surface-panel);
-  border-bottom: 1px solid var(--border-muted);
-}
-
-.validation-head {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  margin-bottom: var(--space-2);
-  font-size: var(--font-small);
-}
-
-.validation-summary {
-  color: var(--foreground-secondary);
-  font-size: var(--font-caption);
-}
-
-.validation-close {
-  padding: 2px 8px;
-  font: inherit;
-  font-size: var(--font-caption);
-  color: var(--foreground-secondary);
-  cursor: pointer;
-  background: transparent;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-small);
-}
-
-.validation-list {
-  display: grid;
-  gap: 5px;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-  font-size: var(--font-caption);
-}
-
-.validation-list li {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.check-tag {
-  display: inline-flex;
-  flex: none;
-  gap: 6px;
-  align-items: center;
-  width: 78px;
-  padding: 1px 8px;
-  color: var(--foreground-secondary);
-  border: 1px solid var(--border-muted);
-  border-radius: var(--radius-pill);
-}
-
-.check-name {
-  flex: none;
-  min-width: 96px;
-  color: var(--foreground-primary);
-}
-
-.check-msg {
-  color: var(--foreground-muted);
-}
-
-/* ── 检查器 ─────────────────────────────────────────────── */
-.inspect-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: 14px;
-}
-
-.inspect-title {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.inspect-title b {
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.inspect-iri {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.inspect-kv {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  gap: 7px 10px;
-  margin: 0;
-  font-size: var(--font-caption);
-}
-
-.inspect-kv dt {
-  color: var(--foreground-muted);
-}
-
-.inspect-kv dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.inspect-empty {
-  padding: 18px 14px;
-  color: var(--foreground-muted);
-  font-size: var(--font-caption);
-  line-height: 1.7;
-}
-
-/* ── 检查器 · 数据属性清单 ──────────────────────────────── */
-.inspect-props {
-  display: grid;
-  gap: 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-muted);
-}
-
-.inspect-props-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--font-caption);
-  color: var(--foreground-secondary);
-}
-
-.prop-list {
-  display: grid;
-  gap: var(--space-1);
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.prop-list li {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-  justify-content: space-between;
-  font-size: var(--font-caption);
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border-muted);
-}
-
-.prop-name {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  color: var(--foreground-primary);
-  overflow-wrap: anywhere;
-}
-.prop-name strong {
-  font-size: var(--font-small);
-  font-weight: 500;
-}
-.prop-name code {
-  color: var(--foreground-muted);
-}
-.prop-constraints {
-  display: grid;
-  flex: none;
-  gap: 4px;
-  text-align: right;
-  color: var(--foreground-secondary);
-}
-
-.prop-type {
-  flex: none;
-  color: var(--foreground-muted);
-}
-
-.prop-more {
-  margin: 0;
-  font-size: var(--font-caption);
-  color: var(--foreground-muted);
-}
-
-/* ── 共享 ───────────────────────────────────────────────── */
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex: none;
-}
-
 .status-tag {
   display: inline-flex;
   gap: 6px;
@@ -3579,20 +2563,6 @@ onBeforeUnmount(() => {
   }
   .body:has(> .pool, > .inspector) .legend {
     bottom: 110px;
-  }
-  .inspector {
-    position: absolute;
-    inset: 0 0 0 auto;
-    z-index: 4;
-    box-shadow: var(--shadow-raised);
-    max-width: 90%;
-  }
-  .pool {
-    position: absolute;
-    inset: 0 auto 0 0;
-    z-index: 4;
-    box-shadow: var(--shadow-raised);
-    max-width: 90%;
   }
 }
 @media (max-width: 1279px) {
@@ -3629,9 +2599,6 @@ onBeforeUnmount(() => {
   }
 }
 @media (max-height: 720px) {
-  .validation {
-    max-height: 160px;
-  }
   .object-bar,
   .toolbar {
     padding-block: 6px;

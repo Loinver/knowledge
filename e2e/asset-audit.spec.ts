@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import copy from '../web/src/locales/zh-CN.json' with { type: 'json' }
 import { ensureAdmin, loginAsAdmin } from './admin'
 
 test('admin searches retained asset versions and safely retries failed reads', async ({
@@ -41,7 +42,7 @@ test('admin searches retained asset versions and safely retries failed reads', a
     }),
   )
   await panel.getByRole('button', { name: '刷新', exact: true }).click()
-  await expect(panel.getByRole('alert')).toContainText('KG.DATABASE_ERROR')
+  await expect(panel.getByRole('alert')).toContainText(copy.errors.KG.DATABASE_ERROR)
   await expect(
     panel.getByRole('alert').getByRole('button', { name: '重试', exact: true }),
   ).toBeVisible()

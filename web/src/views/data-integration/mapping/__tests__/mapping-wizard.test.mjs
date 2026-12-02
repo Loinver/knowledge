@@ -14,7 +14,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 const web = fileURLToPath(new URL('../../../../..', import.meta.url))
 const exposed =
-  'mappings,selectedMappingId,selectedMapping,selectedOntologyId,selectedDatasourceId,mappingName,entityMaps,draftRevision,publishedRevision,catalog,preview,previewSignature,draftSignature,working,notice,actionError,canSaveDraft,canPublish,selectMapping,newMapping,handleSaveDraft,publishMapping,removeMapping,runCompile,copyPublishedMapping,serializeDraft,entityTypes,relationMaps,sampleLimit,metadataRevision,canWrite,auth,previewInvalidated,readOnly,chooseDatasource,selectionFailed,validating,mappingForm,formModel,formRules,step,samplePreview,sampleRows,sampleColumns,sampleQuery,appliedSampleQuery,samplePage,searchSample,resetSampleSearch'
+  'mappings,selectedMappingId,selectedMapping,selectedOntologyId,selectedDatasourceId,mappingName,entityMaps,draftRevision,publishedRevision,catalog,preview,previewSignature:mappingPreview.previewSignature,draftSignature,working,notice,actionError,canSaveDraft,canPublish,selectMapping,newMapping,handleSaveDraft,publishMapping,removeMapping,runCompile,startRun,copyPublishedMapping,serializeDraft,entityTypes,relationTypes,ontologyRefs,ontologyAssetsReady,chooseOntology,addEntityMap,addRelationMap,setEntityTable,relationMaps,sampleLimit,metadataRevision,canWrite,auth,previewInvalidated,readOnly,chooseDatasource,selectionFailed,validating,mappingForm,formModel,formRules,step,samplePreview,sampleRows,sampleColumns,sampleQuery,appliedSampleQuery,samplePage,searchSample,resetSampleSearch'
 const renderer = createRenderer({
   createElement: () => ({}),
   createText: () => ({}),
@@ -209,7 +209,17 @@ async function mount(t, api = state()) {
   await vm.selectMapping(1)
   vm.selectedDatasourceId = 1
   vm.catalog = {
-    schemas: [{ schema: 'main', tables: [{ name: 'employees', columns: [] }] }],
+    schemas: [
+      {
+        schema: 'main',
+        tables: [
+          {
+            name: 'employees',
+            columns: ['id', 'name1', 'name2', 'local_change'].map((name) => ({ name })),
+          },
+        ],
+      },
+    ],
   }
   await settle()
   vm.preview = { entities: [], relations: [] }
@@ -218,6 +228,144 @@ async function mount(t, api = state()) {
   assert.equal(vm.canPublish, true)
   return { vm, api, stop, text: translations.global.t }
 }
+
+function ontologyState() {
+  const api = state()
+  api.entityTypes.list = async () => [
+    { id: 1, name: 'Employee' },
+    { id: 2, name: 'Department' },
+  ]
+  api.relations.list = async () => [{ id: 3, name: 'WorksAt' }]
+  api.ontology.refs = async (id) => [{ resource_id: id }, { resource_id: 3 }]
+  api.entityTypes.get = async (id) => ({
+    id,
+    name: id === 1 ? 'Employee' : 'Department',
+    data_props: [{ name: 'name', nullable: false }],
+  })
+  api.relations.get = async () => ({ id: 3, name: 'WorksAt' })
+  return api
+}
+
+for (const phase of ['refs', 'details']) {
+  test(`ontology ${phase} failure invalidates old assets and prevents adding or saving mappings`, async (t) => {
+    const { vm, api } = await mount(t, ontologyState())
+    vm.newMapping()
+    await vm.chooseOntology(1)
+    vm.addEntityMap()
+    assert.equal(vm.entityMaps[0].entity_type, 'Employee')
+    if (phase === 'refs')
+      api.ontology.refs = async () => {
+        throw new Error('refs failed')
+      }
+    else
+      api.relations.get = async () => {
+        throw new Error('relation detail failed')
+      }
+
+    await vm.chooseOntology(2)
+    assert.equal(vm.selectedOntologyId, 2)
+    assert.equal(vm.ontologyAssetsReady, false)
+    assert.equal(vm.working, false)
+    assert.notEqual(vm.actionError, '')
+    assert.deepEqual(vm.ontologyRefs, [])
+    assert.deepEqual(vm.entityTypes, [])
+    assert.deepEqual(vm.relationTypes, [])
+    vm.addEntityMap()
+    vm.addRelationMap()
+    assert.deepEqual(vm.entityMaps, [])
+    assert.deepEqual(vm.relationMaps, [])
+    assert.equal(vm.canSaveDraft, false)
+    await vm.handleSaveDraft()
+    assert.deepEqual(api.writes, [])
+  })
+}
+
+for (const order of ['old-first', 'new-first']) {
+  test(`ontology A-B-A accepts only the latest assets and loading owner (${order})`, async (t) => {
+    const { vm, api } = await mount(t, ontologyState())
+    vm.newMapping()
+    const reads = [deferred(), deferred(), deferred()]
+    let next = 0
+    api.ontology.refs = () => reads[next++].promise
+    const a1 = vm.chooseOntology(1)
+    const b = vm.chooseOntology(2)
+    const a2 = vm.chooseOntology(1)
+    vm.addEntityMap()
+    assert.deepEqual(vm.entityMaps, [])
+    assert.equal(vm.working, true)
+    const finishOld = async () => {
+      reads[0].resolve([{ resource_id: 2 }])
+      reads[1].reject(new Error('obsolete failure'))
+      await Promise.all([a1, b])
+    }
+    if (order === 'old-first') {
+      await finishOld()
+      assert.equal(vm.working, true)
+      assert.equal(vm.ontologyAssetsReady, false)
+    }
+    reads[2].resolve([{ resource_id: 1 }])
+    await a2
+    if (order === 'new-first') await finishOld()
+    assert.equal(vm.working, false)
+    assert.equal(vm.ontologyAssetsReady, true)
+    assert.equal(vm.actionError, '')
+    assert.deepEqual(
+      vm.entityTypes.map((item) => item.name),
+      ['Employee'],
+    )
+    assert.deepEqual(vm.ontologyRefs, [{ resource_id: 1 }])
+    vm.addEntityMap()
+    assert.equal(vm.entityMaps[0].entity_type, 'Employee')
+  })
+}
+
+test('clearing ontology while loading prevents late assets from becoming editable', async (t) => {
+  const { vm, api } = await mount(t, ontologyState())
+  vm.newMapping()
+  const read = deferred()
+  api.ontology.refs = () => read.promise
+  const pending = vm.chooseOntology(2)
+  await vm.chooseOntology(null)
+  assert.equal(vm.working, false)
+  read.resolve([{ resource_id: 2 }])
+  await pending
+  assert.equal(vm.selectedOntologyId, null)
+  assert.equal(vm.ontologyAssetsReady, false)
+  assert.deepEqual(vm.entityTypes, [])
+  vm.addEntityMap()
+  assert.deepEqual(vm.entityMaps, [])
+})
+
+test('changing table retains shared columns but clears missing mappings and blocks writes', async (t) => {
+  const { vm, api } = await mount(t)
+  vm.catalog.schemas[0].tables.push({
+    name: 'people',
+    columns: [{ name: 'id', primary_key: true }, { name: 'display_name' }],
+  })
+  const map = vm.entityMaps[0]
+  map.field_maps.push({ target_attr: 'identifier', source_field: 'id' })
+  vm.setEntityTable(map, 'main::people')
+  assert.equal(map.field_maps[0].source_field, '')
+  assert.equal(map.field_maps[1].source_field, 'id')
+  assert.deepEqual(map.key_fields, ['id'])
+  assert.equal(vm.canSaveDraft, false)
+  await vm.handleSaveDraft()
+  assert.deepEqual(api.writes, [])
+  map.field_maps[0].source_field = 'display_name'
+  assert.equal(vm.canSaveDraft, true)
+  await vm.handleSaveDraft()
+  assert.deepEqual(api.writes, [['save', 1, 0]])
+})
+
+test('stale nonempty source fields from a saved draft fail both save and form validation', async (t) => {
+  const { vm, api } = await mount(t)
+  vm.entityMaps[0].field_maps[0].source_field = 'missing_column'
+  assert.equal(vm.canSaveDraft, false)
+  await vm.handleSaveDraft()
+  await vm.runCompile()
+  assert.deepEqual(api.writes, [])
+  assert.equal(vm.step, 3)
+})
 
 test('saving and publishing use the saved mapping and advance only its edit token', async (t) => {
   const { vm, api } = await mount(t)
@@ -457,18 +605,23 @@ test('a delayed creation cannot select its mapping after navigating elsewhere', 
   const { vm, api } = await mount(t)
   const fields = JSON.parse(JSON.stringify(vm.entityMaps))
   vm.newMapping()
-  vm.selectedOntologyId = 1
+  await vm.chooseOntology(1)
   vm.mappingName = 'Created'
   vm.entityMaps = fields
   const creating = deferred()
   const draftReads = []
-  api.mappings.create = () => creating.promise
+  let createCalls = 0
+  api.mappings.create = () => {
+    createCalls++
+    return creating.promise
+  }
   api.mappings.draft = async (id) => {
     draftReads.push(id)
     return draft(id)
   }
   const pending = vm.handleSaveDraft()
   await settle()
+  assert.equal(createCalls, 1)
   await vm.selectMapping(2)
   creating.resolve(mapping(3, 0))
   await pending
@@ -480,6 +633,36 @@ test('a delayed creation cannot select its mapping after navigating elsewhere', 
     false,
   )
 })
+
+for (const outcome of ['success', 'network', 'normalized-cancel']) {
+  test(`obsolete published-copy assets ${outcome} cannot alter a newly selected ontology`, async (t) => {
+    const { vm, api } = await mount(t, ontologyState())
+    api.mappings.get = async () => ({ ...mapping(2), status: 'PUBLISHED', current_revision: 1 })
+    api.mappings.published = async () => published(2)
+    await vm.selectMapping(2)
+    const oldRead = deferred()
+    api.ontology.refs = (id) => (id === 1 ? oldRead.promise : Promise.resolve([{ resource_id: 2 }]))
+    vm.copyPublishedMapping()
+    assert.equal(vm.working, true)
+    await vm.chooseOntology(2)
+    vm.addEntityMap()
+    const currentDraft = vm.serializeDraft()
+    if (outcome === 'success') oldRead.resolve([{ resource_id: 1 }])
+    else
+      oldRead.reject(
+        outcome === 'network' ? new Error('old failure') : { code: '', message: 'canceled' },
+      )
+    await settle()
+    assert.equal(vm.ontologyAssetsReady, true)
+    assert.equal(vm.working, false)
+    assert.equal(vm.actionError, '')
+    assert.deepEqual(
+      vm.entityTypes.map((item) => item.name),
+      ['Department'],
+    )
+    assert.deepEqual(vm.serializeDraft(), currentDraft)
+  })
+}
 
 test('published detail never loads live ontology assets or adds new upstream fields', async (t) => {
   const { vm, api } = await mount(t)

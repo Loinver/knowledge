@@ -22,9 +22,8 @@ from app.schemas.governance import (
     RuleSourceKind,
     RuleTestOut,
 )
-from app.semantics.ontology_rdf import OntologyRdfMetadata, OntologyRdfResource
-from app.semantics.ontology_rule_validation import validate_ontology_auto_rules
-from app.semantics.rule_examples import inspect_examples, run_examples
+from app.semantics.ontology_documents import OntologyRdfMetadata, OntologyRdfResource
+from app.semantics.rules import RuleSemantics
 
 
 def get_rule(session: Session, rule_id: int) -> Rule:
@@ -84,8 +83,10 @@ def _duplicate_identifier(identifier: str) -> KGError:
     )
 
 
-def create_rule(session: Session, payload: RuleCreate) -> Rule:
-    inspect_examples(payload)
+def create_rule(
+    session: Session, payload: RuleCreate, *, semantics: RuleSemantics
+) -> Rule:
+    semantics.inspect_examples(payload)
     try:
         rule = Rule(**payload.model_dump(), revision=1)
         session.add(rule)
@@ -96,10 +97,15 @@ def create_rule(session: Session, payload: RuleCreate) -> Rule:
 
 
 def update_rule(
-    session: Session, rule_id: int, payload: RuleCreate, revision: int
+    session: Session,
+    rule_id: int,
+    payload: RuleCreate,
+    revision: int,
+    *,
+    semantics: RuleSemantics,
 ) -> Rule:
     check_revision(get_rule(session, rule_id), revision)
-    inspect_examples(payload)
+    semantics.inspect_examples(payload)
     try:
         rule = session.scalar(
             update(Rule)
@@ -140,7 +146,9 @@ def delete_rule(session: Session, rule_id: int, revision: int) -> None:
         raise KGError(ErrorCode.REVISION_CONFLICT, {"rule_id": rule_id})
 
 
-def test_rule(session: Session, rule_id: int, revision: int) -> RuleTestOut:
+def test_rule(
+    session: Session, rule_id: int, revision: int, *, semantics: RuleSemantics
+) -> RuleTestOut:
     rule = get_rule(session, rule_id)
     check_revision(rule, revision)
     if rule.execution != "AUTO":
@@ -148,13 +156,13 @@ def test_rule(session: Session, rule_id: int, revision: int) -> RuleTestOut:
             rule_id=rule_id, revision=revision, state=ValidationState.NOT_RUN
         )
     if rule.language == "OWL":
-        return _test_owl_rule(session, rule, revision)
+        return _test_owl_rule(session, rule, revision, semantics=semantics)
     if rule.language != "SHACL":
         return RuleTestOut(
             rule_id=rule_id, revision=revision, state=ValidationState.NOT_RUN
         )
     payload = RuleCreate.model_validate(rule, from_attributes=True)
-    positive_data, negative_data = run_examples(payload)
+    positive_data, negative_data = semantics.run_examples(payload)
     # Re-read the saved revision after execution; stale results cannot endorse an edit.
     check_revision(get_rule(session, rule_id), revision)
     positive = RuleExampleOut.model_validate(positive_data)
@@ -170,7 +178,9 @@ def test_rule(session: Session, rule_id: int, revision: int) -> RuleTestOut:
     )
 
 
-def _test_owl_rule(session: Session, rule: Rule, revision: int) -> RuleTestOut:
+def _test_owl_rule(
+    session: Session, rule: Rule, revision: int, *, semantics: RuleSemantics
+) -> RuleTestOut:
     """Test only with one explicit current published ontology's frozen closure.
 
     No context parameter exists on this endpoint. Missing/ambiguous contexts,
@@ -225,7 +235,7 @@ def _test_owl_rule(session: Session, rule: Rule, revision: int) -> RuleTestOut:
     except (KGError, ValidationError, TypeError, ValueError, AttributeError):
         return not_run
     examples = [
-        validate_ontology_auto_rules(
+        semantics.validate_ontology_auto_rules(
             metadata=metadata,
             snapshots=snapshots,
             rules=[current],

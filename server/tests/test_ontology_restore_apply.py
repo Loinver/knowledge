@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from app.api.errors import install_error_handler
+from app.api.v1.deps import semantic_backend
 from app.api.v1.ontology_restore import router
 from app.core.db import Base, get_session
 from app.core.error_codes import ErrorCode
@@ -29,11 +31,15 @@ from app.models.resource import (
     Namespace,
     ResourceRevision,
 )
+from app.models.validation import ValidationReport, ValidationResult
 from app.schemas.enum_dictionary import EnumDictionaryInput
 from app.schemas.ontology import OntologyCreate, OntologyExportFormat
 from app.schemas.ontology_restore import OntologyRestoreRequest
 from app.schemas.relation import CardinalitySpec, EndpointSpec, RelationTypeCreate
 from app.schemas.type import DataTypePropCreate, EntityTypeCreate
+from app.semantics.backend import SemanticBackend
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from rdflib import OWL, SH, BNode, Graph, Literal, URIRef
@@ -159,11 +165,21 @@ def source_content(tmp_path: Path, rdf_format: OntologyExportFormat) -> str:
                 ref_resource_ids=[person.id, employee.id, department.id, relation.id],
             ),
         )
-        publish_ontology(db, ontology)
+        publish_ontology(
+            db, ontology, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+        )
         ontology.status = ResourceStatus.DRAFT
-        publish_ontology(db, ontology, ontology.edit_revision)
+        publish_ontology(
+            db,
+            ontology,
+            ontology.edit_revision,
+            documents=RdflibOntologyDocuments(),
+            backend=RdflibBackend(),
+        )
         db.commit()
-        content = export_ontology(db, ontology.id, rdf_format).content
+        content = export_ontology(
+            db, ontology.id, rdf_format, documents=RdflibOntologyDocuments()
+        ).content
     engine.dispose()
     return content
 
@@ -204,7 +220,9 @@ def test_export_restore_reexport_between_independent_databases(
     destination: Session, tmp_path: Path, rdf_format: OntologyExportFormat
 ) -> None:
     content = source_content(tmp_path, rdf_format)
-    _, preview = inspect_restore(destination, rdf_format.value, content)
+    _, preview = inspect_restore(
+        destination, rdf_format.value, content, documents=RdflibOntologyDocuments()
+    )
     assert preview.can_apply, preview.model_dump()
     result = restore_ontology(
         destination,
@@ -213,6 +231,8 @@ def test_export_restore_reexport_between_independent_databases(
             content=content,
             preview_digest=preview.preview_digest,
         ),
+        documents=RdflibOntologyDocuments(),
+        backend=RdflibBackend(),
     )
     destination.commit()
     assert result.current_revision == 1 and result.source_revision == 2
@@ -226,14 +246,18 @@ def test_export_restore_reexport_between_independent_databases(
     assert all(
         rev.revision == 1 for rev in destination.scalars(select(ResourceRevision))
     )
-    exported = export_ontology(destination, result.ontology_id, rdf_format).content
+    exported = export_ontology(
+        destination, result.ontology_id, rdf_format, documents=RdflibOntologyDocuments()
+    ).content
     before = normalized_graph(content, rdf_format.value)
     after = normalized_graph(exported, rdf_format.value)
     assert isomorphic(before, after), (
         set(before) - set(after),
         set(after) - set(before),
     )
-    _, second = inspect_restore(destination, rdf_format.value, exported)
+    _, second = inspect_restore(
+        destination, rdf_format.value, exported, documents=RdflibOntologyDocuments()
+    )
     assert not second.can_apply
 
 
@@ -287,7 +311,9 @@ def test_failure_after_resource_creation_rolls_back_every_new_row(
         "/api/v1/ontologies/import/restore-preview", json=payload
     ).json()
 
-    def fail_after_writes(session: Session, _ontology: Ontology) -> int:
+    def fail_after_writes(
+        session: Session, _ontology: Ontology, **_capabilities: object
+    ) -> int:
         assert session.scalar(select(func.count()).select_from(ResourceRevision)) > 0
         raise KGError(ErrorCode.VALIDATION_VIOLATION, {"reason": "injected_failure"})
 
@@ -304,6 +330,42 @@ def test_failure_after_resource_creation_rolls_back_every_new_row(
         ResourceRevision,
         Ontology,
         OntologyRevision,
+    ):
+        assert destination.scalar(select(func.count()).select_from(model)) == 0
+
+
+def test_restore_cannot_fall_back_to_a_hidden_reasoner(
+    destination: Session, tmp_path: Path
+) -> None:
+    content = source_content(tmp_path, OntologyExportFormat.TURTLE)
+    backend = Mock(spec=SemanticBackend)
+    backend.has_full_reasoner.return_value = False
+    with client_for(destination) as client:
+        client.app.dependency_overrides[semantic_backend] = lambda: backend
+        payload = {"format": "turtle", "content": content}
+        preview = client.post(
+            "/api/v1/ontologies/import/restore-preview", json=payload
+        ).json()
+        assert preview["can_apply"]
+        response = client.post(
+            "/api/v1/ontologies/import/restore",
+            json={**payload, "preview_digest": preview["preview_digest"]},
+        )
+    assert response.status_code == 422, response.text
+    assert {"check_code": "A08", "state": "NOT_RUN"} in response.json()["params"][
+        "checks"
+    ]
+    backend.has_full_reasoner.assert_called_once_with()
+    backend.check_consistency.assert_not_called()
+    for model in (
+        Namespace,
+        EnumDictionary,
+        ModelResource,
+        ResourceRevision,
+        Ontology,
+        OntologyRevision,
+        ValidationReport,
+        ValidationResult,
     ):
         assert destination.scalar(select(func.count()).select_from(model)) == 0
 

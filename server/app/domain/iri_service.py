@@ -9,14 +9,14 @@ from sqlalchemy.orm import Session
 
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
-from app.domain.status_service import lock_resource_edit
-from app.iri import (
+from app.core.iri import (
     build_iri,
     build_property_iri,
     is_valid_name,
     is_valid_namespace,
     is_valid_property_name,
 )
+from app.domain.status_service import lock_resource_edit
 from app.models.enums import ResourceKind
 from app.models.resource import ModelResource, Namespace, ResourceRef
 from app.schemas.common import ImpactItem

@@ -43,7 +43,7 @@ The default development metadata database is `server/knowledge.db`. Configuratio
 - No per-base ACL, multi-tenancy, SSO, MFA, billing or SLA commitment. Rule-to-standard references do not constitute certification.
 - PDF, Word and OCR are unsupported. Model quality and external service compatibility have not been verified in this review.
 - PostgreSQL/MySQL source connectors exist, but their required drivers are not fully declared in the default installation. The `production` pg8000 dependency serves the metadata database, not these source connectors.
-- Incremental extraction is restricted to supported immutable append-only integer-key/watermark scenarios; it is not general CDC. Extraction scheduling runs in-process.
+- Incremental extraction is restricted to supported immutable append-only integer-key/watermark scenarios; it is not general CDC. Extraction scheduling runs in-process with bounded admission and finite durable leases. Expired tasks fail without automatic retries; late candidates cannot publish. See [deployment](docs/operations/deployment.md) for the timeout setting and stopped-worker migration requirements.
 - Production PostgreSQL, high availability, backup recovery and capacity remain deployment acceptance work.
 
 ## Architecture

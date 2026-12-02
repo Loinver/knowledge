@@ -19,6 +19,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import sessionmaker
 
 from app.api.errors import install_error_handler
+from app.api.extraction_runtime import start_engine, stop_engine
 from app.api.knowledge_runtime import KnowledgeRuntime
 from app.api.v1.accounts import router as accounts_router
 from app.api.v1.ai import router as ai_router
@@ -27,7 +28,7 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.clauses import router as clauses_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.datasources import router as datasources_router
-from app.api.v1.deps import authorize_business_request
+from app.api.v1.deps import authorize_business_request, rule_semantics
 from app.api.v1.domains import router as domains_router
 from app.api.v1.enum_dictionaries import (
     legacy_router as enum_legacy_router,
@@ -56,7 +57,6 @@ from app.api.v1.validation import router as validation_router
 from app.core.config import get_settings
 from app.core.db import Base, get_engine
 from app.domain.ai_model_service import ensure_default_rows
-from app.domain.extraction_task_service import start_engine, stop_engine
 from app.schemas.response import ApiResponse
 
 API_PREFIX = "/api/v1"
@@ -89,7 +89,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                 with sessionmaker(bind=engine, expire_on_commit=False)() as session:
                     ensure_default_rows(session)
                     session.commit()
-        start_engine(engine)
+        start_engine(engine, semantics=rule_semantics())
         if get_settings().knowledge_workers_enabled:
             await runtime.start()
         yield

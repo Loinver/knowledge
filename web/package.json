@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --build && vite build",
-    "test": "node --test",
+    "test": "pnpm run test:production && pnpm run test:prototype",
+    "test:production": "node --test 'src/**/*.test.mjs'",
+    "test:prototype": "node --test 'prototypes/**/*.test.mjs' prototypes/atlas-studio/pages/assets/__tests__/assets-contract.mjs",
     "preview": "vite preview",
     "typecheck": "vue-tsc --build --force",
     "gen:api": "node ../scripts/api-schema.mjs",

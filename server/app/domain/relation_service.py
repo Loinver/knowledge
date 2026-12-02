@@ -20,10 +20,10 @@ from sqlalchemy.orm import Session
 
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
+from app.core.iri import build_property_iri, is_valid_property_name
 from app.domain.iri_service import build_resource_iri, rename_resource
 from app.domain.status_service import lock_resource_edit, publish_resource
 from app.domain.type_service import set_data_props
-from app.iri import build_property_iri, is_valid_property_name
 from app.models.enums import ResourceKind, ResourceStatus
 from app.models.resource import (
     DatatypePropDetail,

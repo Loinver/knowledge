@@ -79,6 +79,13 @@ class TokenPair(BaseModel):
     expires_in: int
 
 
+class BrowserAccess(BaseModel):
+    """浏览器可读的访问凭据；刷新凭据只经 HttpOnly cookie 传输。"""
+
+    access_token: str
+    expires_in: int
+
+
 class AuthConfigOut(BaseModel):
     """公开的认证配置：前端据此决定是否展示注册与自助找回入口。"""
 

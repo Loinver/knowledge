@@ -327,7 +327,7 @@ test('entity creation and ontology creation/editing do not fabricate English lab
       '@/api/domains': { domainsApi: { list: async () => [] } },
       '@/api/entity-types': {
         entityTypesApi: {
-          list: async () => [],
+          page: async () => ({ items: [], total: 0, page: 1, page_size: 20 }),
           stats: async () => ({}),
           create: async (payload) => entityWrites.push(payload),
         },

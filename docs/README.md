@@ -18,6 +18,7 @@
 | CI 失败排查  | [2026-11-29 CI 检查修复记录](development/ci-check-fixes-2026-11-29.md)                                                                  | 失败基线、根因、修复与本地及远端验证边界     |
 | 原型评审     | [高保真交互原型](development/knowledge-prototype.md) → [独立运行入口](../web/prototypes/atlas-studio/README.md)                         | 本地模拟页面、设计系统、操作流程与验收范围   |
 | 历史决策     | [ADR 目录](adr/)                                                                                                                        | 后端选型、账户、审计、冻结恢复及本体候选协议 |
+| 抽取任务恢复 | [有限租约与发布归属](adr/0006-extraction-task-ownership.md)                                                                             | 任务截止、崩溃恢复、迁移兼容及部署验证边界   |
 
 当前仓库没有覆盖正式产品的独立台账或完整用户操作指南；闭环修复记录只覆盖该次已确认问题。正式前端界面设计说明覆盖界面落地，原型指南覆盖独立模拟原型。上述入口只指向现存资料；源码和历史 ADR 不等同于完整用户指南或当前验收证据。
 
@@ -47,3 +48,7 @@ flowchart LR
 - **历史资料**：[ADR](adr/)保留原始决策日期。当前树未保留的报告不可作为可访问证据；历史测试数字、临时端口、进程号和截图不作为当前运行承诺。
 
 API 字段和参数以运行服务的 `/openapi.json`、`/docs` 及[生成契约说明](development/architecture.md#接口与契约)为准，操作指南不维护第二份逐字段接口规范。
+
+架构整改的显式检查入口见[前端体积预算与图布局容量基准](development/performance-budget.md)。浏览器会话的同源 HTTPS 配置、兼容窗口和验收范围见[ADR 0007](adr/0007-browser-session-storage-proposal.md)。
+
+API 变更的 CI 基线、严格阻断及精确指纹复核流程见[API兼容性门禁](development/api-compatibility.md)。

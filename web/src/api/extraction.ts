@@ -4,6 +4,7 @@ import type { components } from '@/api/schema'
 export type ExtractionRun = components['schemas']['ExtractionRunOut']
 export type RunStartResponse = components['schemas']['RunStartResponse']
 export type ExtractionTask = components['schemas']['ExtractionTaskOut']
+export type ExtractionTaskPage = components['schemas']['ExtractionTaskPage']
 export type TaskCreateInput = components['schemas']['TaskCreateRequest']
 
 export const extractionApi = {
@@ -23,6 +24,13 @@ export const extractionApi = {
   tasks: (page: number, signal?: AbortSignal) =>
     http
       .get<ExtractionTask[]>('/extraction/tasks', {
+        params: { page, page_size: 20 },
+        signal,
+      })
+      .then((r) => r.data),
+  tasksPage: (page: number, signal?: AbortSignal) =>
+    http
+      .get<ExtractionTaskPage>('/extraction/tasks/page', {
         params: { page, page_size: 20 },
         signal,
       })

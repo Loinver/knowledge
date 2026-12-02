@@ -6,6 +6,8 @@ import simpleImportSort from 'eslint-plugin-simple-import-sort'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
+import viewBoundaries from './scripts/eslint-view-boundaries.mjs'
+
 // ESLint 9 flat config：统一从仓库根运行（eslint web / lint-staged 均如此）
 export default tseslint.config(
   {
@@ -66,6 +68,18 @@ export default tseslint.config(
     },
   },
   {
+    files: ['web/prototypes/**/*.vue'],
+    settings: {
+      'vue-i18n': {
+        localeDir: [
+          './web/src/locales/*.{json,json5,yaml,yml}',
+          './web/prototypes/atlas-studio/locales/*.{json,json5,yaml,yml}',
+        ],
+        messageSyntaxVersion: '^9.0.0',
+      },
+    },
+  },
+  {
     files: ['web/src/api/**/*.{ts,js,mjs}'],
     ignores: ['**/__tests__/**'],
     rules: {
@@ -112,6 +126,12 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    files: ['web/src/views/**/*.{ts,js,mjs,vue}'],
+    ignores: ['**/__tests__/**'],
+    plugins: { 'view-boundaries': viewBoundaries },
+    rules: { 'view-boundaries/no-cross-area-imports': 'error' },
   },
   prettier,
 )

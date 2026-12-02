@@ -19,7 +19,9 @@ from app.models.resource import ModelResource, Namespace, ResourceRevision
 from app.schemas.ontology import OntologyCreate
 from app.schemas.ontology_import import ImportFormat
 from app.schemas.ontology_restore import OntologyRestorePreview, OntologyRestoreRequest
-from app.semantics.ontology_restore import RestoreDocument
+from app.semantics.ontology_documents import OntologyDocuments, RestoreDocument
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from sqlalchemy import Engine, create_engine, func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -40,7 +42,9 @@ def engine(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Engine]:
 
 def request_for(engine: Engine, source: str) -> OntologyRestoreRequest:
     with Session(engine) as session:
-        _, preview = inspect_restore(session, "turtle", source)
+        _, preview = inspect_restore(
+            session, "turtle", source, documents=RdflibOntologyDocuments()
+        )
         assert preview.can_apply
         return OntologyRestoreRequest(
             format="turtle", content=source, preview_digest=preview.preview_digest
@@ -68,7 +72,10 @@ def competing_write(
                     )
                 else:
                     restore_ontology(
-                        session, OntologyRestoreRequest.model_validate(payload)
+                        session,
+                        OntologyRestoreRequest.model_validate(payload),
+                        documents=RdflibOntologyDocuments(),
+                        backend=RdflibBackend(),
                     )
                 session.commit()
                 result.send(("committed", ""))
@@ -126,9 +133,13 @@ def test_writer_cannot_commit_between_restore_recheck_and_api_commit(
     outcomes: list[tuple[str, str]] = []
 
     def inspect_and_compete(
-        session: Session, rdf_format: ImportFormat, source: str
+        session: Session,
+        rdf_format: ImportFormat,
+        source: str,
+        *,
+        documents: OntologyDocuments,
     ) -> tuple[RestoreDocument, OntologyRestorePreview]:
-        reviewed = original(session, rdf_format, source)
+        reviewed = original(session, rdf_format, source, documents=documents)
         assert reviewed[1].can_apply
         outcomes.append(run_competitor(engine, mode, other))
         return reviewed
@@ -137,7 +148,12 @@ def test_writer_cannot_commit_between_restore_recheck_and_api_commit(
         ontology_restore_service, "inspect_restore", inspect_and_compete
     )
     with Session(engine) as session:
-        restored = restore_ontology(session, payload)
+        restored = restore_ontology(
+            session,
+            payload,
+            documents=RdflibOntologyDocuments(),
+            backend=RdflibBackend(),
+        )
         # The service neither commits nor releases its lock on return.
         outcomes.append(run_competitor(engine, mode, other))
         with Session(engine) as observer:
@@ -175,7 +191,12 @@ def test_restore_rechecks_a_competing_commit_since_preview(
     assert run_competitor(engine, mode, payload) == ("committed", "")
     with Session(engine) as session:
         with pytest.raises(KGError) as caught:
-            restore_ontology(session, payload)
+            restore_ontology(
+                session,
+                payload,
+                documents=RdflibOntologyDocuments(),
+                backend=RdflibBackend(),
+            )
         session.rollback()
         assert str(caught.value.code) == "KG.REVISION_CONFLICT"
         assert session.scalar(select(func.count()).select_from(ModelResource)) == 0

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Coroutine, Iterator
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 from fastapi import Depends, Header, Request, Response
@@ -36,16 +36,9 @@ class GovernanceRoute(APIRoute):
         return handle
 
 
-def governance_session(session: Session = Depends(get_session)) -> Iterator[Session]:
-    """治理路由的会话边界。
-
-    这里再包一层 `close()` 已是冗余——`get_session` 自身就是生成器依赖，
-    请求结束会归还连接。保留它只为不动既有路由的签名。
-    """
-    try:
-        yield session
-    finally:
-        session.close()
+def governance_session(session: Session = Depends(get_session)) -> Session:
+    """保留治理依赖入口；会话创建和关闭统一由 get_session 所有。"""
+    return session
 
 
 def required_revision(if_match: str | None = Header(None)) -> int:

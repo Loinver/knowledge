@@ -13,10 +13,10 @@ from __future__ import annotations
 import secrets
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, func
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base
+from app.core.model_base import Base
 from app.models.enums import AuthTokenKind, UserRole, UserStatus
 
 
@@ -38,9 +38,28 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
     email: Mapped[str] = mapped_column(String(254), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
-    role: Mapped[UserRole] = mapped_column(default=UserRole.VIEWER, nullable=False)
+    # Match migration 0007: VARCHAR(16) plus named checks on both supported dialects.
+    role: Mapped[UserRole] = mapped_column(
+        Enum(
+            UserRole,
+            native_enum=False,
+            length=16,
+            create_constraint=True,
+            name="ck_user_role",
+        ),
+        default=UserRole.VIEWER,
+        nullable=False,
+    )
     status: Mapped[UserStatus] = mapped_column(
-        default=UserStatus.ACTIVE, nullable=False
+        Enum(
+            UserStatus,
+            native_enum=False,
+            length=16,
+            create_constraint=True,
+            name="ck_user_status",
+        ),
+        default=UserStatus.ACTIVE,
+        nullable=False,
     )
     display_name: Mapped[str | None] = mapped_column(String(64), default=None)
     avatar_url: Mapped[str | None] = mapped_column(String(512), default=None)
@@ -70,7 +89,16 @@ class AuthToken(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("app_user.id"), nullable=False)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
-    kind: Mapped[AuthTokenKind] = mapped_column(nullable=False)
+    kind: Mapped[AuthTokenKind] = mapped_column(
+        Enum(
+            AuthTokenKind,
+            native_enum=False,
+            length=16,
+            create_constraint=True,
+            name="ck_token_kind",
+        ),
+        nullable=False,
+    )
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )

@@ -18,6 +18,9 @@ from app.models.governance import Rule
 from app.schemas.governance import RuleCreate
 from app.schemas.ontology import OntologyCreate
 from app.schemas.type import EntityTypeCreate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -63,6 +66,7 @@ def seed(session: Session, *, linked: bool = True, count: int = 1) -> Rule:
             positive_example=f"<{NS}alice> a <{NS}Person> .",
             negative_example=f"<{NS}alice> a <{NS}Person>, <{NS}Organization> .",
         ),
+        semantics=RdflibRuleSemantics(),
     )
     if linked:
         for index in range(count):
@@ -81,7 +85,12 @@ def seed(session: Session, *, linked: bool = True, count: int = 1) -> Rule:
                 )
             )
             session.flush()
-            publish_ontology(session, ontology)
+            publish_ontology(
+                session,
+                ontology,
+                documents=RdflibOntologyDocuments(),
+                backend=RdflibBackend(),
+            )
     return rule
 
 
@@ -89,7 +98,7 @@ def test_single_owl_examples_use_actual_engine_and_frozen_context(
     session: Session,
 ) -> None:
     rule = seed(session)
-    result = run_rule_test(session, rule.id, 1)
+    result = run_rule_test(session, rule.id, 1, semantics=RdflibRuleSemantics())
     assert result.state is ValidationState.PASS
     assert result.positive is not None and result.positive.state is ValidationState.PASS
     assert (
@@ -104,7 +113,7 @@ def test_missing_or_ambiguous_context_cannot_pass(
     session: Session, linked: bool, count: int
 ) -> None:
     rule = seed(session, linked=linked, count=count)
-    result = run_rule_test(session, rule.id, 1)
+    result = run_rule_test(session, rule.id, 1, semantics=RdflibRuleSemantics())
     assert result.state is ValidationState.NOT_RUN
     assert result.positive is None and result.negative is None
 
@@ -113,4 +122,7 @@ def test_mutated_example_body_does_not_match_frozen_rule(session: Session) -> No
     rule = seed(session)
     rule.negative_example = rule.positive_example
     session.flush()
-    assert run_rule_test(session, rule.id, 1).state is ValidationState.NOT_RUN
+    assert (
+        run_rule_test(session, rule.id, 1, semantics=RdflibRuleSemantics()).state
+        is ValidationState.NOT_RUN
+    )

@@ -35,6 +35,7 @@ from app.models.resource import ModelResource, Namespace, ResourceRevision
 from app.schemas.datasource import DatasourceCreate
 from app.schemas.extraction import EntityFusionOut
 from app.schemas.mapping import MappingCreate, MappingRevisionCreate
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from sqlalchemy import Engine, create_engine, select, text
 from sqlalchemy.orm import Session
 
@@ -299,7 +300,7 @@ def decisions(session: Session, run: ExtractionRun) -> dict:
 def test_runtime_reverse_order_and_frozen_evidence(setup: tuple) -> None:
     session, source, ds_id, onto_id = setup
     first = publish(session, onto_id, "One", mapping_config())
-    run = start_run(session, first.id, ds_id)
+    run = start_run(session, first.id, ds_id, semantics=RdflibRuleSemantics())
     assert run.status == "SUCCESS"
     evidence = decisions(session, run)
     conflict = next(value for value in evidence.values() if value["conflicts"])
@@ -315,7 +316,7 @@ def test_runtime_reverse_order_and_frozen_evidence(setup: tuple) -> None:
         conn.execute(text("CREATE TABLE temp AS SELECT * FROM a ORDER BY id DESC"))
         conn.execute(text("DELETE FROM a"))
         conn.execute(text("INSERT INTO a SELECT * FROM temp"))
-    rerun = start_run(session, second.id, ds_id)
+    rerun = start_run(session, second.id, ds_id, semantics=RdflibRuleSemantics())
     assert run.cfg_snapshot["fusion_evidence"] == rerun.cfg_snapshot["fusion_evidence"]
     with source.begin() as conn:
         conn.execute(text("UPDATE a SET name='Changed'"))
@@ -328,7 +329,10 @@ def test_quarantine_excludes_entity_and_relations_and_keeps_old_graph_on_failure
 ) -> None:
     session, source, ds_id, onto_id = setup
     previous = start_run(
-        session, publish(session, onto_id, "Baseline", mapping_config()).id, ds_id
+        session,
+        publish(session, onto_id, "Baseline", mapping_config()).id,
+        ds_id,
+        semantics=RdflibRuleSemantics(),
     )
     previous_graph = get_current_graph(session)
     assert previous.status == "SUCCESS"
@@ -343,7 +347,9 @@ def test_quarantine_excludes_entity_and_relations_and_keeps_old_graph_on_failure
         }
     ]
     revision = publish(session, onto_id, "Isolation", config)
-    run = start_run(session, revision.id, ds_id, publish=False)
+    run = start_run(
+        session, revision.id, ds_id, publish=False, semantics=RdflibRuleSemantics()
+    )
     graph = session.scalar(select(GraphRevision).where(GraphRevision.run_id == run.id))
     assert run.status == "PARTIAL"
     assert (
@@ -377,7 +383,7 @@ def test_quarantine_excludes_entity_and_relations_and_keeps_old_graph_on_failure
     )
     with source.begin() as conn:
         conn.execute(text("UPDATE b SET name='Conflict'"))
-    failed = start_run(session, revision.id, ds_id)
+    failed = start_run(session, revision.id, ds_id, semantics=RdflibRuleSemantics())
     assert failed.status == "FAILED"
     assert failed.counts["entity_count"] == 0
     assert get_current_graph(session).id == previous_graph.id
@@ -390,7 +396,10 @@ def test_invalid_business_keys_cannot_resurrect_as_relation_stubs(
 ) -> None:
     session, source, ds_id, onto_id = setup
     baseline = publish(session, onto_id, "Baseline", mapping_config())
-    assert start_run(session, baseline.id, ds_id).status == "SUCCESS"
+    assert (
+        start_run(session, baseline.id, ds_id, semantics=RdflibRuleSemantics()).status
+        == "SUCCESS"
+    )
     previous_id = get_current_graph(session).id
     config = mapping_config()
     config["rel_maps"] = [
@@ -409,7 +418,7 @@ def test_invalid_business_keys_cannot_resurrect_as_relation_stubs(
             conn.execute(
                 text(f"UPDATE {table} SET code=:missing"), {"missing": missing}
             )
-    failed = start_run(session, revision.id, ds_id)
+    failed = start_run(session, revision.id, ds_id, semantics=RdflibRuleSemantics())
     assert failed.status == "FAILED"
     assert failed.counts["entity_count"] == failed.counts["triple_count"] == 0
     assert failed.counts["quarantine_count"] == 5
@@ -467,7 +476,12 @@ def test_fk_rejection_is_bound_to_the_actual_target_table(
             "fk_field": "target_id",
         }
     ]
-    run = start_run(session, publish(session, onto_id, "QualifiedFk", config).id, ds_id)
+    run = start_run(
+        session,
+        publish(session, onto_id, "QualifiedFk", config).id,
+        ds_id,
+        semantics=RdflibRuleSemantics(),
+    )
     graph = session.scalar(select(GraphRevision).where(GraphRevision.run_id == run.id))
     assert graph is not None and run.counts["entity_count"] == 2
     facts = list(
@@ -486,7 +500,7 @@ def test_legacy_is_readable_but_cannot_run_without_explicit_policy(
 ) -> None:
     session, _, ds_id, onto_id = setup
     revision = publish(session, onto_id, "LegacyFixture", mapping_config())
-    run = start_run(session, revision.id, ds_id)
+    run = start_run(session, revision.id, ds_id, semantics=RdflibRuleSemantics())
     graph = get_current_graph(session)
     iri = next(iter(run.cfg_snapshot["fusion_evidence"]["entities"]))
     run.cfg_snapshot = {
@@ -503,7 +517,7 @@ def test_legacy_is_readable_but_cannot_run_without_explicit_policy(
     assert result["evidence_state"] == "LEGACY"
     assert result["attributes"] == [] and result["conflicts"] == []
     with pytest.raises(KGError) as error:
-        start_run(session, revision.id, ds_id)
+        start_run(session, revision.id, ds_id, semantics=RdflibRuleSemantics())
     assert error.value.params["reason"] == "fusion_policy_required"
     preview = compile_mapping(session, revision.mapping_id, ds_id)
     assert preview["summary"]["error_count"] >= 1
@@ -538,7 +552,13 @@ def test_business_key_incremental_remains_unsupported(setup: tuple) -> None:
     session, _, ds_id, onto_id = setup
     revision = publish(session, onto_id, "Append", mapping_config())
     with pytest.raises(KGError) as error:
-        start_run(session, revision.id, ds_id, incremental=True)
+        start_run(
+            session,
+            revision.id,
+            ds_id,
+            incremental=True,
+            semantics=RdflibRuleSemantics(),
+        )
     assert "incremental" in error.value.params["reason"]
 
 

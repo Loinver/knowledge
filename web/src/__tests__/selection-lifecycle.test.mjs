@@ -430,6 +430,7 @@ test('domain member reads and publication checks keep only the latest selection'
     return Promise.resolve([member(id)])
   }
   const selecting = vm.select(resource(1))
+  await settle()
   await vm.select(resource(2))
   assert.equal(signal.aborted, true)
   first.resolve([member(1)])
@@ -456,7 +457,8 @@ test('domain member reads and publication checks keep only the latest selection'
 
 test('domain writes capture identity and revision and never refresh a different selection', async (t) => {
   const { vm, api } = await mount(t, 'Domains')
-  await vm.select(resource(1, 7))
+  api.domains.get = async (id) => resource(id, id === 1 ? 7 : 8)
+  await vm.select(resource(1))
   vm.addTypeId = 3
   const write = deferred()
   const calls = []
@@ -465,7 +467,7 @@ test('domain writes capture identity and revision and never refresh a different 
     return write.promise
   }
   const adding = vm.addMember()
-  await vm.select(resource(2, 8))
+  await vm.select(resource(2))
   vm.addTypeId = 2
   write.resolve()
   await adding
@@ -487,18 +489,19 @@ test('domain writes capture identity and revision and never refresh a different 
 
 test('domain edits reload token then members before enabling writes and conflicts require a full refresh', async (t) => {
   const { vm, api, text } = await mount(t, 'Domains')
+  let revision = 4
+  api.domains.get = async (id) => resource(id, revision)
   await vm.select(resource(1))
   const calls = []
   api.domains.removeMember = async (...args) => calls.push(args)
-  api.domains.list = async () => [resource(1, 2), resource(2)]
+  revision = 5
   const members = deferred()
   api.domains.members = () => members.promise
   const removing = vm.removeMember(201)
   await settle()
-  assert.equal(vm.selected.edit_revision, 2)
   assert.equal(vm.canEdit, false)
   await vm.publish()
-  assert.deepEqual(calls, [[1, 201, 1]])
+  assert.deepEqual(calls, [[1, 201, 4]])
   members.resolve([member(3)])
   await removing
   assert.equal(vm.canEdit, true)
@@ -507,23 +510,54 @@ test('domain edits reload token then members before enabling writes and conflict
     throw conflict
   }
   await vm.publish()
-  assert.deepEqual(calls[1], [1, 2])
+  assert.deepEqual(calls[1], [1, 5])
   assert.deepEqual(vm.members, [member(3)])
-  assert.equal(vm.selected.edit_revision, 2)
+  assert.equal(vm.selected.edit_revision, 5)
   assert.equal(vm.actionError, text('errors.KG.REVISION_CONFLICT', conflict.params))
   assert.equal(vm.canEdit, false)
-  api.domains.list = async () => [resource(1, 3), resource(2)]
+  revision = 6
   await vm.refreshSelection()
-  assert.equal(vm.selected.edit_revision, 3)
+  assert.equal(vm.selected.edit_revision, 6)
   assert.equal(vm.actionError, '')
   assert.equal(vm.canEdit, true)
+})
+
+test('member changes between the detail and member reads cannot authorize a newer publication', async (t) => {
+  const { vm, api } = await mount(t, 'Domains')
+  const detail = deferred()
+  let revision = 4
+  const reads = []
+  const writes = []
+  api.domains.get = () => detail.promise
+  api.domains.members = async () => {
+    reads.push(++revision)
+    return [member(3)]
+  }
+  api.domains.publish = async (_id, token) => {
+    writes.push(token)
+    if (token !== revision) throw conflict
+  }
+
+  const selecting = vm.select(resource(1))
+  await settle()
+  assert.deepEqual(reads, [])
+  await vm.publish()
+  assert.deepEqual(writes, [])
+  detail.resolve(resource(1, revision))
+  await selecting
+  assert.deepEqual(reads, [5])
+  assert.deepEqual(vm.members, [member(3)])
+  await vm.publish()
+  assert.deepEqual(writes, [4])
+  assert.equal(vm.needsRefresh, true)
+  assert.equal(vm.canEdit, false)
 })
 
 test('returning to a domain waits for its pending write and obtains a fresh token before members', async (t) => {
   const api = state()
   const write = deferred()
   let revision = 1
-  api.domains.list = async () => [resource(1, revision), resource(2)]
+  api.domains.get = async (id) => resource(id, revision)
   api.domains.publish = async () => {
     await write.promise
     revision = 2
@@ -593,7 +627,9 @@ test('domain failures recover and obsolete member failures cannot finish a newer
     return request.promise
   }
   const first = vm.select(resource(1))
+  await settle()
   const second = vm.select(resource(2))
+  await settle()
   requests[0].reject(new Error('obsolete failure'))
   await first
   assert.equal(vm.membersLoading, true)

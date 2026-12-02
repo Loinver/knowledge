@@ -17,7 +17,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.iri import is_valid_any_uri, is_valid_property_name
+from app.core.iri import is_valid_any_uri, is_valid_property_name
 from app.models.enums import ResourceKind, ResourceStatus
 
 
@@ -225,6 +225,15 @@ class EntityTypeStatsOut(BaseModel):
     draft: int = 0
     archived: int = 0
     violation: int = 0
+
+
+class EntityTypePage(BaseModel):
+    """主列表分页；total 是所有筛选完成后的资源总数。"""
+
+    items: list[EntityTypeBrief]
+    total: int
+    page: int
+    page_size: int
 
 
 class TypeRelationUsageOut(BaseModel):

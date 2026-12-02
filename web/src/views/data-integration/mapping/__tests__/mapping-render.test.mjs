@@ -63,6 +63,7 @@ test('real mapping controls render labelled checkbox values, field paths, fusion
     viewMode.value = 'graph'
     mappingName.value = 'Mapping1'
     selectedOntologyId.value = 1
+    loadedOntologyId.value = 1
     selectedDatasourceId.value = 1
     entityTypes.value = [{name:'Employee', iri:'urn:example:Employee', data_props:[{name:'name'}]}]
     catalog.value = {schemas:[{schema:'main',tables:[{name:'employees',columns:[{name:'id',type:'INT',primary_key:true},{name:'name',type:'TEXT',primary_key:false}]}]}]}
@@ -109,6 +110,7 @@ test('empty entity mapping field contains the enabled add button as its first fo
     step.value = 3
     mappingName.value = 'Mapping1'
     selectedOntologyId.value = 1
+    loadedOntologyId.value = 1
     selectedDatasourceId.value = 1
     entityTypes.value = [{name:'Employee', iri:'urn:Employee', data_props:[{name:'name'}]}]
     entityMaps.value = []
@@ -140,6 +142,23 @@ test('empty entity mapping field contains the enabled add button as its first fo
   assert.equal(value(addButtons[0], 'type'), 'button')
   assert.equal(attribute(addButtons[0], 'disabled'), undefined)
   assert.notEqual(value(addButtons[0], 'tabindex'), '-1')
+})
+
+test('entity mapping add control remains disabled until the selected ontology assets are ready', async () => {
+  const html = await page(
+    `
+    step.value = 3
+    selectedOntologyId.value = 2
+    selectedDatasourceId.value = 1
+    loadedOntologyId.value = 1
+    entityMaps.value = []
+    entityTypes.value = [{name:'Employee', iri:'urn:Employee', data_props:[{name:'name'}]}]
+    `,
+    'en-US',
+  )
+  const button = html.match(/<button[^>]*data-testid="add-entity-mapping"[^>]*>/)?.[0]
+  assert.ok(button)
+  assert.match(button, /\bdisabled(?:\s|>|=)/)
 })
 
 test('frozen detail renders only the supplied revision and preserves false zero null display', async () => {

@@ -70,7 +70,7 @@ EMP-001 为林语，邮箱 `lin@example.org`，部门 D-001，项目 P-001 名�
 | `documents`              | `document_id/title/department_id`              | doc-handbook → D-001。                                            |
 
 源字段链接示例：`/datasources/preview?source=ds-erp&table=project_participations&field=project_id`。
-姓名、业务标签、布尔值及空值按当前语言显示。翻译由 `web/src/locales/{zh-CN,en-US}.json` 的 `p.integration` 提供。
+姓名、业务标签、布尔值及空值按当前语言显示。翻译由 `web/prototypes/atlas-studio/locales/{zh-CN,en-US}.json` 的 `p.integration` 提供。
 
 ## 验证与限制
 

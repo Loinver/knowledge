@@ -29,6 +29,8 @@ from app.models.resource import ModelResource, ResourceRef
 from app.schemas.ontology import OntologyCreate
 from app.schemas.relation import EndpointSpec, RelationTypeCreate
 from app.schemas.type import DataTypePropCreate, EntityTypeCreate, EntityTypeUpdate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
 from rdflib import Graph
 from rdflib.compare import isomorphic
 from sqlalchemy import create_engine, select
@@ -84,7 +86,9 @@ def test_ui_publication_freezes_owned_and_external_dependency_closure(
             ref_resource_ids=[relation.id],
         ),
     )
-    publish_ontology(session, ontology)
+    publish_ontology(
+        session, ontology, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     contents = get_revision_contents(session, ontology.id, 1)
     assert {item.name for item in contents.resources} == {
@@ -95,7 +99,10 @@ def test_ui_publication_freezes_owned_and_external_dependency_closure(
         "WorksWithAssociation.Since",
     }
     before = Graph().parse(
-        data=export_ontology(session, ontology.id).content, format="turtle"
+        data=export_ontology(
+            session, ontology.id, documents=RdflibOntologyDocuments()
+        ).content,
+        format="turtle",
     )
     name_id = next(
         item.resource_id for item in contents.resources if item.name == "Employee.Name"
@@ -119,7 +126,10 @@ def test_ui_publication_freezes_owned_and_external_dependency_closure(
     session.commit()
     assert get_revision_resource(session, ontology.id, 1, name_id).revision == 1
     after = Graph().parse(
-        data=export_ontology(session, ontology.id).content, format="turtle"
+        data=export_ontology(
+            session, ontology.id, documents=RdflibOntologyDocuments()
+        ).content,
+        format="turtle",
     )
     assert isomorphic(before, after)
     root = get_revision_resource(session, ontology.id, 1, employee.id)
@@ -161,7 +171,12 @@ def test_explicit_conflicting_child_pin_and_legacy_missing_pin_do_not_guess(
     )
     session.commit()
     with pytest.raises(KGError) as caught:
-        publish_ontology(session, ontology)
+        publish_ontology(
+            session,
+            ontology,
+            documents=RdflibOntologyDocuments(),
+            backend=RdflibBackend(),
+        )
     assert caught.value.code.value == "KG.REVISION_CONFLICT"
     session.rollback()
     assert session.scalar(select(OntologyRevision.id)) is None
@@ -178,7 +193,12 @@ def test_explicit_conflicting_child_pin_and_legacy_missing_pin_do_not_guess(
     )
     session.commit()
     with pytest.raises(KGError) as caught:
-        publish_ontology(session, legacy)
+        publish_ontology(
+            session,
+            legacy,
+            documents=RdflibOntologyDocuments(),
+            backend=RdflibBackend(),
+        )
     assert caught.value.params["reason"] == "missing_owned_version"
     session.rollback()
     assert session.scalar(select(OntologyRevision.id)) is None
@@ -224,7 +244,9 @@ def test_unchanged_shared_owned_property_keeps_one_frozen_revision(
             ref_resource_ids=[first.id, second.id],
         ),
     )
-    publish_ontology(session, ontology)
+    publish_ontology(
+        session, ontology, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     assert {
         item.revision

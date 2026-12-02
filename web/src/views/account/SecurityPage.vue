@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, RouterLink } from 'vue-router'
 
 import { authApi } from '@/api/auth'
-import { getSessionGeneration, storeTokens } from '@/api/tokens'
+import { BROWSER_SESSION_ENABLED, getSessionGeneration, storeTokens } from '@/api/tokens'
 import PageHeader from '@/components/PageHeader.vue'
 import type { FormInst, FormRules } from '@/components/ui'
 import {
@@ -105,7 +105,7 @@ async function submit() {
     auth.user?.id !== userId
   )
     return
-  if (!storeTokens(tokens, generation)) return
+  if (!BROWSER_SESSION_ENABLED && !storeTokens(tokens, generation)) return
   model.value = { old_password: '', new_password: '', confirm: '' }
   formRef.value?.restoreValidation()
   message.success(t('account.passwordChanged'))

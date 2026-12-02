@@ -36,6 +36,38 @@
 
 映射的冻结版本保存字段规则和本体引用，数据源连接由本次预览或运行选择。新会话打开已发布映射时，数据源摘要可以显示“尚未选择”；不能根据历史运行擅自绑定一个连接。
 
+## 组件与异步边界（2026-12-01）
+
+以下维护约定核对 `f60479d` 之后的 P1 改动；本节不沿用下方 2026-11-29 的浏览器验收结果。
+
+共享组件保留两层入口：基础控件和反馈从 `@/components/ui` 导入，表单、搜索、表格组合等从 `@/components/business` 导入。业务组件仍依赖基础控件，基础控件内部不导入业务组件。旧 UI 入口的 12 个业务重导出保留兼容；修改相应能力时迁移调用方，不继续在旧入口增加业务出口，也不批量让页面绕过外观层使用 primitives。
+
+`UiButton` 新调用优先使用 `variant` 表达外观，原有 `type`、`text`、`tertiary`、`quaternary`、`secondary` 属性标记弃用但继续兼容。显式 `variant` 优先，缺省仍为 `outline`；主操作用 `default`，弱操作用 `ghost`，链接用 `link`，危险操作用 `destructive`。旧 `type` 与文本按钮组合还包含语义颜色，迁移时逐个核对，不能机械删除属性。尺寸、`attrType`、表单禁用、loading、插槽和原生事件保持现有契约。
+
+异步读取使用 [useAsyncData](../../web/src/composables/useAsyncData.ts)，保留 `data/error/loading/reload`，另提供 `cause: { code, params } | null`。错误参数保留并通过 [useApiError](../../web/src/composables/useApiError.ts) 的统一码表翻译；未知码保留在兜底提示，无业务码时使用网络错误提示。资源不存在但参数没有 `id` 时使用通用提示，`iri`、`run_id` 等原参数仍留在 `cause`，不伪造标识。读取器不再内置图谱页文案，语言切换会重新翻译当前错误。同步抛错与异步失败走相同路径；切换查询、重新加载和卸载时取消旧读取，迟到结果、错误及 finally 不改变当前读取状态。
+
+读取、写入和草稿分别管理：`useOwnedMutation` 的 owner getter 应包含实际编辑会话身份（对象、修订号或打开代次）；`useDraftGuard` 在异步数据 ready 后建立草稿基线。设计器和映射等复杂页面保留更严格的私有代次与签名保护，不因共享 hook 的存在而删除它们。前端 abort 仅表示不再接受该操作的界面结果，不能当作后端写入已回滚。
+
+设计器的 [ResourcePool](../../web/src/views/ontology/designer/components/ResourcePool.vue) 只接收目录分类、选择、搜索、busy 和冻结状态，以 `select/add/update:search` 向父页表达操作；身份选择器与操作区由父页插槽传入。[useResourcePool](../../web/src/views/ontology/designer/composables/useResourcePool.ts) 只派生目录、筛选和计数。父页继续持有冻结/工作视图、本体与资源身份、修订号和写入编排，画布及历史行为保持原入口。
+
+后续拆出 [DesignerInspector](../../web/src/views/ontology/designer/components/DesignerInspector.vue)，消费选中资源的展示值、数据属性、冻结上下文和校验摘要，通过关闭、移除和报告展开事件与父页交互。资源请求、选择代次、移除时的编辑修订号与关闭后的焦点恢复仍在父页。组件自身保留属性列表、四态摘要与局部主题样式，不接收页面控制器或直接请求API。
+
+[DesignerScene](../../web/src/views/ontology/designer/components/DesignerScene.vue) 接收父页计算完成的节点、连线、业务域分区及选中状态，绘制SVG和节点卡片；原始指针事件与节点/关系身份通过三个事件传回父页。画布容器、相机、指针捕获与取消、布局保存、选中对象和异步请求继续由页面持有，几何算法及存档格式保持。该批Designer相关92项测试、全前端类型检查及定向lint/格式通过；196条非导入脚本语句一致，78项CSS规则/声明在父子组件合并后与基线一致，scoped编译通过。Node host验证了公开事件、键盘修饰符与状态更新，但不代表真实浏览器拖拽、焦点和布局验收。
+
+映射的 [useMappingPreview](../../web/src/views/data-integration/mapping/composables/useMappingPreview.ts) 管理只读编译预览、取消、错误和结果统计。页面提供 mapping、数据源、样本数、草稿签名和选择代次；结果必须同时匹配对象、编辑修订号、发布状态、代次与签名才能接受。保存草稿、发布、运行与离开保护仍由页面负责；同内容保存导致修订号推进时，只允许将原来匹配的预览重新绑定，草稿修改后的旧预览不能用于发布或运行。
+
+映射第4步复核与第5步发布/运行由 [MappingReviewRunPanel](../../web/src/views/data-integration/mapping/components/MappingReviewRunPanel.vue) 展示预览行、字段错误、冻结版本和运行结果；组件通过显式props读取状态，通过更新、修正、预览、发布、运行及导航事件表达操作。父页继续持有对象、草稿、版本与异步命令，历史/图谱导航由父页附加 `kbReturn` 上下文。`sampleLimit`、`namespace` 仍注册到父级表单，禁用条件和主题/响应式样式声明保持。该批75项Mapping测试（含6项新增公开行为回归）、全前端类型检查、定向lint/格式通过；CSS进行了声明对账和scoped编译核对，未执行真实浏览器布局、焦点或E2E验收。
+
+映射的实体与关系表单分别由 [EntityMappingEditor](../../web/src/views/data-integration/mapping/components/EntityMappingEditor.vue)、[RelationMappingEditor](../../web/src/views/data-integration/mapping/components/RelationMappingEditor.vue) 展示。子组件发出字段补丁、端点候选及行引用事件，父页更新草稿、维护纠错定位并使预览失效；表单路径保留原数组索引，冻结视图和工作中禁用由父页属性驱动。编辑器共用同域样式文件，未提升成跨业务的全局样式。
+
+映射工作稿切换本体时立即使旧资源失效，引用和实体/关系详情全部读取成功后统一接受；读取失败保留错误提示，加载中或失败时禁止新增映射和保存。连续切换及清空选择后，迟到结果与旧请求收尾不能改变当前资源和忙碌状态。实体映射换表时保留新表仍存在的同名列，清空不存在的源字段；保存及表单校验再次核对元数据目录，防止旧草稿携带失效列。该修复的状态回归通过Node页面测试验证，真实浏览器交互仍需单独验收。
+
+组件DOM试点的显式入口为 `pnpm run test:components`，仅启动隔离Vite组件夹具并复用已安装Chromium。UiButton、UiPopconfirm、useOwnedMutation和ValidationPanel的15项用例覆盖原生禁用与键盘、Teleport焦点、异步确认、对象切换及四态显示；不加载应用路由、后端或E2E配置。没有新增依赖，原Node竞态测试保留。此结果不能替代设计器、映射完整业务流程及主题/窄屏验收。
+
+2026-12-01 补充独立 `components` CI 任务，安装工作流所需Chromium后执行相同组件入口，失败时保存临时目录中的截图和trace。本机复用现有Chromium重跑15项通过；未执行远端CI，完整业务E2E不在此组件任务范围内。
+
+实体类型主列表的表格和卡片改用服务端分页，每页20条，筛选后的总数由API返回，顶部统计保持全库口径。搜索、状态、业务域和违反筛选变化时回第一页；路由恢复对应筛选和页码，删除末行后退到有效页。列表请求取消与查询代次隔离迟到结果；删除失败单独展示，不把成功列表替换为加载失败，旧查询的删除反馈不污染当前查询。45项Node/SSR回归通过，真实浏览器交互与主题/窄屏验收未执行。
+
 ## 维护与验证
 
 本轮人工核对 [41 个路由](../../web/src/router/index.ts)、[菜单与导航身份](../../web/src/layout/navigation/)、共享布局和对应页面。新增正式工作台文案进入两份 locale 的 `workbenchDashboard`，原型 `p` 命名空间不用于正式业务页面。

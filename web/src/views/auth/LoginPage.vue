@@ -16,11 +16,17 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const { toMessage } = useApiError()
+const sessionIssue = computed(() =>
+  auth.sessionUnsupported || auth.sessionError
+    ? toMessage({ code: auth.sessionUnsupported || auth.sessionError, params: {} })
+    : '',
+)
 
 const formRef = ref<FormInst | null>(null)
 const model = ref({ account: '', password: '' })
 const error = ref('')
 const submitting = ref(false)
+const recovering = ref(false)
 let alive = true
 onBeforeUnmount(() => {
   alive = false
@@ -50,8 +56,26 @@ const rules = computed<FormRules>(() => ({
   },
 }))
 
+async function recoverSession() {
+  if (!alive || auth.loading || submitting.value || recovering.value) return
+  const path = route.fullPath
+  recovering.value = true
+  error.value = ''
+  const request = auth.recoverBrowserSession()
+  const generation = getSessionGeneration()
+  try {
+    await request
+  } catch (cause) {
+    if (alive && path === route.fullPath && generation === getSessionGeneration())
+      error.value = toMessage(cause)
+  } finally {
+    recovering.value = false
+  }
+}
+
 async function submit() {
-  if (!alive || !formRef.value || auth.loading || submitting.value) return
+  if (!alive || !formRef.value || auth.loading || submitting.value || auth.sessionUnsupported)
+    return
   const path = route.fullPath
   error.value = ''
   try {
@@ -95,7 +119,18 @@ async function submit() {
     @submit="submit"
   >
     <AuthHeading :title="t('auth.loginTitle')" :subtitle="t('auth.loginSubtitle')" />
-    <UiAlert v-if="error" type="error" role="alert" class="form-alert">{{ error }}</UiAlert>
+    <UiAlert v-if="error || sessionIssue" type="error" role="alert" class="form-alert">{{
+      error || sessionIssue
+    }}</UiAlert>
+    <UiButton
+      v-if="auth.sessionRecoveryRequired"
+      attr-type="button"
+      :loading="recovering"
+      :disabled="auth.loading || submitting"
+      @click="recoverSession"
+    >
+      {{ t('auth.clearBrowserSession') }}
+    </UiButton>
     <FormField :label="t('auth.account')" path="account">
       <UiInput
         v-model:value="model.account"
@@ -112,7 +147,13 @@ async function submit() {
         autocomplete="current-password"
       />
     </FormField>
-    <UiButton type="primary" block attr-type="submit" :loading="auth.loading">
+    <UiButton
+      type="primary"
+      block
+      attr-type="submit"
+      :loading="auth.loading"
+      :disabled="!!auth.sessionUnsupported"
+    >
       {{ t('auth.login') }}
     </UiButton>
     <div class="form-links">

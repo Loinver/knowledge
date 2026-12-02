@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import access_token
+from app.api.v1.deps import access_token, modeling_semantics
 from app.api.v1.governance_common import required_revision
 from app.core.ai_client import CompatibleModel
 from app.core.db import get_session
@@ -39,6 +39,7 @@ from app.schemas.ontology_modeling_candidate import (
     parse_bounded_json,
 )
 from app.schemas.response import ApiResponse
+from app.semantics.modeling import ModelingSemantics
 
 router = APIRouter(prefix="/ai/ontology-modeling", tags=["ontology-modeling"])
 _log = logging.getLogger(__name__)
@@ -199,6 +200,7 @@ def validate_candidate(
     revision: int = Depends(required_revision),
     actor_id: str = Depends(modeling_actor),
     session: Session = Depends(get_session),
+    semantics: ModelingSemantics = Depends(modeling_semantics),
 ) -> ModelingValidationOut:
     with session.begin():
         return service.validate_proposal(
@@ -206,6 +208,7 @@ def validate_candidate(
             service.get_proposal(session, proposal_id, actor_id),
             revision,
             payload.candidate_digest,
+            semantics=semantics,
         )
 
 
@@ -249,6 +252,7 @@ def apply(
     key: str = Depends(request_key),
     actor_id: str = Depends(modeling_actor),
     session: Session = Depends(get_session),
+    semantics: ModelingSemantics = Depends(modeling_semantics),
 ) -> ModelingApplyOut:
     from app.domain.ontology_modeling_apply import apply_proposal
 
@@ -260,6 +264,7 @@ def apply(
             proposal_revision=revision,
             actor_id=actor_id,
             idempotency_key=key,
+            semantics=semantics,
         )
     except Exception as exc:
         correlation_id = uuid4().hex

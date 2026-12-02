@@ -44,6 +44,9 @@ from app.schemas.mapping import (
 from app.schemas.ontology import OntologyCreate
 from app.schemas.relation import EndpointSpec, RelationTypeCreate
 from app.schemas.type import DataTypePropCreate, EntityTypeCreate
+from app.semantics.rdflib_backend import RdflibBackend
+from app.semantics.rdflib_documents import RdflibOntologyDocuments
+from app.semantics.rdflib_rules import RdflibRuleSemantics
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -226,7 +229,9 @@ def test_eight_step_pipeline(session: Session, source_db: str) -> None:
         ),
     )
     session.commit()
-    onto_rev = publish_ontology(session, onto)
+    onto_rev = publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     session.commit()
     assert onto_rev is not None
 
@@ -296,7 +301,13 @@ def test_eight_step_pipeline(session: Session, source_db: str) -> None:
     session.commit()
 
     # 步骤 4: 运行抽取，产出实体/关系
-    run = start_run(session, rev.id, ds.id, "https://example.org/kg#")
+    run = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg#",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     assert run.status == RunResult.SUCCESS
     gr = get_current_graph(session)
@@ -312,7 +323,13 @@ def test_eight_step_pipeline(session: Session, source_db: str) -> None:
     first_triple_count = t_total
 
     # 步骤 5: 重复运行，IRI 集合、关系数一致（幂等）
-    run2 = start_run(session, rev.id, ds.id, "https://example.org/kg#")
+    run2 = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg#",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     assert run2.status == RunResult.SUCCESS
     gr2 = get_current_graph(session)
@@ -332,7 +349,13 @@ def test_eight_step_pipeline(session: Session, source_db: str) -> None:
         conn.execute(text("DELETE FROM ct_contract_project"))
         conn.commit()
     eng.dispose()
-    run3 = start_run(session, rev.id, ds.id, "https://example.org/kg#")
+    run3 = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg#",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     assert run3.status == RunResult.FAILED
     gr_after_fail = get_current_graph(session)
@@ -405,7 +428,9 @@ def test_automation_regression_four_assertions(
         ),
     )
     session.commit()
-    publish_ontology(session, onto)
+    publish_ontology(
+        session, onto, documents=RdflibOntologyDocuments(), backend=RdflibBackend()
+    )
     ds = create_datasource(
         session,
         DatasourceCreate(name="Rds", kind="sqlite", params={"database": source_db}),
@@ -448,12 +473,24 @@ def test_automation_regression_four_assertions(
     session.commit()
 
     # 幂等
-    start_run(session, rev.id, ds.id, "https://example.org/kg#")
+    start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg#",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     gr1 = get_current_graph(session)
     e1, _ = list_entity_identities(session, gr1.id)
     t1, _ = list_triples(session, gr1.id)
-    start_run(session, rev.id, ds.id, "https://example.org/kg#")
+    start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg#",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     gr2 = get_current_graph(session)
     e2, _ = list_entity_identities(session, gr2.id)
@@ -468,7 +505,13 @@ def test_automation_regression_four_assertions(
         conn.execute(text("DELETE FROM hr_employee"))
         conn.commit()
     eng.dispose()
-    r3 = start_run(session, rev.id, ds.id, "https://example.org/kg#")
+    r3 = start_run(
+        session,
+        rev.id,
+        ds.id,
+        "https://example.org/kg#",
+        semantics=RdflibRuleSemantics(),
+    )
     session.commit()
     assert r3.status == RunResult.FAILED
     assert get_current_graph(session).id == gr2.id

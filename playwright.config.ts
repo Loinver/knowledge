@@ -22,6 +22,8 @@ const isolatedEnv = {
   KG_E2E_TEMP_DIR: e2eTempDir,
   KG_ALLOW_PUBLIC_REGISTRATION: 'true',
   KG_EXPOSE_RESET_TOKEN: 'false',
+  KG_BROWSER_SESSION_ORIGIN: '',
+  VITE_BROWSER_SESSION: 'false',
   KG_PASSWORD_ITERATIONS: '1000',
   KG_API_PROXY_TARGET: 'http://127.0.0.1:8123',
   // Default browser tests must never inherit a developer's real model endpoint.

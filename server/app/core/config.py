@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import AnyHttpUrl, Field, TypeAdapter, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_CRYPTO_KEY = "dev-only-do-not-use-in-production-key-32bytes!"
@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     allow_public_registration: bool = False
     # 没有邮件服务时默认关闭找回功能；本地联调须显式开启。
     expose_reset_token: bool = False
+    browser_session_origin: str = Field(default="", max_length=512)
     # 令牌有效期：访问令牌短、刷新令牌长；重置令牌只够走完一次改密。
     access_token_ttl_seconds: int = 3600
     refresh_token_ttl_seconds: int = 1_209_600
@@ -69,10 +70,30 @@ class Settings(BaseSettings):
     embedding_version: str = "1"
     embedding_timeout_seconds: float = Field(default=30.0, ge=1, le=120)
     knowledge_workers_enabled: bool = True
+    # Finite extraction ownership lease; checked again before publication.
+    extraction_task_timeout_seconds: int = Field(default=1800, ge=1, le=86400)
 
     # 前置反向代理的层数。0 表示直连，忽略 X-Forwarded-For，
     # 否则客户端可以伪造来源地址绕过限流并污染审计。
     trusted_proxy_count: int = Field(default=0, ge=0)
+
+    @field_validator("browser_session_origin")
+    @classmethod
+    def validate_browser_session_origin(cls, value: str) -> str:
+        if not value:
+            return value
+        origin = TypeAdapter(AnyHttpUrl).validate_python(value)
+        if (
+            origin.scheme != "https"
+            or origin.username is not None
+            or origin.password is not None
+            or origin.path != "/"
+            or origin.query is not None
+            or origin.fragment is not None
+            or str(origin).removesuffix("/") != value
+        ):
+            raise ValueError("KG_BROWSER_SESSION_ORIGIN requires an exact HTTPS origin")
+        return value
 
     @model_validator(mode="after")
     def validate_production(self) -> Settings:

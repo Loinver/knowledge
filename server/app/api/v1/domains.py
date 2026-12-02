@@ -26,10 +26,11 @@ from app.schemas.domain import (
     DomainMemberAdd,
     DomainMemberOut,
     DomainOut,
+    DomainPublishResult,
     DomainUpdate,
     PublishCheckResult,
 )
-from app.schemas.response import ApiResponse
+from app.schemas.response import ApiResponse, ErrorResponse
 
 router = APIRouter(prefix="/domains", tags=["domains"])
 
@@ -131,15 +132,42 @@ def publish_check_endpoint(
     return check_publish(session, domain)
 
 
-@router.post("/{domain_id}/publish")
+# Legacy callers read revision at the top level; preserve that response contract.
+@router.post("/{domain_id}/publish", response_model=DomainPublishResult)
 @audit_asset(AssetAuditAction.PUBLISH, AssetType.BUSINESS_DOMAIN, "domain_id")
 def publish_domain_endpoint(
     domain_id: int,
     if_edit_match: int | None = Header(None, ge=0),
     session: Session = Depends(get_session),
-) -> dict:
+) -> DomainPublishResult:
+    return _publish_domain(session, domain_id, if_edit_match)
+
+
+@router.post(
+    "/{domain_id}/publications",
+    response_model=ApiResponse[DomainPublishResult],
+    responses={
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse, "description": "Unprocessable Content"},
+    },
+)
+@audit_asset(AssetAuditAction.PUBLISH, AssetType.BUSINESS_DOMAIN, "domain_id")
+def create_domain_publication(
+    domain_id: int,
+    if_edit_match: int = Header(..., ge=0),
+    session: Session = Depends(get_session),
+) -> DomainPublishResult:
+    return _publish_domain(session, domain_id, if_edit_match)
+
+
+def _publish_domain(
+    session: Session, domain_id: int, if_edit_match: int | None
+) -> DomainPublishResult:
     domain = get_domain(session, domain_id)
     revision = publish_domain(session, domain, if_edit_match)
     edit_revision = domain.edit_revision
     session.commit()
-    return {"revision": revision, "edit_revision": edit_revision}
+    return DomainPublishResult(revision=revision, edit_revision=edit_revision)

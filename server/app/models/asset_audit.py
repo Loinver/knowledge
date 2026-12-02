@@ -12,7 +12,7 @@ from enum import StrEnum
 from sqlalchemy import JSON, DateTime, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base
+from app.core.model_base import Base
 
 
 class AssetAuditAction(StrEnum):

@@ -14,6 +14,7 @@ import type {
   TestInfo,
 } from '@playwright/test'
 
+import type { components } from '../web/src/api/schema'
 import { ADMIN, ensureAdmin } from './admin'
 
 export const DESKTOP_VIEWPORTS = [
@@ -97,14 +98,6 @@ export async function responseData<T>(response: APIResponse | Response): Promise
   )
   const envelope = (await response.json()) as { code: string; data: T }
   const pathname = new URL(response.url()).pathname
-  // Domain publishing retains its existing legacy response.
-  if (/\/api\/v1\/domains\/\d+\/publish$/.test(pathname)) {
-    expect(envelope).toMatchObject({
-      revision: expect.any(Number),
-      edit_revision: expect.any(Number),
-    })
-    return envelope as T
-  }
   expect(envelope.code).toBe('KG.OK')
   if (/\/api\/v1\/ontologies\/\d+\/publish$/.test(pathname)) {
     expect(envelope).toMatchObject({
@@ -288,13 +281,19 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       })
       await postData(api, '/relations/' + relation.id + '/publish')
       const memberIds = [published.id, relation.id]
-      const domain = await postData<Resource>(api, '/domains', {
+      const domain = await postData<
+        Resource & Pick<components['schemas']['DomainOut'], 'edit_revision'>
+      >(api, '/domains', {
         name: uniqueName('UiDomain'),
         iri: 'https://example.org/' + uniqueName('domain') + '/',
         label_i18n: { 'zh-CN': 'UI 验收业务域', 'en-US': 'UI acceptance domain' },
         member_ids: memberIds,
       })
-      await postData(api, '/domains/' + domain.id + '/publish')
+      await responseData(
+        await api.post(`/api/v1/domains/${domain.id}/publications`, {
+          headers: { 'If-Edit-Match': String(domain.edit_revision) },
+        }),
+      )
       const ontology = await postData<Resource>(api, '/ontologies', {
         name: uniqueName('UiOntology'),
         iri: 'https://example.org/' + uniqueName('ontology') + '/',

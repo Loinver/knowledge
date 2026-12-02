@@ -1,0 +1,63 @@
+# API 兼容性门禁
+
+核验日期：2026-12-01。本文件描述本轮新增的 CI 配置与本地门禁；未执行远端 CI，也未更改 GitHub 分支保护设置。
+
+## 基线和导出
+
+`lint` 工作流的 `api-compatibility` 任务在普通 `pull_request` 与 `main` 的 `push` 上运行。PR 使用事件中的目标分支 `base.sha`，比较对象为 checkout 默认检出的合并结果；push 使用事件中的 `before`。缺失、全零或无效 SHA 直接失败，不回退为当前版本自比较。基线源码另检出到 `.api-compat-base`；两边分别创建虚拟环境、按各自 `server/pyproject.toml` 安装依赖，再导入 `app.main` 导出 OpenAPI，不启动 lifespan。
+
+两个导出过程都强制使用内存 SQLite，并直接保存 Python JSON 输出，保留超出 JavaScript 安全整数范围的原始值。依赖仍按各版本现有范围解析，没有新增锁定策略；若实际解析结果使契约变化，旧复核指纹失效。任务只有代码读取权限，不使用 `pull_request_target` 或部署凭据。基线安装/导出失败也是任务失败。
+
+## 严格阻断与人工复核
+
+[比较器](../../scripts/openapi-compatibility.mjs)的有限结构规则保持不变。[门禁](../../scripts/api-compatibility-gate.mjs)保留全部报告，人工项即使出现在字节相同的契约中也需要复核；不按代码、条数或“未修改”自动忽略。
+
+| 门禁状态        | 退出码 | 行为                                       |
+| --------------- | ------ | ------------------------------------------ |
+| `compatible`    | 0      | 比较器覆盖范围内通过，不代表服务器行为验收 |
+| `reviewed`      | 0      | 全部人工项对应精确复核记录；原报告仍保留   |
+| `breaking`      | 1      | 阻断，复核记录不能豁免                     |
+| `manual-review` | 2      | 阻断，等待人工审查并记录                   |
+| `invalid`       | 3      | 阻断，包括坏契约、缺失/格式错误的复核文件  |
+
+每条复核记录绑定四个 SHA-256：基础契约原始字节、当前契约原始字节、完整比较报告，以及比较器和门禁源码。原始字节哈希避免大整数被解析舍入后错误复用批准。任一契约、报告或检查器变化都必须重新核对；记录不绑定包含其自身的提交 SHA。
+
+审查流程：
+
+1. 下载工作流 `api-compatibility` 产物中的 `base.json`、`head.json`、`report.json`。本地也可分别从隔离检出导出契约，再运行下述命令。
+2. 审查原始契约差异及报告中所有人工项，包括不支持的组合、格式、引用和数值。不能只核对报告条数；无效输入或已判破坏须修正源码。
+3. 审查通过后，将报告的完整 `fingerprint` 复制到 [.github/api-compatibility-reviews.json](../../.github/api-compatibility-reviews.json) 的 `reviews` 数组，补充非空 `reviewer`、`reason`、`evidence`。证据应指向可查阅的审查结论，理由说明兼容依据和审查范围。初始文件为空，没有预批准当前210个人工项。
+4. 重新运行门禁并提交复核记录；后续代码变动若改变指纹，则必须重新审查。记录中的姓名并非密码签名，脚本只校验字段和指纹，身份与证据真实性由代码审查负责。
+
+```sh
+pnpm run check:api:gate --base /tmp/base.json --head /tmp/head.json \
+  --reviews .github/api-compatibility-reviews.json --output /tmp/report.json
+```
+
+工作流保留原始契约及报告7天；若在导出前失败，产物可能不完整，不能当作检查通过。仓库管理员需将该任务设为受保护分支的必需检查，工作流文件本身不更改仓库合并规则。
+
+`check:api` 继续检查生成 TypeScript 漂移，与此门禁相互独立。测试覆盖精确批准、过期指纹、坏记录、大整数舍入、破坏/无效输入不可豁免及事件基线选择。真实接口集成、服务端语义和数据库兼容性仍需相应测试，不能由契约报告替代。
+
+## 2026-12-02 本地契约复核
+
+本地以 `main@4a6c5b0` 为基础，使用同一套已安装依赖按工作流命令分别导出契约。基础版本的 219 个操作全部保留，当前共 221 个。将两侧各 105 处人工提示解析到实际值，展开本地 schema 引用后逐项比较。两侧的 41 处 format、28 处 pattern、16 处 oneOf、16 处 discriminator、各一处 anyOf、$schema、$id 和 maximum 均相同。422 错误位置的 anyOf 仍接受字符串和整数。审计查询上限按原始 JSON 整数读取，精确值均为 `9223372036854775807`。
+
+旧路径仅业务域发布的成功响应声明变为 `DomainPublishResult`，实际顶层 `revision` 和 `edit_revision` 与原实现一致。[域发布测试](../../server/tests/test_domain_publish_contract.py)覆盖有无令牌、冲突和失败回滚。已有组件定义中仅 `MetadataSnapshotOut` 的 catalog 和 diff 改为嵌套模型。历史采集器和差异生成器写入的数据通过[元数据 HTTP 测试](../../server/tests/test_metadata_contract.py)，保留 `schema` 别名、空 diff 及已有字段值，缺省的可选 details 序列化为 null。此结论覆盖应用生成的快照。新增的[实体](../../server/tests/test_entity_types_page.py)和[任务](../../server/tests/test_extraction_task_pagination.py)分页端点保留旧数组入口，覆盖总数、空页、越界及新旧调用方。
+
+复核记录仅匹配本次导出的四项指纹。远端工作流按实际事件和依赖重新导出，两次导出不同即重新复核。
+
+### 业务域发布入口迁移
+
+本批在同一基线下新增 `POST /api/v1/domains/{domain_id}/publications`。分开部署前后端时，先让全部 API 实例支持新入口，再更新前端。正式页面携带详情的编辑修订号，服务端将两个修订号放入成功响应的 `data`。缺失或无效的编辑令牌返回 422，真实冲突返回 409，刷新并由用户重新确认后才能再次发布。旧前端和脚本继续使用 `/publish` 的顶层 JSON，可省略编辑令牌。旧入口退役仍需确认调用方和支持期限。
+
+2026-12-02 确认本次继续支持无编辑令牌的旧发布客户端。仓库内的业务域页面和五场景脚本均已使用 `/publications`。外部调用方可以继续使用 `/publish`，退役日期待定。
+
+将本批修改前后的 OpenAPI 按原始 JSON 数值逐项比较，差异为一个新增操作和两个新增模型 `ApiResponse_DomainPublishResult_`、`ErrorResponse`。与 `main@4a6c5b0` 比较的操作数为 219/222，原 210 条人工提示的内容与位置均与上一次复核一致。[HTTP 契约测试](../../server/tests/test_domain_publish_contract.py)核对两套响应、失败回滚和冻结版本，[审计测试](../../server/tests/test_asset_audit.py)核对角色、关联 ID 与发布结果，[浏览器回归](../../e2e/domain-member-revision.spec.ts)核对页面实际请求、冲突和恢复。
+
+### 浏览器会话
+
+相对上一候选，新契约新增五个 `/api/v1/auth/browser` 操作、`BrowserAccess` 和该模型的成功响应外壳。已有路径与模型逐项相同。与 `main@4a6c5b0` 对比的操作数为 219/227。210 条人工提示中，注册用户名与邮箱的 pattern 提示因同一请求模型的首次引用移到浏览器注册路径而改变位置，两个约束值及其余提示相同。独立质量复核核对了原始导出、响应外壳及旧 JSON 兼容断言。浏览器运行条件和同源 HTTPS 验证入口见 [ADR 0007](../adr/0007-browser-session-storage-proposal.md)。
+
+### 跨 Python 版本导出复核
+
+PR #1 的运行 46846309584 在 Python 3.12 中为六个操作生成了 HTTP 422 描述 `Unprocessable Entity`。浏览器会话的五个操作及业务域发布入口现显式声明已审查的 `Unprocessable Content`。独立复核逐值比较了修正契约和上一份已审契约，确认六处响应只调整了 `description` 和 `content` 的键序。基线、比较器和兼容报告指纹均与上一条审查记录相同，新记录绑定修正后原始导出的完整指纹。

@@ -17,6 +17,7 @@ from app.core.db import get_engine
 from app.core.errors import ErrorCode, KGError
 from app.core.knowledge_transactions import run_knowledge_transaction
 from app.domain import knowledge_service as service
+from app.domain.knowledge_embedding import embedding_version
 from app.domain.knowledge_parser import parse_knowledge_file
 
 logger = logging.getLogger(__name__)
@@ -186,9 +187,7 @@ class KnowledgeRuntime:
             lambda session: resolve_default(session, "EMBEDDING"), control
         )
         client = knowledge_ai.embedding_client(selected.endpoint) if selected else None
-        version = (
-            knowledge_ai.embedding_version(selected.endpoint) if selected else None
-        )
+        version = embedding_version(selected.endpoint) if selected else None
 
         def require_current_model(session: Session) -> None:
             current = (

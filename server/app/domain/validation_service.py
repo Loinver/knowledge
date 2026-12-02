@@ -25,12 +25,11 @@ from app.schemas.ontology import OntologyExportFormat
 from app.schemas.type import DataTypePropCreate
 from app.schemas.validation import OntologyValidationTarget
 from app.semantics.backend import SemanticBackend
-from app.semantics.ontology_rdf import (
+from app.semantics.ontology_documents import (
+    OntologyDocuments,
     OntologyRdfMetadata,
     OntologyRdfResource,
-    serialize_ontology_rdf,
 )
-from app.semantics.ontology_validation import check_ontology_consistency
 
 type ValidationResource = ModelResource | ResourceSnapshot
 
@@ -46,6 +45,7 @@ def run_ontology_validation(
     session: Session,
     ontology_id: int,
     *,
+    documents: OntologyDocuments,
     backend: SemanticBackend | None = None,
     target: OntologyValidationTarget | None = None,
     revision: int | None = None,
@@ -79,15 +79,15 @@ def run_ontology_validation(
                 ErrorCode.INVALID_REQUEST, {"reason": "working_revision_parameter"}
             )
         context = working_context(session, onto)
-    return validate_context(session, context, backend=backend)
+    return validate_context(session, context, documents=documents, backend=backend)
 
 
 def validate_context(
     session: Session,
     context: OntologyValidationContext,
     *,
+    documents: OntologyDocuments,
     backend: SemanticBackend | None = None,
-    local_reasoner: bool = False,
 ) -> ValidationReport:
     resources: list[ValidationResource] = list(context.resources())
     checks = [
@@ -98,7 +98,7 @@ def validate_context(
         _check_a05_rule_set(context),
         _check_a06_core_template(context),
         _check_a07_namespace(session, resources),
-        _check_a08_owl_consistency(context, backend, local_reasoner=local_reasoner),
+        _check_a08_owl_consistency(context, documents, backend),
     ]
     summary = {
         "pass": sum(c.state == ValidationState.PASS for c in checks),
@@ -112,12 +112,9 @@ def validate_context(
         target_revision=context.published_revision,
         summary=summary,
         binding=context.binding(),
+        results=checks,
     )
     session.add(report)
-    session.flush()
-    for check in checks:
-        check.report_id = report.id
-        session.add(check)
     session.flush()
     return report
 
@@ -343,13 +340,10 @@ def _check_a06_core_template(context: OntologyValidationContext) -> ValidationRe
 
 def _check_a08_owl_consistency(
     context: OntologyValidationContext,
+    documents: OntologyDocuments,
     backend: SemanticBackend | None,
-    *,
-    local_reasoner: bool,
 ) -> ValidationResult:
-    if (backend is None and not local_reasoner) or (
-        backend is not None and not backend.has_full_reasoner()
-    ):
+    if backend is None or not backend.has_full_reasoner():
         return ValidationResult(
             check_code="A08",
             state=ValidationState.NOT_RUN,
@@ -362,14 +356,14 @@ def _check_a08_owl_consistency(
         }
         for rid, resource in resources.items():
             validate_resource_references(rid, resource, resources)
-        content = serialize_ontology_rdf(
+        content = documents.serialize(
             OntologyRdfMetadata.model_validate(context.metadata),
             resources,
             revision=context.published_revision,
             rdf_format=OntologyExportFormat.TURTLE,
             rules=context.rules,
         )
-        result = check_ontology_consistency(content, backend)
+        result = backend.check_consistency(content)
     except KGError as exc:
         return ValidationResult(
             check_code="A08",

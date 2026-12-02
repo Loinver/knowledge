@@ -9,6 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
+from app.api.v1.browser_auth import router as browser_router
 from app.api.v1.deps import access_token, client_ip, current_user
 from app.core.config import get_settings
 from app.core.db import get_session
@@ -32,6 +33,7 @@ from app.schemas.account import (
 from app.schemas.response import ApiResponse
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+router.include_router(browser_router)
 
 
 @router.get("/config", response_model=ApiResponse[AuthConfigOut])

@@ -64,7 +64,7 @@ test('task creation uses the latest selected mapping revision', async () => {
     {
       '@/api/extraction': {
         extractionApi: {
-          tasks: async () => [],
+          tasksPage: async () => ({ items: [], total: 0, page: 1, page_size: 20 }),
           createTask: async (p) => {
             writes.push(p)
             return { id: 1 }
@@ -116,14 +116,14 @@ test('task polling never starts after unmount during initial reads', async () =>
   const ctx = await mount(
     'views/data-integration/tasks/ExtractionTasksPage.vue',
     {
-      '@/api/extraction': { extractionApi: { tasks: () => initial.promise } },
+      '@/api/extraction': { extractionApi: { tasksPage: () => initial.promise } },
       '@/api/mappings': { mappingsApi: { list: async () => [] } },
       '@/api/datasources': { datasourcesApi: { list: async () => [] } },
     },
     'tasks',
   )
   ctx.stop()
-  initial.resolve([])
+  initial.resolve({ items: [], total: 0, page: 1, page_size: 20 })
   await settle()
   assert.equal(timers.length, 0)
   assert.deepEqual(clears, [])
@@ -353,9 +353,10 @@ test('failed validation cannot retain another graph report', async () => {
   ctx.stop()
 })
 
-test('late compile cannot authorize publication of an edited draft', async () => {
+test('late compile cannot authorize publication of an edited draft', async (t) => {
   const pending = deferred(),
     writes = []
+  let compileCalls = 0
   const mapping = {
     id: 1,
     name: 'Mapping1',
@@ -392,7 +393,10 @@ test('late compile cannot authorize publication of an edited draft', async () =>
             writes.push(['save', p.draft.entity_maps[0].field_maps[0].source_field])
             return { ...draft, edit_revision: p.if_edit_match + 1 }
           },
-          compile: () => pending.promise,
+          compile: () => {
+            compileCalls += 1
+            return pending.promise
+          },
           publish: async () => {
             writes.push(['publish'])
             return { ...draft, revision: 1, edit_revision: 3 }
@@ -410,22 +414,40 @@ test('late compile cannot authorize publication of an edited draft', async () =>
       '@/api/relations': { relationsApi: { list: async () => [] } },
       '@/api/extraction': { extractionApi: {} },
     },
-    'selectMapping,runCompile,publishMapping,canPublish,entityMaps,catalog,selectedDatasourceId,preview',
+    'selectMapping,runCompile,publishMapping,canSaveDraft,canPublish,entityMaps,catalog,selectedDatasourceId,preview',
   )
+  t.after(ctx.stop)
   await ctx.vm.selectMapping(1)
   ctx.vm.selectedDatasourceId = 1
-  ctx.vm.catalog = { schemas: [{ schema: 'main', tables: [{ name: 'employees', columns: [] }] }] }
+  ctx.vm.catalog = {
+    schemas: [
+      {
+        schema: 'main',
+        tables: [
+          {
+            name: 'employees',
+            columns: ['name', 'unsampled_column'].map((name) => ({ name })),
+          },
+        ],
+      },
+    ],
+  }
+  assert.equal(ctx.vm.canSaveDraft, true)
   const compiling = ctx.vm.runCompile()
   await settle()
+  assert.deepEqual(writes, [['save', 'name']])
+  assert.equal(compileCalls, 1)
   ctx.vm.entityMaps[0].field_maps[0].source_field = 'unsampled_column'
   await settle()
+  assert.equal(ctx.vm.canSaveDraft, true)
   assert.equal(ctx.vm.preview, null)
   pending.resolve({ entities: [], relations: [] })
   await compiling
+  assert.equal(ctx.vm.preview, null)
   assert.equal(ctx.vm.canPublish, false)
   await ctx.vm.publishMapping()
   assert.deepEqual(writes, [['save', 'name']])
-  ctx.stop()
+  assert.equal(compileCalls, 1)
 })
 
 function designerState() {

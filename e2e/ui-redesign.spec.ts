@@ -64,7 +64,7 @@ const AUTHENTICATED_ROUTES: RouteCase[] = [
     state: 'before-keyword-search',
   },
   { id: 'O01', path: '/ontology/ontologies', title: '本体库', api: '/ontologies' },
-  { id: 'O02', path: '/ontology/entity-types', title: '实体类型库', api: '/entity-types' },
+  { id: 'O02', path: '/ontology/entity-types', title: '实体类型库', api: '/entity-types/page' },
   {
     id: 'O03',
     path: (d) => '/ontology/entity-types/' + d.published.id,
@@ -110,7 +110,7 @@ const AUTHENTICATED_ROUTES: RouteCase[] = [
     id: 'M02',
     path: '/extraction/tasks',
     title: '抽取任务',
-    api: '/extraction/tasks',
+    api: '/extraction/tasks/page',
     state: 'no-created-task',
   },
   { id: 'M03', path: '/extraction/runs', title: '抽取运行', api: '/extraction/runs' },
@@ -199,9 +199,9 @@ function resolveValue(value: string | ((d: RouteData) => string), data: RouteDat
 }
 
 async function openFilteredList(page: Page, resource: Resource): Promise<void> {
-  const loaded = waitForApi(page, { path: '/entity-types', query: { q: resource.name } })
+  const loaded = waitForApi(page, { path: '/entity-types/page', query: { q: resource.name } })
   await page.goto(LIST + '?q=' + resource.name)
-  const items = await responseData<Resource[]>(await loaded)
+  const { items } = await responseData<{ items: Resource[]; total: number }>(await loaded)
   expect(items.map((item) => item.id)).toContain(resource.id)
   await expect(rowFor(page, resource)).toBeVisible()
 }
@@ -358,9 +358,14 @@ for (const viewport of DESKTOP_VIEWPORTS) {
         await openFilteredList(page, entityCatalog.draft)
         const query = uniqueName('NoSuchUiType')
         await page.getByRole('searchbox', { name: '搜索', exact: true }).fill(query)
-        const loaded = waitForApi(page, { path: '/entity-types', query: { q: query } })
+        const loaded = waitForApi(page, { path: '/entity-types/page', query: { q: query } })
         await page.getByRole('searchbox', { name: '搜索', exact: true }).press('Enter')
-        expect(await responseData<Resource[]>(await loaded)).toEqual([])
+        expect(await responseData<{ items: Resource[]; total: number }>(await loaded)).toEqual({
+          items: [],
+          total: 0,
+          page: 1,
+          page_size: 20,
+        })
         await expect(page.getByText(EMPTY_FILTERED, { exact: true })).toBeVisible()
         await expect(page.getByText(EMPTY_START, { exact: true })).toHaveCount(0)
         await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(query)
@@ -476,7 +481,10 @@ for (const viewport of DESKTOP_VIEWPORTS) {
 
     test.describe('@entity-types @injected', () => {
       test('test_empty_dataset', async ({ signedIn: page, network, evidence }, testInfo) => {
-        await network.empty({ path: '/entity-types' }, [])
+        await network.empty(
+          { path: '/entity-types/page' },
+          { items: [], total: 0, page: 1, page_size: 20 },
+        )
         await network.empty(
           { path: '/entity-types/stats' },
           { total: 0, published: 0, draft: 0, violation: 0 },
@@ -495,7 +503,7 @@ for (const viewport of DESKTOP_VIEWPORTS) {
         network,
         evidence,
       }, testInfo) => {
-        const gate = await network.hold({ path: '/entity-types' })
+        const gate = await network.hold({ path: '/entity-types/page' })
         try {
           await page.goto(LIST + '?q=' + entityCatalog.draft.name)
           await expect.poll(gate.hits).toBe(1)
@@ -503,11 +511,13 @@ for (const viewport of DESKTOP_VIEWPORTS) {
           await expect(page.getByText(EMPTY_START, { exact: true })).toHaveCount(0)
           await expect(page.getByText(EMPTY_FILTERED, { exact: true })).toHaveCount(0)
           await capture(page, testInfo, evidence, 'O02-loading', 'real-get-held-before-response')
-          const loaded = waitForApi(page, { path: '/entity-types' })
+          const loaded = waitForApi(page, { path: '/entity-types/page' })
           gate.release()
-          expect((await responseData<Resource[]>(await loaded)).map((item) => item.id)).toContain(
-            entityCatalog.draft.id,
-          )
+          expect(
+            (await responseData<{ items: Resource[]; total: number }>(await loaded)).items.map(
+              (item) => item.id,
+            ),
+          ).toContain(entityCatalog.draft.id)
           await expect(rowFor(page, entityCatalog.draft)).toBeVisible()
           await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
         } finally {
@@ -521,18 +531,20 @@ for (const viewport of DESKTOP_VIEWPORTS) {
         network,
         evidence,
       }, testInfo) => {
-        await network.failOnce({ path: '/entity-types' })
+        await network.failOnce({ path: '/entity-types/page' })
         await page.goto(LIST + '?q=' + entityCatalog.published.name)
         const alert = page.getByRole('alert')
         await expect(alert.getByRole('button', { name: '重试', exact: true })).toBeVisible()
         await expect(alert).toContainText(/错误|失败/)
         await expect(page.getByText(EMPTY_FILTERED, { exact: true })).toHaveCount(0)
         await capture(page, testInfo, evidence, 'O02-error', 'one-injected-list-503')
-        const recovered = waitForApi(page, { path: '/entity-types' })
+        const recovered = waitForApi(page, { path: '/entity-types/page' })
         await alert.getByRole('button', { name: '重试', exact: true }).click()
-        expect((await responseData<Resource[]>(await recovered)).map((item) => item.id)).toContain(
-          entityCatalog.published.id,
-        )
+        expect(
+          (await responseData<{ items: Resource[]; total: number }>(await recovered)).items.map(
+            (item) => item.id,
+          ),
+        ).toContain(entityCatalog.published.id)
         await expect(alert).toHaveCount(0)
         await expect(rowFor(page, entityCatalog.published)).toBeVisible()
         await expect(page.getByRole('searchbox', { name: '搜索', exact: true })).toHaveValue(

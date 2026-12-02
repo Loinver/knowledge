@@ -233,6 +233,53 @@ def test_edit_assemble_publish_delete_and_versions(h: Harness) -> None:
     assert deleted["version_after"] is None
 
 
+def test_domain_publication_records_actor_and_revision_for_each_outcome(
+    h: Harness,
+) -> None:
+    entity = create_entity(h)
+    assert h.call("POST", f"/entity-types/{entity['id']}/publish").status_code == 200
+    created = h.call(
+        "POST",
+        "/domains",
+        json={
+            "name": "AuditDomain",
+            "iri": "https://example.org/AuditDomain",
+            "label_i18n": {"en-US": "Audit domain"},
+            "member_ids": [entity["id"]],
+        },
+    )
+    assert created.status_code == 201
+    domain = created.json()
+    path = f"{API}/domains/{domain['id']}/publications"
+    token = str(domain["edit_revision"])
+    assert h.client.post(path, headers={"If-Edit-Match": token}).status_code == 401
+    for role, status, error in (
+        ("VIEWER", 403, "AUTH.FORBIDDEN"),
+        ("EDITOR", 200, None),
+        ("EDITOR", 409, "KG.REVISION_CONFLICT"),
+    ):
+        response = h.client.post(
+            path, headers={**h.headers(role), "If-Edit-Match": token}
+        )
+        assert response.status_code == status, response.text
+        rows = h.logs(
+            object_type="BUSINESS_DOMAIN",
+            object_id=domain["id"],
+            action="PUBLISH",
+            correlation_id=response.headers["X-Correlation-ID"],
+        )["items"]
+        assert len(rows) == 1
+        audit = rows[0]
+        assert audit["actor_id"] == h.users[role]
+        assert audit["error_code"] == error
+        if error is None:
+            assert audit["result"] == "OK"
+            assert audit["version_after"]["current_revision"] == 1
+        else:
+            assert audit["result"] == "FAILED"
+            assert audit["version_after"] is None
+
+
 def test_business_failure_is_rolled_back_before_independent_failed_event(
     h: Harness,
     monkeypatch: pytest.MonkeyPatch,
