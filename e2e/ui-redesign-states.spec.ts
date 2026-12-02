@@ -153,7 +153,7 @@ const cases: ListCase[] = [
   {
     id: 'tasks',
     route: '/extraction/tasks',
-    path: '/extraction/tasks',
+    path: '/extraction/tasks/page',
     title: '抽取任务',
     empty: '暂无抽取任务',
     witness: (_, n) => String(n.taskId),

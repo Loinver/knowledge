@@ -70,12 +70,25 @@ test('asset list controls have a shared inset, controlled views and responsive t
   await panel.getByRole('button', { name: '清除筛选', exact: true }).click()
   await expect(panel.getByRole('searchbox')).toHaveValue('')
   await expect(panel.locator('.list-panel-summary')).toHaveText(initialSummary)
-  await expect(
-    page.locator('.type-card').filter({ hasText: entityCatalog.draft.name }),
-  ).toBeVisible()
-  await expect(
-    page.locator('.type-card').filter({ hasText: entityCatalog.published.name }),
-  ).toBeVisible()
+  const pagination = panel.getByRole('navigation')
+  const next = pagination.getByRole('button', { name: '下一页', exact: true })
+  // Clearing the filter returns to page one; real fixtures may be on later pages.
+  const remaining = new Set([entityCatalog.draft.name, entityCatalog.published.name])
+  while (remaining.size) {
+    await expect(panel.locator('.ui-spinner-wrap')).toHaveAttribute('aria-busy', 'false')
+    for (const name of remaining) {
+      const asset = panel.locator('.type-card').filter({ hasText: name })
+      if ((await asset.count()) > 0) {
+        await expect(asset).toBeVisible()
+        remaining.delete(name)
+      }
+    }
+    if (remaining.size === 0 || !(await next.isEnabled())) break
+    const label = await pagination.getAttribute('aria-label')
+    await next.click()
+    await expect(pagination).not.toHaveAttribute('aria-label', label!)
+  }
+  expect([...remaining], 'Both fixture assets must be visible across the card pages').toEqual([])
 })
 
 test('inspector close returns focus to the most recently selected asset', async ({

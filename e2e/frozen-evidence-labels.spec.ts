@@ -1,4 +1,5 @@
 import type { components } from '../web/src/api/schema'
+import copy from '../web/src/locales/zh-CN.json'
 import { capture, expect, getData, settleApi, test } from './ui-redesign-fixtures'
 
 type Schemas = components['schemas']
@@ -104,7 +105,7 @@ test('detail and evidence show frozen labels, preserve raw fact links and recove
   await settleApi(page, evidence)
   await expect(page.getByText(`${predicate} · 未翻译`, { exact: true })).toBeVisible()
   await expect(page.getByText('UI 验收关系', { exact: true })).toHaveCount(0)
-  await expect(page.getByRole('alert')).toContainText('KG.INTERNAL_ERROR')
+  await expect(page.getByRole('alert')).toContainText(copy.errors.KG.INTERNAL_ERROR)
   await capture(
     page,
     info,
