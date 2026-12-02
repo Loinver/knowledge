@@ -22,6 +22,8 @@ jobs:
         run: pnpm run format:check
       - name: Type check
         run: pnpm -C web typecheck
+      - name: Atlas Studio prototype type check
+        run: pnpm -C web exec vue-tsc --noEmit -p prototypes/atlas-studio/tsconfig.json --pretty false
       - name: Unit tests
         run: pnpm run test:web
       - name: Documentation links and coverage status
@@ -50,8 +52,9 @@ jobs:
       contents: read
     env:
       KG_DATABASE_URL: 'sqlite:///:memory:'
-      API_REPORT_DIR: ${{ runner.temp }}/api-compatibility
     steps:
+      - name: Set compatibility report directory
+        run: echo "API_REPORT_DIR=$RUNNER_TEMP/api-compatibility" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -94,15 +97,13 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: api-compatibility
-          path: ${{ env.API_REPORT_DIR }}/
+          path: ${{ runner.temp }}/api-compatibility/
           if-no-files-found: warn
           retention-days: 7
 
   components:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      TMPDIR: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -114,6 +115,8 @@ jobs:
       - name: Install component browser
         run: pnpm exec playwright install --with-deps chromium
       - name: Isolated component tests
+        env:
+          TMPDIR: ${{ runner.temp }}
         run: pnpm run test:components
       - name: Retain component failure evidence
         if: failure()
@@ -165,6 +168,10 @@ jobs:
             command: make test-e2e-governance
           - suite: modeling
             command: make test-e2e-modeling
+          - suite: browser-session
+            command: pnpm exec playwright test --config=e2e/browser-session.config.ts
+          - suite: browser-session-rollback
+            command: KG_E2E_SESSION_ROLLBACK=1 pnpm exec playwright test --config=e2e/browser-session.config.ts
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

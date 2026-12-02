@@ -49,6 +49,6 @@ flowchart LR
 
 API 字段和参数以运行服务的 `/openapi.json`、`/docs` 及[生成契约说明](development/architecture.md#接口与契约)为准，操作指南不维护第二份逐字段接口规范。
 
-架构整改的显式检查入口见[前端体积预算与图布局容量基准](development/performance-budget.md)。[浏览器会话存储迁移](adr/0007-browser-session-storage-proposal.md)仍是待确认提案，未改变当前认证行为。
+架构整改的显式检查入口见[前端体积预算与图布局容量基准](development/performance-budget.md)。浏览器会话的同源 HTTPS 配置、兼容窗口和验收范围见[ADR 0007](adr/0007-browser-session-storage-proposal.md)。
 
 API 变更的 CI 基线、严格阻断及精确指纹复核流程见[API兼容性门禁](development/api-compatibility.md)。

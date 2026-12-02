@@ -243,6 +243,14 @@
     },
     "network": "Network error, please retry later",
     "unknown": "Unknown error: {code}",
+    "BROWSER_SESSION": {
+      "ROLLBACK_REQUIRED": "Browser sign-out has not been confirmed. Clear the browser session, then sign in using the current sign-in mode.",
+      "HTTPS_REQUIRED": "Browser sessions require same-origin HTTPS. Open the configured HTTPS address.",
+      "LOCKS_REQUIRED": "This browser lacks the required Web Locks support. Sign-in, recovery and browser session changes are unavailable. Use a browser with Web Locks support.",
+      "STORAGE_REQUIRED": "Browser sessions need local storage to record sign-out state. Allow local storage for this site, then sign in again.",
+      "RELOGIN_REQUIRED": "Session recovery or sign-out confirmation did not complete. Automatic recovery has stopped. Reconnect and sign in again.",
+      "SESSION_CHANGED": "Another operation or tab changed the session. Confirm the current account and try again."
+    },
     "AUTH": {
       "INVALID_CREDENTIALS": "Incorrect account or password",
       "EMAIL_TAKEN": "This email is already registered",
@@ -1001,6 +1009,7 @@
     "authFooter": "Open-source knowledge platform · ontology modelling and evidence tracing"
   },
   "auth": {
+    "clearBrowserSession": "Clear browser session",
     "login": "Sign in",
     "register": "Sign up",
     "loginTitle": "Sign in",

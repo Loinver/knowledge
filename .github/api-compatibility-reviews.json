@@ -1,4 +1,38 @@
 {
   "version": 1,
-  "reviews": []
+  "reviews": [
+    {
+      "fingerprint": {
+        "baseSha256": "ea56c15d04c025c08f2633de4d96bcf2e84c3b908d2828f7680fb6945d34567e",
+        "headSha256": "992cd641fb2e0d4e7f03cb5ff980fa231a996eb0c6d7cd0d8f2d81dee8332ab6",
+        "reportSha256": "cc81d1118026d910f4b81e977c1ae5b6255795fbdda005ea436e454d9ad64c34",
+        "checkerSha256": "e397983af0cb845402af7afffb6a8b156b38fb61030debcc7b1811418bdf9df5"
+      },
+      "reviewer": "Codex 主会话（本地契约复核，2026-12-02）",
+      "reason": "逐项解析 105 对提示及引用，精确比较大整数，核对现有成功响应、历史快照、错误与新增分页的兼容行为。",
+      "evidence": "docs/development/api-compatibility.md，2026-12-02 本地契约复核及所列四组 HTTP 回归。"
+    },
+    {
+      "fingerprint": {
+        "baseSha256": "ea56c15d04c025c08f2633de4d96bcf2e84c3b908d2828f7680fb6945d34567e",
+        "headSha256": "ba56a06b98ecf93ca09bb3555d19d6207e7e189f3a93d860fae0ff8da0fed0c8",
+        "reportSha256": "984f69bfdaa6f20ed2e4e0cc52cd4e86bab034f7397d0cdfdc1bb8cf887285fd",
+        "checkerSha256": "e397983af0cb845402af7afffb6a8b156b38fb61030debcc7b1811418bdf9df5"
+      },
+      "reviewer": "Codex 独立代码质量复核（Fermat，2026-12-02）",
+      "reason": "新增一个业务域发布入口和两个响应模型。既有操作、模型及 210 条人工审查提示与上一候选一致，核对了新旧协议、授权审计、冻结版本及并发冲突。",
+      "evidence": "docs/development/api-compatibility.md 的业务域发布入口迁移章节及所列 HTTP、审计和浏览器回归。"
+    },
+    {
+      "fingerprint": {
+        "baseSha256": "ea56c15d04c025c08f2633de4d96bcf2e84c3b908d2828f7680fb6945d34567e",
+        "headSha256": "6b3e135f05f70e3161ef733236e81a54fcf5f2cd897d6146fe6d162cf9e91a23",
+        "reportSha256": "6fafe37827a386b5d189f5590c60ae3a4c1af9b4cab4fdeedbc19af03c5a1ab5",
+        "checkerSha256": "e397983af0cb845402af7afffb6a8b156b38fb61030debcc7b1811418bdf9df5"
+      },
+      "reviewer": "Codex 独立代码质量复核（Fermat，2026-12-02）",
+      "reason": "相对上一候选只增加五个浏览器会话操作与两个响应模型。旧操作与模型逐项一致。注册请求复用原模型，用户名和邮箱的两条人工提示随首次引用位置移动。",
+      "evidence": "docs/development/api-compatibility.md 的浏览器会话章节、ADR 0007 和所列 HTTP 及同源 HTTPS 回归。"
+    }
+  ]
 }

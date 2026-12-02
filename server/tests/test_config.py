@@ -51,3 +51,33 @@ def test_environment_variables_drive_the_production_check(
     monkeypatch.setenv("KG_CREATE_TABLES_ON_STARTUP", "false")
     with pytest.raises(ValidationError, match="KG_CRYPTO_KEY"):
         Settings(_env_file=None)
+
+
+@pytest.mark.parametrize(
+    "origin", ["", "https://example.org", "https://example.org:8443", "https://[::1]"]
+)
+def test_browser_origin_accepts_empty_or_exact_https_origin(origin: str) -> None:
+    assert (
+        Settings(_env_file=None, browser_session_origin=origin).browser_session_origin
+        == origin
+    )
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://example.org",
+        "https://example.org/",
+        "https://example.org/path",
+        "https://example.org?x=1",
+        "https://example.org#fragment",
+        "https://user:password@example.org",
+        "https://EXAMPLE.org",
+        "https://example.org:443",
+        " https://example.org",
+        "null",
+    ],
+)
+def test_browser_origin_rejects_non_origin_configuration(origin: str) -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, browser_session_origin=origin)

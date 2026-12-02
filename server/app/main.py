@@ -19,6 +19,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import sessionmaker
 
 from app.api.errors import install_error_handler
+from app.api.extraction_runtime import start_engine, stop_engine
 from app.api.knowledge_runtime import KnowledgeRuntime
 from app.api.v1.accounts import router as accounts_router
 from app.api.v1.ai import router as ai_router
@@ -56,7 +57,6 @@ from app.api.v1.validation import router as validation_router
 from app.core.config import get_settings
 from app.core.db import Base, get_engine
 from app.domain.ai_model_service import ensure_default_rows
-from app.domain.extraction_task_service import start_engine, stop_engine
 from app.schemas.response import ApiResponse
 
 API_PREFIX = "/api/v1"

@@ -40,9 +40,13 @@ flowchart LR
 
 ## 接口与契约
 
-业务域发布的 `POST /api/v1/domains/{domain_id}/publish` 现声明 [DomainPublishResult](../../server/app/schemas/domain.py)，前端从生成schema引用该类型。为兼容已有客户端，成功响应仍为顶层 `revision` 与 `edit_revision`，暂不套统一外壳；错误仍返回既有错误码、结构化参数及空data。原始HTTP测试在修改前后核对无令牌/匹配令牌、过期令牌、空域和不存在域，确保发布冻结、回滚及编辑修订含义保持。此处只补类型真值源，外壳迁移仍须独立的版本/兼容方案。以 `879186b` 为基线的OpenAPI对账仅改变该成功响应的schema：220个操作中未检出破坏性变化，210项人工审查提示与基线自身比较完全一致、没有新增；不能将工具的人工审查状态报告为兼容门禁全绿。
+业务域页面通过 `POST /api/v1/domains/{domain_id}/publications` 发布。编辑者或管理员须在 `If-Edit-Match` 中传入详情的 `edit_revision`。成功响应的 `data` 含新发布的 `revision` 和下一次编辑使用的 `edit_revision`。缺失或无效的编辑令牌返回 422，过期令牌返回 409。已有客户端仍可使用 `POST /api/v1/domains/{domain_id}/publish`，其编辑令牌可选，成功响应在顶层返回两个修订号。两条路径共用发布事务、审计和成员版本冻结逻辑。[发布契约测试](../../server/tests/test_domain_publish_contract.py)
 
-服务启动后，`/openapi.json` 是生成接口描述，`/docs` 是交互式接口页面。多数JSON使用 `{code,message,data}` 外壳，错误可能带 `params`；业务域发布等现有例外需核对端点，文件下载等非JSON响应按类型处理。文档不复制整套接口字段，现状与新变更要求见[API规范](../../.agents/conventions/api-contract.md)。
+[业务域基本信息编辑](../../web/src/views/semantic-assets/business-domains/BusinessDomainsPage.vue)打开时，从同一份详情读取表单字段、发布修订号和编辑修订号。保存时随草稿提交这两个修订号。其他用户在编辑期间成功写入后，服务端返回版本冲突，抽屉保留输入，用户可重新读取详情后确认修改。
+
+选中业务域时，页面先从详情取得编辑修订号，再读取成员。两步均成功后才能增删成员或发布，这些操作使用该详情的编辑修订号。列表加载后、详情读取前已完成的修改可正常接续。若其他用户在详情读取后修改该域，写入返回版本冲突，用户需刷新成员并重新确认操作。
+
+服务启动后，`/openapi.json` 提供接口描述，`/docs` 提供交互式接口页面。多数 JSON 使用 `{code,message,data}` 外壳，错误可能带 `params`。业务域旧发布入口保留顶层响应，文件下载按相应内容类型处理。[API 规范](../../.agents/conventions/api-contract.md)
 
 ```sh
 pnpm -C web gen:api
@@ -75,12 +79,14 @@ make check-api
 - Alembic 新增迁移 `0025_graph_current_unique`，让迁移建库与 ORM 建库都具有当前图谱唯一索引。账号枚举显式使用带命名检查约束的 `VARCHAR(16)`，抽取任务与治理建议的状态索引也与既有迁移对齐。`test_schema_parity.py` 在隔离空 SQLite 上执行升级并比较 ORM metadata，另测唯一指针、重复数据阻断与降级再升级；PostgreSQL 仅编译 DDL，不代表真实库验证。
 - 抽取任务先按每引擎剩余容量查询，提交时再在锁内检查。最多接纳 worker 数两倍的任务，额外任务保留数据库 `PENDING`。提交异常会停止接纳并排空等待队列，控制对象保留到正常停机清理；排除故障后重启恢复调度。现有强杀遗留 `RUNNING` 仍需人工核验；运行时暂留原模块，未引入分布式租约。
 - `test_error_code_i18n.py` 对后端错误码注册表与生产双语 `errors` 资源逐项核对，缺失、空文案和未登记错误码都会失败；前端独有的网络与未知错误键显式列入允许范围。
-- 后端架构守卫新增根模块归属、领域线程/事件循环入口与常见 Session 别名检查；旧抽取运行时仅有按文件限定的运行时豁免，其他层依赖规则仍生效。前端视图守卫禁止跨业务域的静态导入、字面量动态导入和再导出，允许同域与共享层导入。两者是有限静态检查，不是完整数据流证明。
+- 后端架构守卫新增根模块归属、领域线程/事件循环入口与常见 Session 别名检查；抽取任务也受同一领域事务和线程规则检查。前端视图守卫禁止跨业务域的静态导入、字面量动态导入和再导出，允许同域与共享层导入。两者是有限静态检查，不是完整数据流证明。
 - 元数据快照的 `catalog` 与 `diff` 直接引用嵌套的 `Catalog`、`CatalogDiff`，前端数据目录、采样预览与映射工作台从生成类型派生视图模型。历史 JSON 的 `schema` 别名保留；可选差异说明在 HTTP 输出中可补为 `null`。定向测试覆盖采集、历史快照、别名与嵌套字段校验。
 - 生产双语资源只保留公共与业务文案，原型 `p` 资源移至原型目录并在原型入口合并。生产与原型测试分别通过 `pnpm -C web test:production`、`pnpm -C web test:prototype` 运行，`pnpm -C web test` 仍执行两者；根测试入口同时执行工具脚本测试。生产类型检查范围保持 `web/src`，原型使用自己的配置。文案边界检查同时核对两组双语键，禁止生产引用原型资源。
 - AI 补全、映射建议与文档事实的 HTTP 生成流程分为准备纯值上下文、释放读事务、调用模型、重新校验并保存。路由负责结束读事务与开启保存事务，领域兼容入口仍服从调用方事务。返回后检查模型配置、对象与映射/元数据上下文；推理期间发生变更时拒绝保存过期建议，后续采纳仍执行原有冻结与并发校验。此处不改变 AI 传输协议，也不代表真实模型服务的端到端验收。
 
 ## 业务不变量
+
+图谱浏览、版本切换和分析由 [graph 路由](../../server/app/api/v1/graph.py) 承载，事实、融合和来源追溯由 [evidence 路由](../../server/app/api/v1/evidence.py) 承载。[extraction 路由](../../server/app/api/v1/extraction.py) 在原有顺序挂载这些处理函数，沿用 `/api/v1/extraction` 下的 URL、operation ID 和业务鉴权依赖。
 
 2026-12-01 的 P1 抽取拆分保留 [extraction_service](../../server/app/domain/extraction_service.py) 作为现有 API/任务的兼容入口，实际职责进入同域 [extraction](../../server/app/domain/extraction/) 包：
 
@@ -91,7 +97,7 @@ make check-api
 
 这些函数均使用调用方 Session，事务仍由 HTTP 或任务执行边界提交/回滚；未修改数据库格式、调度执行器、冻结策略或语义规则。取消或失败的候选结果不能替换当前成功结果，调用方回滚同时恢复 current 和证据。故障注入测试应 patch 实际执行的 `extraction.pipeline`、`extraction.source_stages` 或 `extraction.publication`，避免旧 facade 名称的 patch 已不参与运行却使测试空过。
 
-后续 P1 为抽取增加唯一owner与有限租约，领取、到期回收和发布校验位于 [extraction_task_ownership](../../server/app/domain/extraction_task_ownership.py)，事务仍由执行器调用方拥有。发布前以owner、RUNNING状态和截止时间锁定任务，超时回滚候选，失去归属不覆盖新owner；过期回收只终结有租约任务，不重跑，也不改无租约旧任务。配置、迁移兼容和长事务限制见 [ADR 0006](../adr/0006-extraction-task-ownership.md)。任务执行器仍保留原模块的限定豁免，未合并知识库与抽取执行器。
+后续 P1 为抽取增加唯一owner与有限租约，领取、到期回收和发布校验位于 [extraction_task_ownership](../../server/app/domain/extraction_task_ownership.py)，事务仍由执行器调用方拥有。发布前以owner、RUNNING状态和截止时间锁定任务，超时回滚候选，失去归属不覆盖新owner；过期回收只终结有租约任务，不重跑，也不改无租约旧任务。配置、迁移兼容和长事务限制见 [ADR 0006](../adr/0006-extraction-task-ownership.md)。[抽取运行时](../../server/app/api/extraction_runtime.py) 持有调度线程、线程池、会话工厂和发布提交锁。[任务领域服务](../../server/app/domain/extraction_task_service.py) 使用调用方会话进行状态转换、待执行查询及增量水位校验。
 
 2026-12-01 以 `071b4a8` 为基线继续 BE-06：本体导入预览/应用、冻结导出和完整恢复通过 [OntologyDocuments](../../server/app/semantics/ontology_documents.py) 接收纯值文档能力。HTTP依赖选择 [RdflibOntologyDocuments](../../server/app/semantics/rdflib_documents.py)，领域入口必须显式接收 `documents`；直接调用的测试同步注入。文档模型从RDF实现中独立，原模块保留已有公开模型的重导出，现有解析安全限制、序列化算法和HTTP契约保持。导出仍先选择并校验冻结快照；恢复仍在调用方事务内锁定、重验和写入，适配器不接收Session。架构守卫阻止这三个服务重新依赖具体解析模块。建模、规则和校验的其他语义适配仍按能力渐进处理，不能据此宣称全部BE-06完成。
 
@@ -107,7 +113,7 @@ make check-api
 
 规则库保存与试跑继续通过 [RuleSemantics](../../server/app/semantics/rules.py) 接收规则检查、正反例执行和冻结本体规则校验能力，HTTP依赖选择 [RdflibRuleSemantics](../../server/app/semantics/rdflib_rules.py)。领域层保留版本检查、唯一当前发布本体的选择、冻结资源加载和执行后的修订重验；适配器沿用原有离线限时执行器，校验结果模型移至能力模块，原执行器保留兼容重导出。能力参数和返回值不含Session，不新增引擎或会话所有权；共享模型仍登记ORM元数据；后续已隔离RDF重依赖和数据库引擎创建，见下述P2记录。该规则库批次未改抽取流水线；后续接入情况见下段。
 
-2026-12-01 抽取流水线及规则阶段改为必传同一 `RuleSemantics`，领域层不再直接调用具体本体规则执行器，文档值模型从 `ontology_documents` 导入。同步HTTP路由通过依赖注入接收能力；lifespan及任务懒注册边界提供后台能力，每个Engine保留首次注册的实例，worker显式使用该实例，完整停机后重新启动才可替换。冻结快照选择、租约、取消、事务、发布和水位归属不变，运行时仍保留原领域模块中的限定豁免。
+2026-12-01 抽取流水线及规则阶段改为必传同一 `RuleSemantics`，领域层不再直接调用具体本体规则执行器，文档值模型从 `ontology_documents` 导入。同步HTTP路由通过依赖注入接收能力；lifespan及任务懒注册边界提供后台能力，每个Engine保留首次注册的实例，worker显式使用该实例，完整停机后重新启动才可替换。冻结快照选择、租约、取消、事务、发布和水位归属不变，执行器在应用边界调用领域服务。
 
 该抽取批次421项定向测试通过并获独立复核；包含真实同步HTTP override、后台实例传递与首次注册保持、冻结输入、NOT_RUN和失败保护。Ruff、Mypy及类型漂移检查通过。未执行迁移、真实数据库、E2E或远端CI。
 
@@ -129,7 +135,7 @@ QA-04随后将本轮实际触及的 `test_m1_entity_type.py`、`test_m3_rule_der
 
 完成这批区域拆分后，正式前端全量771项、原型15项通过，包含映射来源面板新增测试；ESLint与Vue类型检查通过。测试仍有既有route/SSR等harness提示，未把它们过滤成零告警；本轮遵从不执行E2E的约束。
 
-本轮按能力推进。设计器已拆出校验、检查器与场景展示，映射已拆出来源、实体/关系编辑及复核/运行展示，具体边界与证据见[前端设计](frontend-design.md)。两个父页仍持有页面级状态、命令及异步归属，后续按实际能力继续收敛；不能因区域提取完成就宣布整页拆分或浏览器验收完成。其余大页面与样式合并仍需具体职责边界、重复语义及主题/窄屏证据。认证存储仅形成[迁移提案](../adr/0007-browser-session-storage-proposal.md)，状态为待确认和未实施；不改变现有登录协议。OpenAPI兼容工具已按事件基线接入CI，人工项采用精确契约指纹复核，见[门禁流程](api-compatibility.md)。
+本轮按能力推进。设计器已拆出校验、检查器与场景展示，映射已拆出来源、实体/关系编辑及复核/运行展示，具体边界与证据见[前端设计](frontend-design.md)。两个父页仍持有页面级状态、命令及异步归属，后续按实际能力继续收敛；不能因区域提取完成就宣布整页拆分或浏览器验收完成。其余大页面与样式合并仍需具体职责边界、重复语义及主题/窄屏证据。浏览器客户端可以显式使用同源 HTTPS 会话，默认客户端沿用 JSON 登录。[ADR 0007](../adr/0007-browser-session-storage-proposal.md) 记录配置、回退与验证范围。OpenAPI兼容工具已按事件基线接入CI，人工项采用精确契约指纹复核，见[门禁流程](api-compatibility.md)。
 
 P2 测试治理首先处理本轮实际触及的抽取能力：旧 `test_m5_extraction_tasks.py` 更名为 [test_extraction_tasks.py](../../server/tests/test_extraction_tasks.py)，同步生命周期测试和子进程中的导入，19项原断言保持不变。fixture退出先关闭调用方会话，再停止并排空本引擎调度，最后删临时表并释放引擎；两个源库辅助函数也显式释放引擎。相关43项测试在文件名归一化前后发现集合一致，执行43项通过且本批没有告警，原先删表后继续轮询的 `no such table` 已消除。没有全仓改名，也没有隐藏或全局过滤其他依赖告警。
 

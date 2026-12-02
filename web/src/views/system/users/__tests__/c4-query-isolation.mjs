@@ -26,6 +26,9 @@ export function queryIsolationTests(config) {
           [config.apiName]: { defaults: async () => [], [config.method]: read },
         },
         '@/api/tokens': {
+          BROWSER_SESSION_ENABLED: false,
+          browserSessionSupportError: () => '',
+          getBrowserSessionState: () => null,
           getSessionGeneration: () => session,
           getAccessToken: () => 'fixture-token',
           hasSession: () => true,

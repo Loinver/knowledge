@@ -123,6 +123,13 @@ def _hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+def _browser_token_hash(raw: str, family: int | None = None) -> str:
+    """浏览器摘要在既有 64 字符列内携带 family，传输凭据仍是随机串。"""
+    digest = urlsafe_b64encode(bytes.fromhex(_hash_token(raw))).decode().rstrip("=")
+    prefix = f"b:{digest}:"
+    return prefix if family is None else prefix + format(family, "x")
+
+
 def _issue_token(
     session: Session, user: User, kind: AuthTokenKind, ttl_seconds: int
 ) -> str:
@@ -161,6 +168,20 @@ def _load_token(session: Session, raw: str, kind: AuthTokenKind) -> AuthToken:
             AuthToken.token_hash == _hash_token(raw), AuthToken.kind == kind
         )
     )
+    if (
+        record is None
+        and kind == AuthTokenKind.ACCESS
+        and get_settings().browser_session_origin
+    ):
+        prefix = _browser_token_hash(raw)
+        record = session.scalar(
+            select(AuthToken).where(
+                AuthToken.kind == kind,
+                AuthToken.token_hash >= prefix,
+                AuthToken.token_hash < prefix + "~",
+                AuthToken.token_hash.startswith(prefix, autoescape=True),
+            )
+        )
     if record is None or record.revoked_at is not None:
         raise KGError(ErrorCode.TOKEN_EXPIRED, {"reason": "token_invalid"})
     if _as_utc(record.expires_at) <= _now():
@@ -181,7 +202,9 @@ def _revoke_tokens(
         record.revoked_at = now
 
 
-def _lock_session_user(session: Session, user_id: str) -> User:
+def _lock_session_user(
+    session: Session, user_id: str, *, allow_disabled: bool = False
+) -> User:
     """凭据变更统一按 User → AuthToken 加锁，持锁至调用方提交。
 
     同值 UPDATE 在 PostgreSQL 取得行锁，在 SQLite 串行化写事务；显式保留
@@ -198,7 +221,7 @@ def _lock_session_user(session: Session, user_id: str) -> User:
         )
     if user is None:
         raise KGError(ErrorCode.TOKEN_EXPIRED, {"reason": "user_missing"})
-    if user.status != UserStatus.ACTIVE:
+    if not allow_disabled and user.status != UserStatus.ACTIVE:
         raise KGError(ErrorCode.USER_DISABLED, {"username": user.username})
     return user
 

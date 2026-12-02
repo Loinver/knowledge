@@ -1,6 +1,12 @@
+import {
+  browserChangePassword,
+  browserLogout,
+  browserSignIn,
+  refreshBrowserAccess,
+} from '@/api/browser-session'
 import { http } from '@/api/client'
 import type { components, operations } from '@/api/schema'
-import { getRefreshToken } from '@/api/tokens'
+import { BROWSER_SESSION_ENABLED, getRefreshToken, getSessionGeneration } from '@/api/tokens'
 
 /**
  * 账号接口客户端。
@@ -42,15 +48,27 @@ export const authApi = {
   /** 公开配置：是否开放注册、口令长度下限。登录页与注册页据此决定展示内容。 */
   config: () => http.get<AuthConfig>('/auth/config').then((r) => r.data),
 
-  login: (payload: LoginInput) => http.post<TokenPair>('/auth/login', payload).then((r) => r.data),
+  login: (payload: LoginInput, generation = getSessionGeneration()) =>
+    BROWSER_SESSION_ENABLED
+      ? browserSignIn(http, 'login', payload, generation)
+      : http.post<TokenPair>('/auth/login', payload).then((r) => r.data),
 
-  register: (payload: RegisterInput) =>
-    http.post<TokenPair>('/auth/register', payload).then((r) => r.data),
+  register: (payload: RegisterInput, generation = getSessionGeneration()) =>
+    BROWSER_SESSION_ENABLED
+      ? browserSignIn(http, 'register', payload, generation)
+      : http.post<TokenPair>('/auth/register', payload).then((r) => r.data),
 
-  me: () => http.get<AuthUser>('/auth/me').then((r) => r.data),
+  restoreBrowserSession: () => refreshBrowserAccess(http),
+  recoverBrowserSession: () => browserLogout(http),
+
+  me: (generation?: string) =>
+    http.get<AuthUser>('/auth/me', { _sessionGeneration: generation }).then((r) => r.data),
 
   /** 带上刷新令牌，服务端才能把整个会话吊销；只发访问令牌等于只登出一半。 */
-  logout: () => http.post('/auth/logout', { refresh_token: getRefreshToken() }),
+  logout: () =>
+    BROWSER_SESSION_ENABLED
+      ? browserLogout(http)
+      : http.post('/auth/logout', { refresh_token: getRefreshToken() }),
 
   forgotPassword: (email: string) =>
     http.post<ForgotPasswordResult>('/auth/forgot-password', { email }).then((r) => r.data),
@@ -63,10 +81,12 @@ export const authApi = {
       .patch<AuthUser>('/users/me/profile', payload, { _sessionGeneration: generation })
       .then((r) => r.data),
 
-  changePassword: (payload: PasswordChange, generation?: string) =>
-    http
-      .put<TokenPair>('/users/me/password', payload, { _sessionGeneration: generation })
-      .then((r) => r.data),
+  changePassword: (payload: PasswordChange, generation = getSessionGeneration()) =>
+    BROWSER_SESSION_ENABLED
+      ? browserChangePassword(http, payload, generation)
+      : http
+          .put<TokenPair>('/users/me/password', payload, { _sessionGeneration: generation })
+          .then((r) => r.data),
 
   users: (query: UserListQuery) =>
     http.get<UserPage>('/users', { params: query }).then((r) => r.data),

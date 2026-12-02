@@ -126,7 +126,7 @@ async function compile(entryName, api, notices, expose, session) {
                   : value === '@/components/ui'
                     ? `export * from ${JSON.stringify(path.join(web, 'src/components/ui/index.ts'))}; export const useMessage = () => Object.fromEntries(['success','error','warning','info'].map(kind=>[kind, text=>globalThis[${JSON.stringify(key)}].notices.push({kind,text})]));`
                     : value === '@/api/tokens'
-                      ? `export const getSessionGeneration = () => globalThis[${JSON.stringify(key)}].session.generation; export const getAccessToken = () => 'fixture'; export const hasSession = () => true; export const subscribeTokens = () => () => {}; export const clearTokens = () => {}; export const storeTokens = (tokens, generation) => { const session = globalThis[${JSON.stringify(key)}].session; if (generation && generation !== session.generation) return false; session.tokens = tokens; return true; };`
+                      ? `export const BROWSER_SESSION_ENABLED = false; export const browserSessionSupportError = () => globalThis[${JSON.stringify(key)}].session.browserBarrier ? 'BROWSER_SESSION.ROLLBACK_REQUIRED' : ''; export const getBrowserSessionState = () => globalThis[${JSON.stringify(key)}].session.browserBarrier ? {state:'blocked'} : globalThis[${JSON.stringify(key)}].session.browserCleanupConfirmed ? {state:'signed-out'} : null; export const getSessionGeneration = () => globalThis[${JSON.stringify(key)}].session.generation; export const getAccessToken = () => globalThis[${JSON.stringify(key)}].session.hasSession ? 'fixture' : null; export const hasSession = () => globalThis[${JSON.stringify(key)}].session.hasSession; export const subscribeTokens = () => () => {}; export const clearTokens = () => { globalThis[${JSON.stringify(key)}].session.generation = crypto.randomUUID(); globalThis[${JSON.stringify(key)}].session.hasSession = false; }; export const storeTokens = (tokens, generation) => { const session = globalThis[${JSON.stringify(key)}].session; if (generation && generation !== session.generation) return false; session.tokens = tokens; session.hasSession = true; return true; };`
                       : `export const ${value === '@/api/auth' ? 'authApi' : 'aiModelsApi'} = globalThis[${JSON.stringify(key)}].api`,
             }))
             builder.onResolve({ filter: /^@\// }, ({ path: value, kind, resolveDir }) =>
@@ -218,13 +218,16 @@ async function compile(entryName, api, notices, expose, session) {
   }
 }
 
-export async function mountC4(t, entry, api, expose, role = 'ADMIN', start = '/') {
+export async function mountC4(t, entry, api, expose, role = 'ADMIN', start = '/', options = {}) {
   const notices = []
   const { reactive } = await import('vue')
   const session = reactive({
     generation: 'c4-session',
     route: { fullPath: start, query: {} },
     redirects: [],
+    browserBarrier: options.browserBarrier ?? false,
+    browserCleanupConfirmed: false,
+    hasSession: !options.browserBarrier,
   })
   const built = await compile(entry, api, notices, expose, session)
   const messages = {}

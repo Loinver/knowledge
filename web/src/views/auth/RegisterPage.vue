@@ -16,11 +16,17 @@ const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 const { toMessage } = useApiError()
+const sessionIssue = computed(() =>
+  auth.sessionUnsupported || auth.sessionError
+    ? toMessage({ code: auth.sessionUnsupported || auth.sessionError, params: {} })
+    : '',
+)
 
 const formRef = ref<FormInst | null>(null)
 const model = ref({ username: '', email: '', password: '', confirm: '' })
 const error = ref('')
 const submitting = ref(false)
+const recovering = ref(false)
 let alive = true
 let configGeneration = 0
 onBeforeUnmount(() => {
@@ -53,6 +59,23 @@ async function loadConfig() {
 }
 onMounted(loadConfig)
 
+async function recoverSession() {
+  if (!alive || auth.loading || submitting.value || recovering.value) return
+  const path = route.fullPath
+  recovering.value = true
+  error.value = ''
+  const request = auth.recoverBrowserSession()
+  const generation = getSessionGeneration()
+  try {
+    await request
+  } catch (cause) {
+    if (alive && path === route.fullPath && generation === getSessionGeneration())
+      error.value = toMessage(cause)
+  } finally {
+    recovering.value = false
+  }
+}
+
 const rules = computed<FormRules>(() => ({
   username: [
     { required: true, message: t('auth.rules.usernameRequired'), trigger: ['blur', 'input'] },
@@ -80,7 +103,14 @@ const rules = computed<FormRules>(() => ({
 }))
 
 async function submit() {
-  if (!alive || !formRef.value || auth.loading || submitting.value || !registrationEnabled.value)
+  if (
+    !alive ||
+    !formRef.value ||
+    auth.loading ||
+    submitting.value ||
+    !registrationEnabled.value ||
+    auth.sessionUnsupported
+  )
     return
   const path = route.fullPath
   error.value = ''
@@ -127,6 +157,18 @@ async function submit() {
 <template>
   <div v-if="registrationEnabled === false" class="closed auth-flow">
     <AuthHeading :title="t('auth.registerTitle')" />
+    <UiAlert v-if="error || sessionIssue" type="error" role="alert" class="form-alert">{{
+      error || sessionIssue
+    }}</UiAlert>
+    <UiButton
+      v-if="auth.sessionRecoveryRequired"
+      attr-type="button"
+      :loading="recovering"
+      :disabled="auth.loading || submitting"
+      @click="recoverSession"
+    >
+      {{ t('auth.clearBrowserSession') }}
+    </UiButton>
     <UiAlert v-if="configError" type="error" class="form-alert"
       >{{ configError }} <UiButton @click="loadConfig">{{ t('ui.retry') }}</UiButton></UiAlert
     >
@@ -149,7 +191,18 @@ async function submit() {
     @submit="submit"
   >
     <AuthHeading :title="t('auth.registerTitle')" :subtitle="t('auth.registerSubtitle')" />
-    <UiAlert v-if="error" type="error" role="alert" class="form-alert">{{ error }}</UiAlert>
+    <UiAlert v-if="error || sessionIssue" type="error" role="alert" class="form-alert">{{
+      error || sessionIssue
+    }}</UiAlert>
+    <UiButton
+      v-if="auth.sessionRecoveryRequired"
+      attr-type="button"
+      :loading="recovering"
+      :disabled="auth.loading || submitting"
+      @click="recoverSession"
+    >
+      {{ t('auth.clearBrowserSession') }}
+    </UiButton>
     <FormField :label="t('auth.username')" path="username">
       <UiInput
         v-model:value="model.username"
@@ -182,7 +235,13 @@ async function submit() {
         autocomplete="new-password"
       />
     </FormField>
-    <UiButton type="primary" block attr-type="submit" :loading="auth.loading">
+    <UiButton
+      type="primary"
+      block
+      attr-type="submit"
+      :loading="auth.loading"
+      :disabled="!!auth.sessionUnsupported"
+    >
       {{ t('auth.register') }}
     </UiButton>
     <div class="form-links">

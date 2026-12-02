@@ -8,8 +8,8 @@ from pathlib import Path
 from threading import Thread
 
 import pytest
+from app.api import extraction_runtime as tasks
 from app.core.db import Base
-from app.domain import extraction_task_service as tasks
 from app.models.extraction import ExtractionTask
 from app.semantics.rdflib_rules import RdflibRuleSemantics
 from sqlalchemy import create_engine, select

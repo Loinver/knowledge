@@ -1,8 +1,11 @@
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios'
 import axios from 'axios'
 
-import type { TokenPair } from '@/api/tokens'
+import { browserSessionLockHeld, refreshBrowserAccess } from '@/api/browser-session'
+import type { BrowserAccess, TokenPair } from '@/api/tokens'
 import {
+  BROWSER_SESSION_ENABLED,
+  browserSessionError,
   getAccessToken,
   getRefreshToken,
   getSessionGeneration,
@@ -66,7 +69,7 @@ interface RetriableConfig extends InternalAxiosRequestConfig {
  * 其余接口（含 `/auth/me`）的 401 都可以先尝试续期——刷新页面时
  * access token 可能刚过期，靠这一次续期把登录态接回来。
  */
-const NO_RENEW_PATHS = ['/auth/refresh', '/auth/login', '/auth/register']
+const NO_RENEW_PATHS = ['/auth/refresh', '/auth/login', '/auth/register', '/auth/browser/']
 
 function isRenewable(config?: RetriableConfig): boolean {
   const url = config?.url ?? ''
@@ -77,6 +80,11 @@ http.interceptors.request.use(
   (config: RetriableConfig) => {
     config._sessionGeneration ??= getSessionGeneration()
     if (config._sessionGeneration !== getSessionGeneration()) throw sessionChanged()
+    if (
+      config.url?.startsWith('/auth/browser/') &&
+      !browserSessionLockHeld(config._sessionGeneration)
+    )
+      throw browserSessionError('LOCKS_REQUIRED')
     const token = getAccessToken(config._sessionGeneration)
     config._accessToken = token
     if (token) config.headers.set('Authorization', `Bearer ${token}`)
@@ -92,6 +100,7 @@ http.interceptors.request.use(
 let refreshing: { generation: string; promise: Promise<TokenPair> } | null = null
 
 function sessionChanged() {
+  if (BROWSER_SESSION_ENABLED) return browserSessionError('SESSION_CHANGED')
   return { code: '', message: 'Session changed', params: {}, data: null }
 }
 
@@ -106,6 +115,7 @@ export function registerUnauthorizedHandler(handler: () => void): void {
 }
 
 function handleUnauthorized(generation: string, accessToken: string | null | undefined): void {
+  if (BROWSER_SESSION_ENABLED && accessToken !== getAccessToken(generation)) return
   invalidateTokens(generation, accessToken)
   if (generation === getSessionGeneration() && !hasSession()) unauthorizedHandler?.()
 }
@@ -118,8 +128,12 @@ function handleUnauthorized(generation: string, accessToken: string | null | und
  * 走原生 axios 会把整个外壳当成 `TokenPair` 存进 localStorage，
  * 结果是 `Bearer undefined` —— 续期变成掉登录态。
  */
-async function refreshTokens(failedAccess: string | null | undefined): Promise<TokenPair> {
+async function refreshTokens(
+  failedAccess: string | null | undefined,
+): Promise<TokenPair | BrowserAccess> {
   const generation = getSessionGeneration()
+  if (BROWSER_SESSION_ENABLED)
+    return refreshBrowserAccess(http, generation, failedAccess, () => unauthorizedHandler?.())
   if (refreshing?.generation === generation) return refreshing.promise
   const renew = async (): Promise<TokenPair> => {
     const previous = getTokenPair(generation)
@@ -160,6 +174,13 @@ async function refreshTokens(failedAccess: string | null | undefined): Promise<T
 
 http.interceptors.response.use(
   (res) => {
+    const config = res.config as RetriableConfig
+    if (
+      BROWSER_SESSION_ENABLED &&
+      (config._sessionGeneration !== getSessionGeneration() ||
+        (config._accessToken && !hasSession()))
+    )
+      throw sessionChanged()
     // 解包统一响应外壳：业务侧继续用 res.data 拿 payload；
     // 文件下载等 blob 响应不是 JSON 外壳，原样透传。
     if (isEnvelope(res.data)) {
@@ -172,6 +193,12 @@ http.interceptors.response.use(
     const status = err.response?.status
     const renewable = isRenewable(config)
     const generation = config?._sessionGeneration
+    if (
+      BROWSER_SESSION_ENABLED &&
+      generation !== undefined &&
+      generation !== getSessionGeneration()
+    )
+      return Promise.reject(sessionChanged())
 
     if (
       status === 401 &&
@@ -179,10 +206,10 @@ http.interceptors.response.use(
       generation === getSessionGeneration() &&
       !config._retried &&
       renewable &&
-      getRefreshToken()
+      (BROWSER_SESSION_ENABLED ? hasSession() : getRefreshToken())
     ) {
       config._retried = true
-      let tokens: TokenPair
+      let tokens: TokenPair | BrowserAccess
       try {
         tokens = await refreshTokens(config._accessToken)
       } catch (refreshError) {

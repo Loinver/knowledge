@@ -49,9 +49,9 @@ export const domainsApi = {
     }),
   publishCheck: (id: number, signal?: AbortSignal) =>
     http.get<PublishCheckResult>(`/domains/${id}/publish-check`, { signal }).then((r) => r.data),
-  publish: (id: number, ifEditMatch?: number) =>
+  publish: (id: number, ifEditMatch: number) =>
     http
-      .post<DomainPublishResult>(`/domains/${id}/publish`, undefined, {
+      .post<DomainPublishResult>(`/domains/${id}/publications`, undefined, {
         headers: { 'If-Edit-Match': ifEditMatch },
       })
       .then((r) => r.data),

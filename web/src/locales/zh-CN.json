@@ -243,6 +243,14 @@
     },
     "network": "网络异常，请稍后重试",
     "unknown": "未知错误：{code}",
+    "BROWSER_SESSION": {
+      "ROLLBACK_REQUIRED": "浏览器会话尚未确认退出。请清理浏览器会话，成功后即可使用当前登录方式。",
+      "HTTPS_REQUIRED": "浏览器会话需要同源 HTTPS，请使用已配置的 HTTPS 地址。",
+      "LOCKS_REQUIRED": "此浏览器不支持所需的 Web Locks，无法登录、恢复或修改浏览器会话。请使用支持该能力的浏览器。",
+      "STORAGE_REQUIRED": "浏览器会话需要可用的本地存储来记录退出状态。请允许本站使用本地存储后重新登录。",
+      "RELOGIN_REQUIRED": "会话恢复或退出确认未完成，自动恢复已停止。请联网后重新登录。",
+      "SESSION_CHANGED": "会话已在其他操作或标签页中改变，请确认当前账号后重试。"
+    },
     "AUTH": {
       "INVALID_CREDENTIALS": "账号或密码不正确",
       "EMAIL_TAKEN": "该邮箱已被注册",
@@ -1001,6 +1009,7 @@
     "authFooter": "开源知识中台 · 本体建模与证据追溯"
   },
   "auth": {
+    "clearBrowserSession": "清理浏览器会话",
     "login": "登录",
     "register": "注册",
     "loginTitle": "登录",

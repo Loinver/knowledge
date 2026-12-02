@@ -30,7 +30,7 @@ from app.schemas.domain import (
     DomainUpdate,
     PublishCheckResult,
 )
-from app.schemas.response import ApiResponse
+from app.schemas.response import ApiResponse, ErrorResponse
 
 router = APIRouter(prefix="/domains", tags=["domains"])
 
@@ -139,6 +139,32 @@ def publish_domain_endpoint(
     domain_id: int,
     if_edit_match: int | None = Header(None, ge=0),
     session: Session = Depends(get_session),
+) -> DomainPublishResult:
+    return _publish_domain(session, domain_id, if_edit_match)
+
+
+@router.post(
+    "/{domain_id}/publications",
+    response_model=ApiResponse[DomainPublishResult],
+    responses={
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
+@audit_asset(AssetAuditAction.PUBLISH, AssetType.BUSINESS_DOMAIN, "domain_id")
+def create_domain_publication(
+    domain_id: int,
+    if_edit_match: int = Header(..., ge=0),
+    session: Session = Depends(get_session),
+) -> DomainPublishResult:
+    return _publish_domain(session, domain_id, if_edit_match)
+
+
+def _publish_domain(
+    session: Session, domain_id: int, if_edit_match: int | None
 ) -> DomainPublishResult:
     domain = get_domain(session, domain_id)
     revision = publish_domain(session, domain, if_edit_match)

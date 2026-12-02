@@ -253,21 +253,26 @@ const entityOptions = computed(() =>
 const relationOptions = computed(() =>
   relationTypes.value.map((item) => ({ value: item.name, label: resourceLabel(item) })),
 )
+function hasMappedProperties(map: EntityDraft): boolean {
+  const properties =
+    entityTypes.value.find((item) => item.name === map.entity_type)?.data_props ?? []
+  return (
+    map.field_maps.length > 0 &&
+    properties.every((property) =>
+      map.field_maps.some((field) => field.target_attr === property.name),
+    )
+  )
+}
 const canSaveDraft = computed(() => {
   if (readOnly.value || !ontologyAssetsReady.value) return false
   if (!mappingName.value.trim() || !selectedOntologyId.value || entityMaps.value.length === 0)
     return false
   const entitiesComplete = entityMaps.value.every((map) => {
-    const properties =
-      entityTypes.value.find((item) => item.name === map.entity_type)?.data_props ?? []
     return (
       Boolean(getTable(map.schema, map.table)) &&
       (!map.match_keys.length || Boolean(map.fusion && map.key_fields.length)) &&
-      map.field_maps.length > 0 &&
+      hasMappedProperties(map) &&
       map.field_maps.every((field) => hasSourceField(map, field.source_field)) &&
-      properties.every((property) =>
-        map.field_maps.some((field) => field.target_attr === property.name),
-      ) &&
       map.field_maps.every(
         (field) => field.null_policy !== 'DEFAULT' || Boolean(field.default_value?.trim()),
       )
@@ -276,45 +281,22 @@ const canSaveDraft = computed(() => {
   const relationsComplete = relationMaps.value.every((map) => {
     if (!map.relation_type || !getTable(map.schema, map.table)) return false
     if (map.mode === 'FK') return Boolean(map.fk_field)
-    const endpointOk = (side: {
-      field: string
-      ref_table: string
-      ref_field: string
-      type_field: string
-      candidates: EndpointCandidate[]
-      via_table: string
-      via_field: string
-    }) => {
-      const single = Boolean(side.field && side.ref_table && side.ref_field)
+    const endpointOk = (side: 'source' | 'target') => {
+      const single = map[`${side}_field`] && map[`${side}_ref_table`] && map[`${side}_ref_field`]
+      const candidates = map[`${side}_candidates`]
       const candidatesOk =
-        side.candidates.length > 0 &&
-        side.candidates.every(
+        candidates.length > 0 &&
+        candidates.every(
           (candidate) =>
-            Boolean(candidate.field && candidate.ref_table) &&
-            (!side.type_field || !!candidate.when),
+            candidate.field &&
+            candidate.ref_table &&
+            (!map[`${side}_type_field`] || candidate.when),
         )
-      const viaOk = !side.via_table || Boolean(side.via_field)
-      return (single || candidatesOk) && viaOk
+      return (single || candidatesOk) && (!map[`${side}_via_table`] || map[`${side}_via_field`])
     }
     return (
-      endpointOk({
-        field: map.source_field,
-        ref_table: map.source_ref_table,
-        ref_field: map.source_ref_field,
-        type_field: map.source_type_field,
-        candidates: map.source_candidates,
-        via_table: map.source_via_table,
-        via_field: map.source_via_field,
-      }) &&
-      endpointOk({
-        field: map.target_field,
-        ref_table: map.target_ref_table,
-        ref_field: map.target_ref_field,
-        type_field: map.target_type_field,
-        candidates: map.target_candidates,
-        via_table: map.target_via_table,
-        via_field: map.target_via_field,
-      }) &&
+      endpointOk('source') &&
+      endpointOk('target') &&
       map.attributes.every((attribute) => Boolean(attribute.field))
     )
   })
@@ -368,11 +350,7 @@ const formRules = computed<FormRules>(() => {
     rules[`${path}.entity_type`] = [
       required,
       {
-        validator: () =>
-          map.field_maps.length > 0 &&
-          (entityTypes.value.find((item) => item.name === map.entity_type)?.data_props ?? []).every(
-            (property) => map.field_maps.some((field) => field.target_attr === property.name),
-          ),
+        validator: () => hasMappedProperties(map),
         message: incomplete,
       },
     ]
@@ -544,8 +522,8 @@ function incrementalFieldOptions(map: EntityDraft) {
     .filter((column) => /INT/i.test(column.type))
     .map((column) => ({ label: column.name, value: column.name }))
 }
-function relationFieldOptions(map: RelationDraft) {
-  return tableColumns(map.schema, map.table).map((column) => ({
+function relationFieldOptions(map: RelationDraft, viaTable?: string) {
+  return tableColumns(map.schema, viaTable || map.table).map((column) => ({
     label: column.name,
     value: column.name,
   }))
@@ -654,7 +632,7 @@ function toggleMatchKey(map: EntityDraft, field: string, checked: boolean): void
   invalidatePreview()
 }
 function addEndpointCandidate(map: RelationDraft, side: 'source' | 'target'): void {
-  const list = side === 'source' ? map.source_candidates : map.target_candidates
+  const list = map[`${side}_candidates`]
   list.push({ field: '', ref_table: '', when: '', ref_entity_type: '' })
   invalidatePreview()
 }
@@ -663,17 +641,8 @@ function removeEndpointCandidate(
   side: 'source' | 'target',
   index: number,
 ): void {
-  if (side === 'source') map.source_candidates.splice(index, 1)
-  else map.target_candidates.splice(index, 1)
+  map[`${side}_candidates`].splice(index, 1)
   invalidatePreview()
-}
-function candidateFieldOptions(map: RelationDraft, viaTable: string) {
-  const schema = map.schema
-  const columns = viaTable ? tableColumns(schema, viaTable) : relationFieldOptions(map)
-  return columns.map((column) => ({
-    value: 'name' in column ? column.name : String(column.value),
-    label: 'name' in column ? column.name : String(column.label),
-  }))
 }
 function newFieldMap(property: S['DataTypePropOut']): FieldMap {
   return {
@@ -720,31 +689,12 @@ function addRelationMap(): void {
     (item) => !relationMaps.value.some((map) => map.relation_type === item.name),
   )
   if (!next) return
-  relationMaps.value.push({
-    localId: nextLocalId++,
-    relation_type: next.name,
-    mode: 'JUNCTION',
-    table: '',
-    schema: 'main',
-    fk_field: '',
-    source_field: '',
-    source_ref_table: '',
-    source_ref_field: 'id',
-    source_type_field: '',
-    source_candidates: [],
-    source_via_table: '',
-    source_via_field: '',
-    source_via_ref_field: 'id',
-    target_field: '',
-    target_ref_table: '',
-    target_ref_field: 'id',
-    target_type_field: '',
-    target_candidates: [],
-    target_via_table: '',
-    target_via_field: '',
-    target_via_ref_field: 'id',
-    attributes: (next.attribute_defs ?? []).map((item) => ({ attr: item.name, field: '' })),
-  })
+  relationMaps.value.push(
+    normalizeRelationMap({
+      relation_type: next.name,
+      attributes: (next.attribute_defs ?? []).map((item) => ({ attr: item.name, field: '' })),
+    }),
+  )
   invalidatePreview()
 }
 function changeRelationType(map: RelationDraft, typeName: string | null): void {
@@ -1129,6 +1079,22 @@ function copyPublishedMapping(): void {
       if (ownsCopy() && !isCanceled(error)) actionError.value = describeError(error)
     })
 }
+function serializeEndpoint(map: RelationDraft, side: 'source' | 'target') {
+  if (map.mode === 'FK') return null
+  const viaTable = map[`${side}_via_table`]
+  const viaField = map[`${side}_via_field`]
+  return {
+    field: map[`${side}_field`],
+    ref_table: map[`${side}_ref_table`],
+    ref_field: map[`${side}_ref_field`],
+    type_field: map[`${side}_type_field`] || null,
+    candidates: map[`${side}_candidates`].map((candidate) => ({ ...candidate })),
+    via:
+      viaTable && viaField
+        ? { table: viaTable, field: viaField, ref_field: map[`${side}_via_ref_field`] || 'id' }
+        : null,
+  }
+}
 function serializeDraft(): S['MappingRevisionCreate'] {
   return {
     entity_maps: entityMaps.value.map((item) => ({
@@ -1147,42 +1113,8 @@ function serializeDraft(): S['MappingRevisionCreate'] {
       table: item.table,
       schema: item.schema,
       fk_field: item.mode === 'FK' ? item.fk_field : null,
-      source:
-        item.mode === 'FK'
-          ? null
-          : {
-              field: item.source_field,
-              ref_table: item.source_ref_table,
-              ref_field: item.source_ref_field,
-              type_field: item.source_type_field || null,
-              candidates: item.source_candidates.map((candidate) => ({ ...candidate })),
-              via:
-                item.source_via_table && item.source_via_field
-                  ? {
-                      table: item.source_via_table,
-                      field: item.source_via_field,
-                      ref_field: item.source_via_ref_field || 'id',
-                    }
-                  : null,
-            },
-      target:
-        item.mode === 'FK'
-          ? null
-          : {
-              field: item.target_field,
-              ref_table: item.target_ref_table,
-              ref_field: item.target_ref_field,
-              type_field: item.target_type_field || null,
-              candidates: item.target_candidates.map((candidate) => ({ ...candidate })),
-              via:
-                item.target_via_table && item.target_via_field
-                  ? {
-                      table: item.target_via_table,
-                      field: item.target_via_field,
-                      ref_field: item.target_via_ref_field || 'id',
-                    }
-                  : null,
-            },
+      source: serializeEndpoint(item, 'source'),
+      target: serializeEndpoint(item, 'target'),
       attributes:
         item.mode === 'ASSOCIATIVE' ? item.attributes.map((attribute) => ({ ...attribute })) : [],
     })),
@@ -1999,8 +1931,8 @@ usePageIdentity(() =>
                     :table-options="tableOptions"
                     :field-options="relationFieldOptions(map)"
                     :ref-table-options="refTableOptions()"
-                    :source-candidate-options="candidateFieldOptions(map, map.source_via_table)"
-                    :target-candidate-options="candidateFieldOptions(map, map.target_via_table)"
+                    :source-candidate-options="relationFieldOptions(map, map.source_via_table)"
+                    :target-candidate-options="relationFieldOptions(map, map.target_via_table)"
                     :read-only="readOnly"
                     :working="working"
                     @remove="removeRelationMap"

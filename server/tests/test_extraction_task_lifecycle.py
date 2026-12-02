@@ -16,8 +16,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 from app import main
+from app.api import extraction_runtime as tasks
 from app.core.db import Base
-from app.domain import extraction_task_service as tasks
 from app.domain.extraction_service import get_current_graph, start_run
 from app.models.extraction import EntityIdentity, ExtractionRun, ExtractionTask
 from app.semantics.rdflib_rules import RdflibRuleSemantics
@@ -140,7 +140,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from sqlalchemy.orm import Session
 from app.core.db import Base, get_engine
-from app.domain import extraction_task_service as tasks
+from app.api import extraction_runtime as tasks
 from app.domain.extraction_service import start_run, get_current_graph
 from app.models.extraction import ExtractionTask
 from test_extraction_tasks import _make_source, _setup
@@ -187,7 +187,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.main import app, lifespan
 from app.core.db import get_engine
-from app.domain import extraction_task_service as tasks
+from app.api import extraction_runtime as tasks
 from app.domain.extraction_service import get_current_graph
 from app.models.extraction import ExtractionTask, ExtractionRun, GraphRevision
 

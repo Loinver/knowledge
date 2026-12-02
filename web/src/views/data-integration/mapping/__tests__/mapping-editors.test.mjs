@@ -250,9 +250,18 @@ test('test_editor_refs_register_remove_hidden_rows_and_clear_on_unmount', async 
 test('test_relation_fk_and_join_emit_patches_and_candidate_actions_without_mutating_props', async (t) => {
   const events = []
   const validated = []
-  const paths = ['source', 'target'].flatMap((side) =>
-    ['field', 'ref_table', 'when'].map((name) => `relationMaps.4.${side}_candidates.1.${name}`),
-  )
+  const endpointChanges = [
+    ['field', 'next_id'],
+    ['ref_table', 'companies'],
+    ['ref_field', 'company_key'],
+    ['type_field', 'kind'],
+    ['via_table', 'companies'],
+    ['via_field', 'lookup_key'],
+  ]
+  const paths = ['source', 'target'].flatMap((side) => [
+    ...endpointChanges.map(([name]) => `relationMaps.4.${side}_${name}`),
+    ...['field', 'ref_table', 'when'].map((name) => `relationMaps.4.${side}_candidates.1.${name}`),
+  ])
   const rules = Object.fromEntries(
     paths.map((path) => [path, { required: true, validator: () => validated.push(path) && true }]),
   )
@@ -279,6 +288,22 @@ test('test_relation_fk_and_join_emit_patches_and_candidate_actions_without_mutat
   assert.equal(endpoints.length, 2)
   for (const [index, side] of ['source', 'target'].entries()) {
     const endpoint = endpoints[index]
+    assert.equal(
+      text(find(endpoint, (node) => node.type === 'strong')[0]),
+      ctx.i18n.global.t(`dataAccess.mapping.${side}Endpoint`),
+    )
+    const endpointControls = controls(endpoint).slice(0, 6)
+    assert.ok(endpointControls.every((input) => input.props['aria-required'] === true))
+    for (const [fieldIndex, [name, value]] of endpointChanges.entries()) {
+      const control = endpointControls[fieldIndex]
+      assert.equal(
+        control.type === 'input' ? control.value : control.props.value,
+        joined[`${side}_${name}`],
+      )
+      await change(endpointControls[fieldIndex], value)
+    }
+    await change(endpointControls[0], null)
+    await change(endpointControls[4], null)
     const candidates = find(endpoint, (node) => hasClass(node, 'candidate-row'))
     assert.equal(candidates.length, 2)
     const inputs = controls(candidates[1])
@@ -288,7 +313,6 @@ test('test_relation_fk_and_join_emit_patches_and_candidate_actions_without_mutat
       inputs[0].children.filter((node) => node.type === 'option').map((node) => node.props.value),
       values[`${side}CandidateOptions`].map((option) => option.value),
     )
-    await change(controls(endpoint)[0], 'next_id')
     await change(inputs[0], `${side}_next`)
     await change(inputs[1], 'companies')
     await change(inputs[2], 'Company')
@@ -298,7 +322,9 @@ test('test_relation_fk_and_join_emit_patches_and_candidate_actions_without_mutat
   assert.deepEqual(
     events,
     ['source', 'target'].flatMap((side) => [
-      ['map', { [`${side}_field`]: 'next_id' }],
+      ...endpointChanges.map(([name, value]) => ['map', { [`${side}_${name}`]: value }]),
+      ['map', { [`${side}_field`]: null }],
+      ['map', { [`${side}_via_table`]: null }],
       ['candidate', side, 1, { field: `${side}_next` }],
       ['candidate', side, 1, { ref_table: 'companies' }],
       ['candidate', side, 1, { when: 'Company' }],
@@ -306,10 +332,59 @@ test('test_relation_fk_and_join_emit_patches_and_candidate_actions_without_mutat
       ['add', side],
     ]),
   )
-  assert.deepEqual(validated, [paths[2], paths[5]])
+  assert.deepEqual(
+    validated,
+    ['source', 'target'].flatMap((side) => [
+      ...['ref_field', 'type_field', 'via_field'].map((name) => `relationMaps.4.${side}_${name}`),
+      `relationMaps.4.${side}_candidates.1.when`,
+    ]),
+  )
   assert.equal(ctx.props.map, joined)
   assert.deepEqual(joined, { ...before, mode: 'JOIN' })
   assert.equal(find(ctx.tree, (node) => hasClass(node, 'candidate-row')).length, 4)
+})
+
+test('test_relation_parent_updates_preserve_independent_via_gates_and_associative_fields', async (t) => {
+  const events = []
+  const joined = freeze({ ...relationProps().map, mode: 'JOIN', source_via_table: null })
+  const ctx = await editor(
+    t,
+    relationEditor,
+    relationProps({ map: joined, onUpdateAttribute: (...args) => events.push(args) }),
+  )
+  const endpoints = () => find(ctx.tree, (node) => hasClass(node, 'endpoint-card'))
+  const viaDisabled = () =>
+    endpoints().map((endpoint) => Boolean(controls(endpoint)[5].props.disabled))
+  assert.deepEqual(viaDisabled(), [true, false])
+  const associative = freeze({
+    ...joined,
+    mode: 'ASSOCIATIVE',
+    source_via_table: 'lookup',
+    target_via_table: null,
+    source_candidates: [],
+    target_candidates: [joined.target_candidates[1]],
+    attributes: [{ attr: 'role', field: 'company_id' }],
+  })
+  await ctx.update({ map: associative })
+  assert.deepEqual(viaDisabled(), [false, true])
+  assert.deepEqual(
+    endpoints().map((endpoint) => find(endpoint, (node) => hasClass(node, 'candidate-row')).length),
+    [0, 1],
+  )
+  const attribute = field(ctx, 'role')
+  assert.equal(attribute.props.value, 'company_id')
+  await change(attribute, 'next_id')
+  await change(attribute, null)
+  assert.deepEqual(events, [
+    [0, 'next_id'],
+    [0, ''],
+  ])
+  assert.equal(associative.attributes[0].field, 'company_id')
+  await ctx.update({ map: freeze({ ...associative, mode: 'FK' }) })
+  assert.equal(endpoints().length, 0)
+  assert.equal(find(ctx.tree, (node) => hasClass(node, 'attribute-row')).length, 0)
+  await ctx.update({ map: joined })
+  assert.deepEqual(viaDisabled(), [true, false])
 })
 
 test('test_read_only_and_working_disable_entity_and_fk_join_relation_controls', async (t) => {

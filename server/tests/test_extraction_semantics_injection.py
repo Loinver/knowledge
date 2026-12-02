@@ -10,13 +10,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from app.api import extraction_runtime as tasks
 from app.api.errors import install_error_handler
 from app.api.v1.deps import rule_semantics
 from app.api.v1.extraction import router
 from app.core.db import Base, get_session
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
-from app.domain import extraction_task_service as tasks
 from app.domain.extraction_service import get_current_graph, start_run
 from app.domain.ontology_service import publish_ontology
 from app.domain.status_service import _checksum

@@ -276,6 +276,7 @@ for (const route of router.getRoutes()) {
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore(pinia)
+  await auth.initialize()
 
   if (to.meta.public) {
     // 已登录还停留在登录/注册页 → 直接进工作台

@@ -11,10 +11,11 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from app.api import extraction_runtime as tasks
 from app.core.db import Base
 from app.core.errors import ErrorCode, KGError
 from app.domain import extraction_task_ownership as ownership
-from app.domain import extraction_task_service as tasks
+from app.domain import extraction_task_service as task_service
 from app.domain.extraction_service import get_current_graph, start_run
 from app.models.extraction import ExtractionRun, ExtractionTask
 from app.semantics.rdflib_rules import RdflibRuleSemantics
@@ -72,6 +73,57 @@ def test_independent_engines_compete_for_one_durable_claim(seeded: Seeded) -> No
         assert task.owner_id == ["first", "second"][results.index(True)]
 
 
+def test_only_claiming_engine_can_cancel_before_publication(
+    seeded: Seeded, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine, task_id, _, graph_id = seeded
+    other = create_engine(engine.url)
+    candidate_ready = threading.Event()
+    release = threading.Event()
+    semantics = RdflibRuleSemantics()
+    # A second scheduler can have accepted this ID before the first worker claimed it.
+    queued = tasks._TaskControl(threading.Event())
+    monkeypatch.setitem(tasks._controls, (other, task_id), queued)
+
+    def pause_after_candidate(*args: Any, **kwargs: Any) -> ExtractionRun:
+        run = start_run(*args, **kwargs)
+        candidate_ready.set()
+        assert release.wait(10)
+        return run
+
+    monkeypatch.setattr(tasks, "start_run", pause_after_candidate)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            worker = pool.submit(
+                tasks._run_task, task_id, threading.Event(), engine, semantics=semantics
+            )
+            try:
+                assert candidate_ready.wait(10)
+                with Session(other) as observer, pytest.raises(KGError) as rejected:
+                    tasks.cancel_task(observer, task_id)
+                assert rejected.value.code == ErrorCode.INVALID_REQUEST
+                assert rejected.value.params == {
+                    "reason": "task_worker_not_available",
+                    "task_id": task_id,
+                }
+                assert not queued.cancel.is_set()
+                with Session(engine) as owner:
+                    assert tasks.cancel_task(owner, task_id).status == "RUNNING"
+                    owner.commit()
+            finally:
+                release.set()
+            worker.result(timeout=10)
+    finally:
+        other.dispose()
+    with Session(engine) as session:
+        task = tasks.get_task(session, task_id)
+        assert task.status == "CANCELLED"
+        assert task.run_id is not None
+        assert session.get(ExtractionRun, task.run_id).status == "CANCELLED"
+        assert get_current_graph(session).id == graph_id
+        assert task.watermark is None
+
+
 @pytest.mark.parametrize("late_stage", ["candidate", "publication"])
 def test_deadline_rolls_back_candidate_and_preserves_current(
     seeded: Seeded, monkeypatch: pytest.MonkeyPatch, late_stage: str
@@ -85,7 +137,9 @@ def test_deadline_rolls_back_candidate_and_preserves_current(
         lambda: SimpleNamespace(extraction_task_timeout_seconds=1),
     )
     original = (
-        tasks.start_run if late_stage == "candidate" else tasks._publish_graph_revision
+        tasks.start_run
+        if late_stage == "candidate"
+        else task_service._publish_graph_revision
     )
 
     def late(*args: Any, **kwargs: Any) -> Any:
@@ -94,7 +148,7 @@ def test_deadline_rolls_back_candidate_and_preserves_current(
         return result
 
     monkeypatch.setattr(
-        tasks,
+        tasks if late_stage == "candidate" else task_service,
         "start_run" if late_stage == "candidate" else "_publish_graph_revision",
         late,
     )
@@ -228,7 +282,7 @@ def test_fresh_process_recovers_expired_lease_without_replaying(
 import json, time
 from sqlalchemy.orm import Session
 from app.core.db import get_engine
-from app.domain import extraction_task_service as tasks
+from app.api import extraction_runtime as tasks
 from app.models.extraction import ExtractionTask
 engine = get_engine()
 tasks.start_engine(engine, semantics=RdflibRuleSemantics())

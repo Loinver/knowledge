@@ -16,16 +16,16 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from app.core.db import Base
-from app.core.errors import KGError
-from app.domain import extraction_task_service as tasks
-from app.domain.extraction_service import get_current_graph, start_run, switch_current
-from app.domain.extraction_task_service import (
+from app.api import extraction_runtime as tasks
+from app.api.extraction_runtime import (
     _dispatch_due_tasks,
     cancel_task,
     create_task,
     get_task,
 )
+from app.core.db import Base
+from app.core.errors import KGError
+from app.domain.extraction_service import get_current_graph, start_run, switch_current
 from app.domain.mapping_service import (
     create_mapping,
     publish_mapping,

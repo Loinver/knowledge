@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { deferred, settle } from '../../../testing/view-harness.mjs'
-import { find, input, mountC4, submit } from './c4-render-harness.mjs'
+import { button, click, find, input, mountC4, submit } from './c4-render-harness.mjs'
 
 test('profile validates actual fields, retains failed draft, and sends explicit null to clear', async (t) => {
   const calls = []
@@ -153,6 +153,129 @@ test('login actual fields block invalid requests and retain credentials after re
   assert.equal(view.vm.submitting, false)
   assert.deepEqual(view.session.redirects, [])
 })
+
+for (const operation of ['login', 'register']) {
+  for (const identityChanged of [false, true]) {
+    test(`${operation} page captures the store identity synchronously and ${identityChanged ? 'ignores an obsolete completion' : 'redirects after its own completion'}`, async (t) => {
+      const pending = deferred()
+      const started = deferred()
+      const view = await mountC4(
+        t,
+        `views/auth/${operation === 'login' ? 'Login' : 'Register'}Page.vue`,
+        {
+          config: async () => ({ registration_enabled: true, password_min_length: 8 }),
+          [operation]: async () => {
+            started.resolve()
+            return pending.promise
+          },
+          me: async () => ({ id: 'actor', role: 'VIEWER', username: 'example_user' }),
+        },
+        'model,submit,error',
+      )
+      Object.assign(
+        view.vm.model,
+        operation === 'login'
+          ? { account: 'example_user', password: 'synthetic-password' }
+          : {
+              username: 'example_user',
+              email: 'example@example.org',
+              password: 'LongEnough1',
+              confirm: 'LongEnough1',
+            },
+      )
+      await settle()
+      const before = view.session.generation
+      const request = view.vm.submit()
+      await started.promise
+      assert.notEqual(view.session.generation, before)
+      if (identityChanged) view.session.generation = 'another-session'
+      pending.resolve({
+        access_token: 'synthetic-access',
+        refresh_token: 'synthetic-refresh',
+        expires_in: 60,
+      })
+      await request
+      assert.deepEqual(view.session.redirects, identityChanged ? [] : [{ name: 'dashboard' }])
+      assert.equal(Boolean(view.session.tokens), !identityChanged)
+    })
+  }
+}
+
+for (const [operation, registrationEnabled] of [
+  ['login', true],
+  ['register', true],
+  ['register', false],
+]) {
+  test(`legacy ${operation} page exposes anonymous cookie cleanup with offline retry${registrationEnabled ? '' : ' even while registration is closed'}`, async (t) => {
+    let online = false
+    let cleanups = 0
+    let signIns = 0
+    const view = await mountC4(
+      t,
+      `views/auth/${operation === 'login' ? 'Login' : 'Register'}Page.vue`,
+      {
+        config: async () => ({ registration_enabled: registrationEnabled, password_min_length: 8 }),
+        recoverBrowserSession: async () => {
+          cleanups++
+          if (!online) throw { code: '', status: 0, params: {} }
+          view.session.browserCleanupConfirmed = true
+          view.session.browserBarrier = false
+        },
+        [operation]: async () => {
+          signIns++
+          return {
+            access_token: 'synthetic-access',
+            refresh_token: 'synthetic-refresh',
+            expires_in: 60,
+          }
+        },
+        me: async () => ({ id: 'actor', role: 'VIEWER', username: 'example_user' }),
+      },
+      'model,submit,error,auth',
+      'ADMIN',
+      '/',
+      { browserBarrier: true },
+    )
+    await settle()
+    const label = view.i18n.global.t('auth.clearBrowserSession')
+    assert.equal(view.vm.auth.isAuthenticated, false)
+    assert.ok(button(view.tree, label))
+    assert.equal(button(view.tree, label).props.type, 'button')
+    await click(button(view.tree, label))
+    assert.equal(cleanups, 1)
+    assert.ok(view.vm.error)
+    assert.equal(view.session.browserBarrier, true)
+    assert.equal(view.vm.auth.loading, false)
+    assert.ok(!button(view.tree, label).props.disabled)
+    online = true
+    await click(button(view.tree, label))
+    assert.equal(cleanups, 2)
+    assert.equal(view.session.browserBarrier, false)
+    assert.equal(view.vm.auth.isAuthenticated, false)
+    assert.equal(Boolean(button(view.tree, label)), false)
+    assert.equal(view.vm.error, '')
+    assert.equal(view.session.tokens, undefined)
+    if (registrationEnabled) {
+      Object.assign(
+        view.vm.model,
+        operation === 'login'
+          ? { account: 'example_user', password: 'synthetic-password' }
+          : {
+              username: 'example_user',
+              email: 'example@example.org',
+              password: 'LongEnough1',
+              confirm: 'LongEnough1',
+            },
+      )
+      await settle()
+      await view.vm.submit()
+      assert.equal(signIns, 1)
+      assert.deepEqual(view.session.redirects, [{ name: 'dashboard' }])
+    } else {
+      assert.equal(signIns, 0)
+    }
+  })
+}
 
 test('reset without token cannot write; confirmation validation and obsolete token response protect route', async (t) => {
   const pending = deferred()

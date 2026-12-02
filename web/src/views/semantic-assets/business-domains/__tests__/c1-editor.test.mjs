@@ -28,7 +28,7 @@ const mountDomains = (api = {}) =>
       '@/api/entity-types': { entityTypesApi: { list: async () => [] } },
       '@/api/relations': { relationsApi: { list: async () => [] } },
     },
-    'items,select,selected,openBasicEditor,saveBasic,basicForm,basicFormRef,basicError,showBasicEditor,basicSaving,working,showCreate,handleCreate,formData,createFormRef,creating,createError,members,memberColumns',
+    'items,select,selected,openBasicEditor,saveBasic,basicForm,basicFormRef,basicError,showBasicEditor,basicSaving,working,showCreate,handleCreate,formData,createFormRef,creating,createError,members,memberColumns,addTypeId,addMember,needsRefresh',
   )
 
 test('domain create takes one snapshot before validation and locks duplicate submissions', async (t) => {
@@ -108,6 +108,7 @@ test('domain basic save preserves captured fields, identity and both revision to
   const validation = deferred()
   const writes = []
   const ctx = await mountDomains({
+    get: async (id) => ({ ...domain(id, 7), current_revision: 4 }),
     update: async (id, payload) => {
       writes.push([id, payload])
       return domain(id, 4)
@@ -132,11 +133,44 @@ test('domain basic save preserves captured fields, identity and both revision to
   assert.equal(writes[0][0], 1)
   assert.equal(writes[0][1].parent_id, null)
   assert.equal(writes[0][1].definition_i18n['en-US'], 'Submitted definition')
-  assert.equal(writes[0][1].if_match, 2)
-  assert.equal(writes[0][1].if_edit_match, 3)
+  assert.equal(writes[0][1].if_match, 4)
+  assert.equal(writes[0][1].if_edit_match, 7)
   assert.equal(ctx.vm.working, false)
   assert.equal(ctx.vm.basicSaving, false)
   assert.equal(ctx.vm.showBasicEditor, false)
+})
+
+test('a domain draft keeps its opening revision after a newer detail is loaded', async (t) => {
+  let revision = 3
+  const writes = []
+  const ctx = await mountDomains({
+    list: async () => [domain(1, revision)],
+    get: async () => domain(1, revision),
+    addMember: async () => {
+      revision++
+    },
+    update: async (_id, payload) => {
+      writes.push(payload.if_edit_match)
+      if (payload.if_edit_match !== revision)
+        throw {
+          code: 'KG.REVISION_CONFLICT',
+          params: { resource: 'Domain1', expected: payload.if_edit_match, actual: revision },
+        }
+    },
+  })
+  t.after(ctx.stop)
+  await ctx.vm.select(domain(1))
+  ctx.vm.openBasicEditor()
+  ctx.vm.basicForm.labelZh = '保留草稿'
+  ctx.vm.addTypeId = 2
+  await ctx.vm.addMember()
+  assert.equal(ctx.vm.selected.edit_revision, 4)
+  await ctx.vm.saveBasic()
+  await ctx.vm.saveBasic()
+  assert.deepEqual(writes, [3])
+  assert.equal(ctx.vm.showBasicEditor, true)
+  assert.equal(ctx.vm.basicForm.labelZh, '保留草稿')
+  assert.equal(ctx.vm.needsRefresh, true)
 })
 
 test('domain members preserve two independent memberships of the same resource', async (t) => {
