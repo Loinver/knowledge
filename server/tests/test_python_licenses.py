@@ -218,6 +218,76 @@ class PythonLicensePolicyTests(unittest.TestCase):
 
 
 class PythonLicenseEntrypointTests(unittest.TestCase):
+    def test_real_raw_records_preserve_missing_metadata_and_source_precedence(
+        self,
+    ) -> None:
+        for metadata, expression, classifiers, license_metadata, expected in (
+            ("", "UNKNOWN", [], "UNKNOWN", ["license-record-fixture@1.0.0: UNKNOWN"]),
+            ("License: MIT\n", "UNKNOWN", [], "MIT", []),
+            (
+                "Classifier: License :: OSI Approved :: MIT License\n",
+                "UNKNOWN",
+                ["MIT License"],
+                "UNKNOWN",
+                [],
+            ),
+            (
+                "License-Expression: GPL-3.0\nLicense: MIT\n"
+                "Classifier: License :: OSI Approved :: MIT License\n",
+                "GPL-3.0",
+                ["MIT License"],
+                "MIT",
+                ["license-record-fixture@1.0.0: GPL-3.0"],
+            ),
+        ):
+            with (
+                self.subTest(metadata=metadata),
+                tempfile.TemporaryDirectory(
+                    prefix="knowledge-license-record-"
+                ) as directory,
+            ):
+                info = Path(directory) / "license_record_fixture-1.0.0.dist-info"
+                info.mkdir()
+                (info / "METADATA").write_text(
+                    "Metadata-Version: 2.4\n"
+                    "Name: license-record-fixture\nVersion: 1.0.0\n" + metadata
+                )
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        "-B",
+                        "-c",
+                        LICENSE_GATE.SCAN_SCRIPT,
+                        "--from=mixed",
+                        "--packages",
+                        "license-record-fixture",
+                    ],
+                    env={
+                        **os.environ,
+                        "PYTHONPATH": os.pathsep.join(
+                            [directory, os.environ.get("PYTHONPATH", "")]
+                        ),
+                    },
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                rows = json.loads(result.stdout)
+                self.assertEqual(
+                    rows,
+                    [
+                        {
+                            "Name": "license-record-fixture",
+                            "Version": "1.0.0",
+                            "License-Expression": expression,
+                            "License-Classifier": classifiers,
+                            "License-Metadata": license_metadata,
+                        }
+                    ],
+                )
+                self.assertEqual(validate_license_report(rows), (1, expected))
+
     def test_real_dist_info_matches_original_classifier_boundaries(self) -> None:
         for classifiers, expected_exit in (
             (["MIT License; GPL-3.0"], 1),
@@ -243,7 +313,9 @@ class PythonLicenseEntrypointTests(unittest.TestCase):
                 )
                 env = {
                     **os.environ,
-                    "PYTHONPATH": directory,
+                    "PYTHONPATH": os.pathsep.join(
+                        [directory, os.environ.get("PYTHONPATH", "")]
+                    ),
                     "PYTHONDONTWRITEBYTECODE": "1",
                 }
                 original = subprocess.run(
