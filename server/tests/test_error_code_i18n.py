@@ -10,7 +10,16 @@ from app.core.error_codes import ErrorCode
 from app.schemas.ontology_modeling_candidate import CandidateErrorCode
 
 LOCALES = Path(__file__).resolve().parents[2] / "web" / "src" / "locales"
-CLIENT_CODES = {"network", "unknown"}
+CLIENT_CODES = {
+    "network",
+    "unknown",
+    "BROWSER_SESSION.HTTPS_REQUIRED",
+    "BROWSER_SESSION.LOCKS_REQUIRED",
+    "BROWSER_SESSION.RELOGIN_REQUIRED",
+    "BROWSER_SESSION.ROLLBACK_REQUIRED",
+    "BROWSER_SESSION.SESSION_CHANGED",
+    "BROWSER_SESSION.STORAGE_REQUIRED",
+}
 
 
 def _flatten(messages: dict[str, object], prefix: str = "") -> dict[str, object]:
@@ -38,7 +47,7 @@ def test_backend_error_codes_have_locale_messages(locale: str) -> None:
     codes = {
         item.value for registry in (ErrorCode, CandidateErrorCode) for item in registry
     }
-    assert not _errors(messages, codes)
+    assert not _errors(messages, codes | CLIENT_CODES)
     assert set(messages) == codes | CLIENT_CODES
 
 
