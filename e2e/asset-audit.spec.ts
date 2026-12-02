@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import copy from '../web/src/locales/zh-CN.json'
+import copy from '../web/src/locales/zh-CN.json' with { type: 'json' }
 import { ensureAdmin, loginAsAdmin } from './admin'
 
 test('admin searches retained asset versions and safely retries failed reads', async ({

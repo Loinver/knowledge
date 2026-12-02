@@ -1,5 +1,5 @@
 import type { components } from '../web/src/api/schema'
-import copy from '../web/src/locales/zh-CN.json'
+import copy from '../web/src/locales/zh-CN.json' with { type: 'json' }
 import { capture, expect, getData, settleApi, test } from './ui-redesign-fixtures'
 
 type Schemas = components['schemas']
