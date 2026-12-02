@@ -57,3 +57,7 @@ pnpm run check:api:gate --base /tmp/base.json --head /tmp/head.json \
 ### 浏览器会话
 
 相对上一候选，新契约新增五个 `/api/v1/auth/browser` 操作、`BrowserAccess` 和该模型的成功响应外壳。已有路径与模型逐项相同。与 `main@4a6c5b0` 对比的操作数为 219/227。210 条人工提示中，注册用户名与邮箱的 pattern 提示因同一请求模型的首次引用移到浏览器注册路径而改变位置，两个约束值及其余提示相同。独立质量复核核对了原始导出、响应外壳及旧 JSON 兼容断言。浏览器运行条件和同源 HTTPS 验证入口见 [ADR 0007](../adr/0007-browser-session-storage-proposal.md)。
+
+### 跨 Python 版本导出复核
+
+PR #1 的运行 46846309584 在 Python 3.12 中为六个操作生成了 HTTP 422 描述 `Unprocessable Entity`。浏览器会话的五个操作及业务域发布入口现显式声明已审查的 `Unprocessable Content`。独立复核逐值比较了修正契约和上一份已审契约，确认六处响应只调整了 `description` 和 `content` 的键序。基线、比较器和兼容报告指纹均与上一条审查记录相同，新记录绑定修正后原始导出的完整指纹。

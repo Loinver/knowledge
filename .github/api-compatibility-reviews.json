@@ -33,6 +33,17 @@
       "reviewer": "Codex 独立代码质量复核（Fermat，2026-12-02）",
       "reason": "相对上一候选只增加五个浏览器会话操作与两个响应模型。旧操作与模型逐项一致。注册请求复用原模型，用户名和邮箱的两条人工提示随首次引用位置移动。",
       "evidence": "docs/development/api-compatibility.md 的浏览器会话章节、ADR 0007 和所列 HTTP 及同源 HTTPS 回归。"
+    },
+    {
+      "fingerprint": {
+        "baseSha256": "ea56c15d04c025c08f2633de4d96bcf2e84c3b908d2828f7680fb6945d34567e",
+        "headSha256": "742441957e66eff31b7a75eb238f4b5f7dafdea6dbad789e9753da81230c8d48",
+        "reportSha256": "6fafe37827a386b5d189f5590c60ae3a4c1af9b4cab4fdeedbc19af03c5a1ab5",
+        "checkerSha256": "e397983af0cb845402af7afffb6a8b156b38fb61030debcc7b1811418bdf9df5"
+      },
+      "reviewer": "Codex 独立代码质量复核（Euler，2026-12-02）",
+      "reason": "显式指定六个操作的 422 描述。与已审契约逐值相同，仅这六个响应的 description 和 content 键顺序发生变化。",
+      "evidence": "docs/development/api-compatibility.md 的跨 Python 版本导出复核，GitHub Actions 46846309584 的原始契约与兼容报告。"
     }
   ]
 }
