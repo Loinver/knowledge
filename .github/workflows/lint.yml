@@ -160,8 +160,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - suite: main
-            command: make test-e2e
+          - suite: main-1
+            command: pnpm exec playwright test --shard=1/3
+          - suite: main-2
+            command: pnpm exec playwright test --shard=2/3
+          - suite: main-3
+            command: pnpm exec playwright test --shard=3/3
           - suite: ai
             command: make test-e2e-ai
           - suite: governance
