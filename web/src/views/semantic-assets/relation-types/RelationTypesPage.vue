@@ -64,6 +64,10 @@ const items = ref<RelationTypeBrief[]>([])
 const details = ref<Record<number, RelationTypeDetail>>({})
 const detailErrors = ref<Record<number, string>>({})
 const namespaces = ref<Namespace[]>([])
+const namespacesLoading = ref(true)
+const namespacesLoaded = ref(false)
+const namespacesError = ref('')
+let namespacesController: AbortController | undefined
 const typeList = ref<EntityTypeBrief[]>([])
 const inverseRelations = ref<RelationTypeBrief[]>([])
 const referencesLoading = ref(false)
@@ -141,6 +145,7 @@ let listGeneration = 0
 let detailGeneration = 0
 onBeforeUnmount(() => {
   domainController?.abort()
+  namespacesController?.abort()
   alive = false
   createGeneration++
   listGeneration++
@@ -334,7 +339,7 @@ const columns = computed<DataTableColumns<RelationTypeBrief>>(() => [
                 type: 'primary',
                 quaternary: true,
                 loading: publishingId.value === row.id,
-                disabled: publishingId.value !== null && publishingId.value !== row.id,
+                disabled: !details.value[row.id] || publishingId.value !== null,
                 onClick: () => void publish(row),
               },
               { default: () => t('common.publish') },
@@ -477,6 +482,10 @@ const showNamespaceCreate = ref(false)
 
 /** 就地登记的命名空间直接选中，并只重校该字段，清掉此前残留的「必填」提示。 */
 function onNamespaceCreated(ns: Namespace) {
+  namespacesController?.abort()
+  namespacesLoading.value = false
+  namespacesLoaded.value = true
+  namespacesError.value = ''
   namespaces.value = [...namespaces.value, ns]
   formData.value.namespace_id = ns.id
   void createFormRef.value?.validate(undefined, ['namespace_id']).catch(() => undefined)
@@ -662,6 +671,7 @@ watch(view, (v) => {
 
 async function handleCreate() {
   if (!alive || !canWrite.value || creating.value || createValidating.value) return
+  if (namespacesLoading.value || namespacesError.value || !namespacesLoaded.value) return
   const generation = createGeneration
   const current = () => alive && generation === createGeneration
   createError.value = ''
@@ -846,16 +856,26 @@ async function handleEdit() {
  */
 async function publish(row: RelationTypeBrief) {
   if (!alive || !canWrite.value) return
+  const detail = details.value[row.id]
+  if (!detail || detail.status !== 'DRAFT' || row.status !== 'DRAFT') return
+  if (!Number.isSafeInteger(detail.edit_revision) || detail.edit_revision < 0) {
+    actionError.value = t('assetsUx.revisionUnavailable')
+    return
+  }
   if (publishingId.value !== null) return
   publishingId.value = row.id
   actionError.value = ''
   try {
-    await relationsApi.publish(row.id)
+    await relationsApi.publish(row.id, detail.edit_revision)
     if (!alive) return
     await load()
     await loadDetails()
   } catch (err) {
-    if (alive) actionError.value = toMessage(err)
+    if (alive)
+      actionError.value =
+        (err as { code?: string })?.code === 'KG.REVISION_CONFLICT'
+          ? t('assetsUx.publishConflict')
+          : toMessage(err)
   } finally {
     if (alive) publishingId.value = null
   }
@@ -877,6 +897,12 @@ async function remove(row: RelationTypeBrief) {
   } finally {
     if (alive) removingId.value = null
   }
+}
+
+async function refreshPublications() {
+  await load()
+  await loadDetails()
+  if (alive && !loadError.value) actionError.value = ''
 }
 
 /** 打开抽屉即重置校验态，避免上一轮报错残留。 */
@@ -915,18 +941,28 @@ watch(
   { immediate: true },
 )
 
+async function loadNamespaces() {
+  if (!alive) return
+  namespacesController?.abort()
+  const controller = new AbortController()
+  namespacesController = controller
+  namespacesLoading.value = true
+  namespacesError.value = ''
+  try {
+    const next = await namespacesApi.list(controller.signal)
+    if (alive && !controller.signal.aborted) {
+      namespaces.value = next
+      namespacesLoaded.value = true
+    }
+  } catch (cause) {
+    if (alive && !controller.signal.aborted) namespacesError.value = toMessage(cause)
+  } finally {
+    if (alive && !controller.signal.aborted) namespacesLoading.value = false
+  }
+}
+
 onMounted(async () => {
-  await Promise.all([
-    load(),
-    loadDomains(),
-    namespacesApi
-      .list()
-      .then((r) => {
-        namespaces.value = r
-      })
-      .catch(() => undefined),
-    loadReferences(),
-  ])
+  await Promise.all([load(), loadDomains(), loadNamespaces(), loadReferences()])
 })
 
 const createVisible = useDraftGuard(showCreate, () => formData.value)
@@ -949,9 +985,16 @@ const editVisible = useDraftGuard(
     </PageHeader>
     <UiAlert v-if="!canWrite" type="info" class="alert">{{ t('ui.readonly') }}</UiAlert>
 
-    <UiAlert v-if="actionError" type="error" role="alert" class="action-alert">{{
-      actionError
-    }}</UiAlert>
+    <UiAlert v-if="actionError" type="error" role="alert" class="action-alert">
+      {{ actionError }}
+      <UiButton
+        :disabled="publishingId !== null"
+        :loading="loading || detailsLoading"
+        @click="refreshPublications"
+      >
+        {{ t('graph.refresh') }}
+      </UiButton>
+    </UiAlert>
     <UiAlert v-if="notice" type="success" role="status" class="action-alert">{{ notice }}</UiAlert>
 
     <div class="ledger-workspace" :class="{ 'has-selection': selected }">
@@ -1206,14 +1249,23 @@ const editVisible = useDraftGuard(
                 <UiSelect
                   v-model:value="formData.namespace_id"
                   :options="nsOptions"
+                  :loading="namespacesLoading"
+                  :disabled="namespacesLoading || !!namespacesError"
                   :aria-label="t('common.namespace')"
                 />
-                <UiButton @click="showNamespaceCreate = true">{{
-                  t('namespace.createShort')
-                }}</UiButton>
+                <UiButton
+                  :disabled="namespacesLoading || !!namespacesError"
+                  @click="showNamespaceCreate = true"
+                  >{{ t('namespace.createShort') }}</UiButton
+                >
               </div>
             </FormField>
-            <UiAlert v-if="!namespaces.length" type="info" class="ns-hint">
+            <p v-if="namespacesLoading" role="status">{{ t('common.loading') }}</p>
+            <UiAlert v-else-if="namespacesError" type="error" class="ns-hint">
+              {{ namespacesError }}
+              <UiButton @click="loadNamespaces">{{ t('ui.retry') }}</UiButton>
+            </UiAlert>
+            <UiAlert v-else-if="namespacesLoaded && !namespaces.length" type="info" class="ns-hint">
               {{ t('namespace.emptyHint') }}
             </UiAlert>
           </FormSection>

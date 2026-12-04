@@ -224,15 +224,23 @@ async function loadTypeLabels() {
 
 async function handlePublish() {
   if (!canWrite.value || !data.value || data.value.status !== 'DRAFT' || busy.value) return
+  if (!Number.isSafeInteger(data.value.edit_revision) || data.value.edit_revision < 0) {
+    error.value = t('assetsUx.revisionUnavailable')
+    return
+  }
   const generation = loadGeneration
   const operation = ++operationGeneration
   busy.value = true
   error.value = ''
   try {
-    await entityTypesApi.publish(data.value.id)
+    await entityTypesApi.publish(data.value.id, data.value.edit_revision)
     if (alive && generation === loadGeneration) await loadDetail()
   } catch (err) {
-    if (alive && generation === loadGeneration) error.value = failure(err)
+    if (alive && generation === loadGeneration)
+      error.value =
+        (err as { code?: string })?.code === 'KG.REVISION_CONFLICT'
+          ? t('assetsUx.publishConflict')
+          : failure(err)
   } finally {
     if (alive && operation === operationGeneration) busy.value = false
   }

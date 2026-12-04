@@ -108,6 +108,21 @@ export function useAiModeling(context: () => Context, options: Options) {
   const dirty = computed(
     () => !!selected.value && candidateJson.value !== pretty(selected.value.candidate),
   )
+  const generationSnapshot = () =>
+    pretty([namespaceIds.value, text.value, authorizeTransfer.value, excerpts.value])
+  const savedGeneration = ref(generationSnapshot())
+  const localDirty = computed(
+    () => dirty.value || !!editNote.value || generationSnapshot() !== savedGeneration.value,
+  )
+  const draftSnapshot = computed(() =>
+    pretty([
+      generationSnapshot(),
+      selected.value?.id,
+      selected.value?.revision,
+      candidateJson.value,
+      editNote.value,
+    ]),
+  )
   const proposalCurrent = computed(
     () =>
       !!selected.value &&
@@ -351,11 +366,17 @@ export function useAiModeling(context: () => Context, options: Options) {
     const signature = pretty(payload)
     if (generateRequest?.signature !== signature) generateRequest = { signature, key: key() }
     const requestKey = generateRequest.key
+    const submittedGeneration = generationSnapshot()
     const ticket = begin('generate')
     try {
       const result = await options.api.create(payload, requestKey)
       if (current(ticket)) {
         commitProposal(result)
+        // Only transferred material is saved; unselected excerpts remain local drafts.
+        if (
+          !excerpts.value.some((excerpt) => !excerpt.authorized && (excerpt.title || excerpt.text))
+        )
+          savedGeneration.value = submittedGeneration
         generateRequest = null
         void refreshList(1)
       }
@@ -573,6 +594,7 @@ export function useAiModeling(context: () => Context, options: Options) {
       text.value = ''
       authorizeTransfer.value = false
       excerpts.value = []
+      savedGeneration.value = generationSnapshot()
       proposals.value = []
       total.value = 0
       selected.value = null
@@ -621,6 +643,8 @@ export function useAiModeling(context: () => Context, options: Options) {
     pendingApplication,
     application,
     dirty,
+    localDirty,
+    draftSnapshot,
     editable,
     validationCurrent,
     canGenerate,

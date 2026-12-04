@@ -13,7 +13,13 @@ from app.api.errors import install_error_handler
 from app.api.v1.metadata import router
 from app.core.db import Base, get_session
 from app.domain.metadata_service import _build_diff
-from app.models.data_access import Datasource, MetadataSnapshot
+from app.models.data_access import (
+    Datasource,
+    Mapping,
+    MappingRevision,
+    MetadataSnapshot,
+)
+from app.models.domain import Ontology
 from app.schemas.metadata import Catalog, CatalogDiff, MetadataSnapshotOut
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -89,6 +95,45 @@ def historical_catalog() -> dict[str, Any]:
         "table_count": 2,
         "column_count": 2,
     }
+
+
+def test_reference_http_filters_schema_and_retains_legacy_table_query(
+    client: TestClient, sessions: sessionmaker[Session]
+) -> None:
+    with sessions() as session:
+        Base.metadata.create_all(
+            session.get_bind(),
+            tables=[Ontology.__table__, Mapping.__table__, MappingRevision.__table__],
+        )
+        ontology = Ontology(name="Orders", iri="https://example.org/Orders")
+        session.add(ontology)
+        session.flush()
+        mapping = Mapping(name="SalesOrders", ontology_id=ontology.id)
+        session.add(mapping)
+        session.flush()
+        session.add(
+            MappingRevision(
+                mapping_id=mapping.id,
+                revision=0,
+                onto_version=1,
+                entity_maps=[{"schema": "sales", "table": "orders"}],
+                rel_maps=[],
+            )
+        )
+        session.commit()
+    url = f"{PREFIX}/metadata/tables/orders/references"
+    for params in ({}, {"schema": "sales"}):
+        response = client.get(url, params=params)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["schema"] == params.get("schema")
+        assert data["scope"] == "CANDIDATE_ACROSS_DATASOURCES"
+        assert data["references"][0]["schemas"] == ["sales"]
+        assert data["references"][0]["revisions"] == [0]
+    response = client.get(url, params={"schema": "archive"})
+    assert response.status_code == 200
+    assert response.json()["references"] == []
+    assert client.get(url, params={"schema": ""}).status_code == 422
 
 
 @pytest.mark.parametrize("has_diff", [False, True])

@@ -108,7 +108,8 @@ async function setup(t, options = {}) {
           export { http, registerUnauthorizedHandler } from '@/api/client'
           export { useAuthStore } from '@/stores/auth'
           export { pinia } from '@/stores'
-          export { router } from '@/router'`,
+          export { router } from '@/router'
+          export * from '@/composables/draftRegistry'`,
         resolveDir: webRoot,
         loader: 'ts',
       },
@@ -224,6 +225,109 @@ function noStoredCredentials(ctx) {
   for (const key of [...ctx.storage.keys(), ...ctx.session.keys()])
     assert.doesNotMatch(key, /access|refresh|token/i)
 }
+
+test('browser me replay 403 after cookie renewal blocks the actual replacement credential', async (t) => {
+  const ctx = await setup(t)
+  await ctx.auth.login(loginInput)
+  ctx.adapter = async (config) => {
+    if (config.url === '/auth/browser/refresh') return success(config, rotated)
+    if (config.url === '/auth/me')
+      return failure(
+        config,
+        config.headers.Authorization === `Bearer ${rotated.access_token}` ? 403 : 401,
+      )
+    return ctx.defaultAdapter(config)
+  }
+  assert.equal(await ctx.auth.loadMe(), 'unauthenticated')
+  assert.equal(ctx.getAccessToken(), null)
+  assert.equal(ctx.getBrowserSessionState().state, 'blocked')
+  assert.equal(ctx.auth.user, null)
+  assert.equal(ctx.redirects, 1)
+  noStoredCredentials(ctx)
+})
+
+for (const status of [401, 403]) {
+  test(`late browser me ${status} after same-session password rotation preserves replacement credentials`, async (t) => {
+    const ctx = await setup(t)
+    await ctx.auth.login(loginInput)
+    const pending = deferred()
+    const started = deferred()
+    const previous = ctx.getAccessToken()
+    ctx.adapter = async (config) => {
+      if (config.url === '/auth/me' && config.headers.Authorization === `Bearer ${previous}`) {
+        started.resolve()
+        await pending.promise
+        return failure(config, status)
+      }
+      return ctx.defaultAdapter(config)
+    }
+    const read = ctx.auth.loadMe()
+    await started.promise
+    const generation = ctx.getSessionGeneration()
+    await ctx.authApi.changePassword(passwordInput)
+    assert.equal(ctx.getSessionGeneration(), generation)
+    assert.equal(ctx.getAccessToken(), rotated.access_token)
+    pending.resolve()
+    assert.equal(await read, status === 403 ? 'stale' : 'authenticated')
+    assert.equal(ctx.getAccessToken(), rotated.access_token)
+    assert.equal(ctx.getBrowserSessionState().state, 'active')
+    assert.equal(ctx.auth.user.id, userB.id)
+    assert.equal(ctx.redirects, 0)
+    noStoredCredentials(ctx)
+  })
+}
+
+test('browser session me 503 preserves access and target; a successful retry restores permissions', async (t) => {
+  const ctx = await setup(t)
+  await ctx.auth.login(loginInput)
+  ctx.auth.user = null
+  const access = ctx.getAccessToken()
+  ctx.adapter = async (config) =>
+    config.url === '/auth/me' ? failure(config, 503) : ctx.defaultAdapter(config)
+  await ctx.router.push('/system/users?tab=roles')
+  assert.equal(ctx.router.currentRoute.value.name, 'identity-unavailable')
+  assert.equal(ctx.router.currentRoute.value.query.redirect, '/system/users?tab=roles')
+  assert.equal(ctx.getAccessToken(), access)
+  assert.equal(ctx.auth.identityState, 'unavailable')
+  ctx.adapter = async (config) =>
+    config.url === '/auth/me' ? success(config, userA) : ctx.defaultAdapter(config)
+  assert.equal(await ctx.auth.loadMe(), 'authenticated')
+  await ctx.router.replace('/system/users?tab=roles')
+  assert.equal(ctx.router.currentRoute.value.name, 'system-users')
+  noStoredCredentials(ctx)
+})
+
+test('cancelled browser sign-out preserves access, cookie state and every draft; busy sign-out sends nothing', async (t) => {
+  const ctx = await setup(t)
+  await ctx.auth.login(loginInput)
+  const access = ctx.getAccessToken()
+  const generation = ctx.getSessionGeneration()
+  let busy = false
+  let acknowledged = false
+  t.after(
+    ctx.registerDraft({
+      dirty: () => !acknowledged,
+      busy: () => busy,
+      confirm: () => false,
+      acknowledge: () => {
+        acknowledged = true
+      },
+    }),
+  )
+  const before = ctx.requests.length
+  assert.equal(await ctx.auth.logout(() => false), false)
+  busy = true
+  assert.equal(await ctx.auth.logout(() => true), false)
+  assert.equal(ctx.requests.length, before)
+  assert.equal(ctx.getSessionGeneration(), generation)
+  assert.equal(ctx.getAccessToken(), access)
+  assert.equal(acknowledged, false)
+  busy = false
+  assert.equal(await ctx.auth.logout(() => true), true)
+  assert.equal(acknowledged, true)
+  assert.equal(ctx.getAccessToken(), null)
+  noStoredCredentials(ctx)
+})
 
 for (const operation of ['login', 'register']) {
   test(`browser ${operation} captures its identity synchronously, clears legacy storage and uses only the shared cookie lock`, async (t) => {

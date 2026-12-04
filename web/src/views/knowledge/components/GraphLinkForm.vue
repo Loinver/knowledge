@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { graphApi } from '@/api/graph'
-import { knowledgeApi, type KnowledgeEvidence } from '@/api/knowledge'
+import { knowledgeApi, type KnowledgeDocument, type KnowledgeEvidence } from '@/api/knowledge'
 import type { FormInst, FormRules } from '@/components/ui'
 import {
   FormActions,
@@ -34,7 +34,7 @@ const props = withDefaults(
   }>(),
   { baseArchived: false, disabled: false },
 )
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: []; refreshed: [evidence: KnowledgeEvidence] }>()
 const { t } = useI18n()
 const auth = useAuthStore()
 const actor = useKnowledgeActor()
@@ -46,7 +46,14 @@ const fact = ref<number | null>(null)
 const query = ref('')
 const committedQuery = ref('')
 const formRef = ref<FormInst | null>(null)
+const recoveryRequired = ref(false)
+const latestContext = shallowRef<{
+  evidence: KnowledgeEvidence
+  document: KnowledgeDocument
+} | null>(null)
 const form = computed(() => ({ graph: graph.value, entity: entity.value, fact: fact.value }))
+// A historical chunk retains its original generation. Read revision and historical
+// status may change during recovery; neither is a new draft identity.
 const evidenceKey = computed(() =>
   JSON.stringify([
     props.kbId,
@@ -60,6 +67,7 @@ const guarded = useDraftGuard(
   () => ({ ...form.value, query: query.value }),
   () => true,
   () => evidenceKey.value,
+  { busy: () => busy.value || refreshing.value },
 )
 watch(
   evidenceKey,
@@ -70,6 +78,8 @@ watch(
     fact.value = null
     query.value = ''
     committedQuery.value = ''
+    recoveryRequired.value = false
+    latestContext.value = null
   },
   { flush: 'sync' },
 )
@@ -98,6 +108,41 @@ const documents = useKnowledgeRead((signal) =>
     ? knowledgeApi.document(props.kbId, props.evidence.hit.document_id, signal)
     : Promise.resolve(null),
 )
+const currentDocument = computed(() => latestContext.value?.document ?? documents.data.value)
+const currentEvidence = computed(() => latestContext.value?.evidence ?? props.evidence)
+const {
+  busy: refreshing,
+  error: refreshError,
+  run: readLatest,
+} = useOwnedMutation(() => [evidenceKey.value, open.value, actor.value], message)
+async function refreshContext() {
+  if (!open.value || busy.value || refreshing.value || props.disabled) return
+  recoveryRequired.value = true
+  latestContext.value = null
+  const kb = props.kbId
+  const hit = props.evidence.hit
+  const result = await readLatest(async (signal) => {
+    const [evidence, document] = await Promise.all([
+      knowledgeApi.evidence(kb, hit.chunk_id, signal),
+      knowledgeApi.document(kb, hit.document_id, signal),
+    ])
+    return { evidence, document }
+  })
+  if (
+    result?.evidence.hit.chunk_id === hit.chunk_id &&
+    result.evidence.hit.kb_id === kb &&
+    result.evidence.hit.document_id === hit.document_id &&
+    result.evidence.hit.generation === hit.generation &&
+    result.document.id === hit.document_id
+  ) {
+    latestContext.value = result
+    emit('refreshed', result.evidence)
+  }
+}
+function confirmContext() {
+  if (!latestContext.value || refreshing.value || !canEdit.value) return
+  recoveryRequired.value = false
+}
 const entities = useKnowledgeRead((signal) =>
   open.value && graph.value != null
     ? graphApi.entities(
@@ -134,13 +179,19 @@ const canWrite = computed(
     ['ADMIN', 'EDITOR'].includes(auth.user?.role ?? '') &&
     !props.baseArchived &&
     !props.evidence.archived &&
-    !props.evidence.historical,
+    !props.evidence.historical &&
+    !currentEvidence.value.archived &&
+    !currentEvidence.value.historical &&
+    (!currentDocument.value ||
+      (!currentDocument.value.archived &&
+        currentDocument.value.active_generation === props.evidence.hit.generation)),
 )
-const canEdit = computed(() => canWrite.value && !props.disabled)
+const canEdit = computed(() => canWrite.value && !props.disabled && !refreshing.value)
 const canSave = computed(
   () =>
     open.value &&
     canEdit.value &&
+    !recoveryRequired.value &&
     Number.isSafeInteger(graph.value) &&
     (graph.value ?? 0) > 0 &&
     !!entity.value &&
@@ -150,10 +201,9 @@ const canSave = computed(
     !revisions.loading.value &&
     !entities.error.value &&
     !entities.loading.value &&
-    documents.data.value?.id === props.evidence.hit.document_id &&
-    !documents.data.value.archived &&
-    !documents.error.value &&
-    !documents.loading.value &&
+    currentDocument.value?.id === props.evidence.hit.document_id &&
+    !currentDocument.value.archived &&
+    (!!latestContext.value || (!documents.error.value && !documents.loading.value)) &&
     !detail.error.value &&
     !detail.loading.value &&
     detail.data.value?.entity.iri === entity.value &&
@@ -210,7 +260,7 @@ async function save() {
   if (!canSave.value || busy.value || !formRef.value) return
   const kbId = props.kbId
   const chunkId = props.evidence.hit.chunk_id
-  const revision = documents.data.value!.revision
+  const revision = currentDocument.value!.revision
   const payload = {
     graph_revision_id: graph.value!,
     entity_iri: entity.value!,
@@ -219,7 +269,18 @@ async function save() {
   const result = await run(async (signal) => {
     await formRef.value!.validate()
     if (signal.aborted || !canSave.value) throw new Error('FORM_CONTEXT_CHANGED')
-    return knowledgeApi.link(kbId, chunkId, payload, revision, signal)
+    try {
+      return await knowledgeApi.link(kbId, chunkId, payload, revision, signal)
+    } catch (cause) {
+      const error = cause as { code?: string; params?: { reason?: string } }
+      if (
+        !signal.aborted &&
+        (error?.code === 'KG.REVISION_CONFLICT' ||
+          error?.params?.reason === 'knowledge_evidence_readonly')
+      )
+        recoveryRequired.value = true
+      throw cause
+    }
   })
   if (result) {
     open.value = false
@@ -242,11 +303,28 @@ defineExpose({ confirmClose })
     <div v-else class="kb-panel kb-stack">
       <UiAlert v-if="error" type="error" role="alert"
         >{{ error
-        }}<UiButton :disabled="busy" @click="documents.reload">{{
-          t('kb.refresh')
-        }}</UiButton></UiAlert
+        }}<UiButton
+          :disabled="busy || refreshing || disabled"
+          :loading="refreshing"
+          @click="refreshContext"
+          >{{ t('kb.refresh') }}</UiButton
+        ></UiAlert
       >
-      <UiAlert v-if="documents.error.value" type="error"
+      <UiAlert v-if="refreshError" type="error" role="alert">{{ refreshError }}</UiAlert>
+      <UiAlert v-if="!canWrite" type="warning">{{
+        t(
+          currentEvidence.archived || currentDocument?.archived
+            ? 'kb.archivedEvidence'
+            : 'kb.historicalEvidence',
+        )
+      }}</UiAlert>
+      <UiAlert v-if="latestContext && recoveryRequired && canWrite" type="warning">
+        {{ t('kb.reviewReference', { revision: latestContext.document.revision }) }}
+        <UiButton :disabled="!canEdit" @click="confirmContext">{{
+          t('kb.confirmLatest')
+        }}</UiButton>
+      </UiAlert>
+      <UiAlert v-if="documents.error.value && !latestContext" type="error"
         >{{ documents.error.value
         }}<UiButton @click="documents.reload">{{ t('kb.retry') }}</UiButton></UiAlert
       >

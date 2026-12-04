@@ -3,7 +3,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteUpdate, RouterLink, useRoute, useRouter } from 'vue-router'
 
-import { knowledgeApi } from '@/api/knowledge'
+import { knowledgeApi, type KnowledgeEvidence } from '@/api/knowledge'
 import { UiAlert, UiButton, UiDrawer, UiDrawerContent, UiSpin, UiTag } from '@/components/ui'
 import { useAuthStore } from '@/stores/auth'
 
@@ -94,6 +94,11 @@ async function download() {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+function acceptRefreshed(value: KnowledgeEvidence) {
+  if (value.hit.kb_id === props.kbId && value.hit.chunk_id === chunk.value && !loading.value) {
+    data.value = value
+  }
+}
 </script>
 
 <template>
@@ -135,6 +140,15 @@ async function download() {
             <UiAlert v-if="current.historical || current.archived" type="warning">{{
               t(current.archived ? 'kb.archivedEvidence' : 'kb.historicalEvidence')
             }}</UiAlert>
+            <RouterLink
+              v-if="current.historical && !current.archived && !baseArchived"
+              :to="{
+                name: 'knowledge-base-search',
+                params: { id: kbId },
+                query: { ...route.query, evidence: undefined },
+              }"
+              >{{ t('kb.backToSearch') }}</RouterLink
+            >
             <div class="kb-actions">
               <UiButton :loading="busy" @click="download">{{ t('kb.original') }}</UiButton
               ><UiTag size="small"
@@ -200,6 +214,7 @@ async function download() {
               :base-archived="baseArchived"
               :disabled="loading || !!error || !data"
               @saved="reload"
+              @refreshed="acceptRefreshed"
             />
             <p v-if="!canWrite" class="kb-muted">{{ t('kb.linkReadonly') }}</p>
           </div>

@@ -3,7 +3,8 @@ import '../integration.css'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import type { LocationQuery } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 
 import type { Catalog, CatalogColumn, CatalogTable } from '@/api/datasources'
 import { datasourcesApi, metadataApi } from '@/api/datasources'
@@ -11,7 +12,7 @@ import type { EntityType, EntityTypeBrief } from '@/api/entity-types'
 import { entityTypesApi } from '@/api/entity-types'
 import type { RunStartResponse } from '@/api/extraction'
 import { extractionApi } from '@/api/extraction'
-import type { FusionPolicy, Mapping, MappingRevision } from '@/api/mappings'
+import type { FusionPolicy, Mapping, MappingGraphContext, MappingRevision } from '@/api/mappings'
 import { mappingsApi } from '@/api/mappings'
 import type { Ontology } from '@/api/ontology'
 import { ontologyApi } from '@/api/ontology'
@@ -35,9 +36,16 @@ import {
   UiTag,
 } from '@/components/ui'
 import type { FormInst, FormRules } from '@/components/ui/formTypes'
+import { confirmDraftNavigation, registerDraft } from '@/composables/draftRegistry'
 import { useApiError } from '@/composables/useApiError'
+import { useAsyncData } from '@/composables/useAsyncData'
 import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
 import { useAuthStore } from '@/stores/auth'
+import MappingTypeCanvas from '@/views/data-integration/components/MappingTypeCanvas.vue'
+import type {
+  MappingIssue,
+  MappingSelection,
+} from '@/views/data-integration/components/mappingTypeGraph'
 import EntityMappingEditor from '@/views/data-integration/mapping/components/EntityMappingEditor.vue'
 import ExtractionSuggestions from '@/views/data-integration/mapping/components/ExtractionSuggestions.vue'
 import FrozenMapping from '@/views/data-integration/mapping/components/FrozenMapping.vue'
@@ -159,10 +167,136 @@ function resizeSamplePage(size: number) {
 watch([selectedDatasourceId, selectedSampleTable, samplePreview], resetSampleSearch)
 const namespace = ref('')
 const viewMode = ref<'graph' | 'table'>('table')
+const selectedCanvasMapping = ref<MappingSelection | null>(null)
+const frozenGraph = useAsyncData((signal) => {
+  const revision = publishedRevision.value
+  return revision && viewMode.value === 'graph'
+    ? mappingsApi.graphContext(revision.id, signal)
+    : Promise.resolve(null)
+})
+const graphContext = computed<MappingGraphContext | null>(() => {
+  if (isPublished.value) return frozenGraph.data.value
+  if (!ontologyAssetsReady.value) return null
+  return {
+    ontology_id: selectedOntologyId.value!,
+    ontology_revision: null,
+    frozen: false,
+    types: [
+      ...entityTypes.value.map((item) => ({
+        id: item.id,
+        kind: 'ENTITY' as const,
+        name: item.name,
+        iri: item.iri,
+        label_i18n: item.label_i18n ?? null,
+        properties: (item.data_props ?? []).map((prop) => prop.name),
+      })),
+      ...relationTypes.value.map((item) => ({
+        id: item.id,
+        kind: 'RELATION' as const,
+        name: item.name,
+        iri: item.iri,
+        label_i18n: item.label_i18n ?? null,
+        source_iri:
+          entityTypes.value.find((entity) => entity.id === item.domain_spec.type_id)?.iri ?? null,
+        target_iri:
+          entityTypes.value.find((entity) => entity.id === item.range_spec.type_id)?.iri ?? null,
+        properties: [],
+      })),
+    ],
+  }
+})
+const graphDraft = computed(() => serializeDraft())
+const selectedCanvasKey = computed(() => {
+  const selection = selectedCanvasMapping.value
+  const type = graphContext.value?.types.find(
+    (item) => item.kind === selection?.kind && item.name === selection.name,
+  )
+  return selection
+    ? `${selection.kind}:${type?.iri ?? `missing:${selection.kind}:${selection.name}`}`
+    : undefined
+})
+const graphIssues = computed<MappingIssue[]>(() => [
+  ...(preview.value?.entities ?? []).flatMap((entity, mapIndex) =>
+    entity.errors.map((error) => ({
+      kind: 'ENTITY' as const,
+      name: entity.entity_type,
+      table: entity.table,
+      mapIndex,
+      field: typeof error.field === 'string' ? error.field : undefined,
+      message: [
+        entity.table,
+        error.field,
+        describeError({ code: error.code ?? 'KG.VALIDATION_VIOLATION', params: error }),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    })),
+  ),
+  ...(preview.value?.relations ?? []).flatMap((relation, mapIndex) =>
+    relation.errors.map((error) => ({
+      kind: 'RELATION' as const,
+      name: relation.relation_type,
+      table: relation.table,
+      mapIndex,
+      field: typeof error.field === 'string' ? error.field : undefined,
+      message: [
+        relation.table,
+        error.field,
+        describeError({ code: error.code ?? 'KG.VALIDATION_VIOLATION', params: error }),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    })),
+  ),
+])
+const mappingEditors = ref<HTMLElement | null>(null)
+async function locateMapping(selection: MappingSelection): Promise<void> {
+  selectedCanvasMapping.value = selection
+  await nextTick()
+  const elements = mappingEditors.value?.querySelectorAll<HTMLElement>(
+    `[data-mapping-kind="${selection.kind}"]`,
+  )
+  const index =
+    selection.mapIndex ??
+    (selection.kind === 'ENTITY'
+      ? entityMaps.value.findIndex((map) => map.entity_type === selection.name)
+      : relationMaps.value.findIndex((map) => map.relation_type === selection.name))
+  const element = elements?.[index]
+  if (selection.kind === 'ENTITY' && selection.field && !isPublished.value) {
+    const map = entityMaps.value[index]
+    const field = map?.field_maps.find(
+      (item) => item.target_attr === selection.field || item.source_field === selection.field,
+    )
+    if (map && field) {
+      focusedField.value = fieldKey(map, field.target_attr)
+      await nextTick()
+      const row = fieldRows.get(focusedField.value)
+      row?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      row?.querySelector<HTMLElement>('input, button, [tabindex="0"]')?.focus()
+      return
+    }
+  }
+  element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  ;(
+    element?.querySelector<HTMLElement>('input, [role="combobox"], [tabindex="0"]') ?? element
+  )?.focus()
+}
 const showAi = ref(false)
+watch([selectedMappingId, selectedOntologyId], () => {
+  selectedCanvasMapping.value = null
+})
 const selectionLoading = ref(false)
 const selectionFailed = ref(false)
 const savedContentSignature = ref('')
+const discardedDraftSignature = ref('')
+function navigationSignature(): string {
+  return JSON.stringify([
+    selectedMappingId.value,
+    mappingName.value,
+    selectedOntologyId.value,
+    serializeDraft(),
+  ])
+}
 const hasUnsavedChanges = computed(
   () => savedContentSignature.value !== JSON.stringify(serializeDraft()),
 )
@@ -171,6 +305,7 @@ const navigationDirty = computed(
     !readOnly.value &&
     !selectionLoading.value &&
     !selectionFailed.value &&
+    discardedDraftSignature.value !== navigationSignature() &&
     (selectedMapping.value
       ? hasUnsavedChanges.value
       : !!mappingName.value.trim() ||
@@ -181,12 +316,92 @@ const navigationDirty = computed(
 function confirmDiscard(): boolean {
   return !navigationDirty.value || typeof window === 'undefined' || window.confirm(t('ui.unsaved'))
 }
+const unregisterDraft = registerDraft({
+  dirty: () => navigationDirty.value,
+  busy: () => mutationWorking.value || validating.value,
+  confirm: () => typeof window !== 'undefined' && window.confirm(t('ui.unsaved')),
+  acknowledge: () => {
+    discardedDraftSignature.value = navigationSignature()
+  },
+})
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (!navigationDirty.value) return
+  if (!navigationDirty.value && !mutationWorking.value && !validating.value) return
   event.preventDefault()
   event.returnValue = ''
 }
-onBeforeRouteLeave(() => confirmDiscard())
+onBeforeRouteLeave((to) => confirmDraftNavigation(to))
+onBeforeRouteUpdate((to) => {
+  const requested = routeId(to.query.mapping)
+  if (
+    requested !== selectedMappingId.value ||
+    (to.query.mapping !== undefined && !requested) ||
+    routeId(to.query.datasource) !== selectedDatasourceId.value
+  )
+    return confirmDraftNavigation(to)
+  return true
+})
+let restoringLocation = false
+let locationActive = true
+let locationGeneration = 0
+function routeId(value: LocationQuery[string]): number | null {
+  const id = typeof value === 'string' ? Number(value) : NaN
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+function syncLocation(): void {
+  if (
+    !locationActive ||
+    restoringLocation ||
+    loading.value ||
+    !!loadError.value ||
+    selectionLoading.value ||
+    selectionFailed.value
+  )
+    return
+  const query = {
+    ...route.query,
+    mapping: selectedMappingId.value ? String(selectedMappingId.value) : undefined,
+    datasource: selectedDatasourceId.value ? String(selectedDatasourceId.value) : undefined,
+    step: String(step.value),
+  }
+  if (
+    route.query.mapping !== query.mapping ||
+    route.query.datasource !== query.datasource ||
+    route.query.step !== query.step
+  )
+    void router.replace({ query })
+}
+async function restoreLocation(query: LocationQuery): Promise<void> {
+  const generation = ++locationGeneration
+  restoringLocation = true
+  try {
+    const mappingId = routeId(query.mapping)
+    if (query.mapping !== undefined && !mappingId) {
+      resetMapping()
+      selectionFailed.value = true
+      actionError.value = describeError({ code: 'KG.RESOURCE_NOT_FOUND' })
+      return
+    }
+    if (mappingId !== selectedMappingId.value) await selectMapping(mappingId, true)
+    if (generation !== locationGeneration || selectionFailed.value) return
+    const datasourceId = routeId(query.datasource)
+    if (datasourceId !== selectedDatasourceId.value) await chooseDatasource(datasourceId)
+    if (generation !== locationGeneration) return
+    const requestedStep = Number(query.step)
+    if (Number.isInteger(requestedStep) && requestedStep >= 1 && requestedStep <= 5) {
+      // Preview results are transient and must be produced again after a reload.
+      step.value = !selectedMappingId.value
+        ? 1
+        : requestedStep === 4 && !preview.value && !isPublished.value
+          ? 3
+          : requestedStep
+    }
+  } finally {
+    if (generation === locationGeneration) {
+      restoringLocation = false
+      syncLocation()
+    }
+  }
+}
 const focusedField = ref('')
 const fieldRows = new Map<string, HTMLElement>()
 const relationRows = new Map<number, HTMLElement>()
@@ -843,9 +1058,7 @@ async function loadInitial(): Promise<void> {
     ontologies.value = ontologyItems
     entityBriefs.value = entityItems
     relationBriefs.value = relationItems
-    const requested = Number(route.query.mapping)
-    if (!signal.aborted && mappingItems.some((item) => item.id === requested))
-      await selectMapping(requested)
+    await restoreLocation(route.query)
   } catch (error: unknown) {
     if (!signal.aborted && !isCanceled(error)) loadError.value = describeError(error)
   } finally {
@@ -965,8 +1178,8 @@ async function removeMapping(): Promise<void> {
     if (generation === selectionGeneration) working.value = false
   }
 }
-async function selectMapping(value: number | null): Promise<void> {
-  if (!confirmDiscard()) return
+async function selectMapping(value: number | null, confirmed = false): Promise<void> {
+  if (!confirmed && !confirmDiscard()) return
   if (!value) {
     resetMapping()
     return
@@ -1000,7 +1213,9 @@ async function selectMapping(value: number | null): Promise<void> {
   try {
     const item = await mappingsApi.get(value, controller.signal)
     if (controller.signal.aborted || selectedMappingId.value !== value) return
-    mappings.value = mappings.value.map((mapping) => (mapping.id === value ? item : mapping))
+    mappings.value = mappings.value.some((mapping) => mapping.id === value)
+      ? mappings.value.map((mapping) => (mapping.id === value ? item : mapping))
+      : [...mappings.value, item]
     mappingName.value = item.name
     selectedOntologyId.value = item.ontology_id
     // Published correspondence is read only from the frozen mapping revision.
@@ -1478,11 +1693,31 @@ watch(
 watch(selectedSampleTable, () => {
   samplePreview.value = null
 })
+watch([selectedMappingId, selectedDatasourceId, step, loading, selectionLoading], syncLocation)
+watch(
+  () => [route.query.mapping, route.query.datasource, route.query.step],
+  () => {
+    // Catalog loading reads the latest route when it finishes. Once object
+    // restoration starts, a new destination must immediately supersede it.
+    if (loading.value && !restoringLocation) return
+    if (
+      routeId(route.query.mapping) === selectedMappingId.value &&
+      (route.query.mapping === undefined || routeId(route.query.mapping) !== null) &&
+      routeId(route.query.datasource) === selectedDatasourceId.value &&
+      Number(route.query.step) === step.value
+    )
+      return
+    void restoreLocation(route.query)
+  },
+)
 onMounted(() => {
   void loadInitial()
   if (typeof window !== 'undefined') window.addEventListener('beforeunload', beforeUnload)
 })
 onBeforeUnmount(() => {
+  locationActive = false
+  locationGeneration++
+  unregisterDraft()
   if (typeof window !== 'undefined') window.removeEventListener('beforeunload', beforeUnload)
   selectionGeneration += 1
   ontologyGeneration++
@@ -1525,7 +1760,7 @@ usePageIdentity(() =>
           :placeholder="t('dataAccess.mapping.selectMapping')"
           clearable
           class="mapping-picker"
-          @update:value="selectMapping"
+          @update:value="(value) => selectMapping(value)"
         />
         <UiButton type="primary" :disabled="!canWrite || working" @click="newMapping">{{
           t('dataAccess.mapping.newMapping')
@@ -1778,11 +2013,48 @@ usePageIdentity(() =>
               </UiCard>
             </div>
 
-            <div v-else-if="step === 3 && isPublished" class="step-content">
+            <div v-else-if="step === 3 && isPublished" ref="mappingEditors" class="step-content">
+              <div
+                class="view-switch"
+                role="group"
+                :aria-label="t('dataAccess.mapping.designViews')"
+              >
+                <UiButton
+                  :type="viewMode === 'graph' ? 'primary' : 'default'"
+                  @click="viewMode = 'graph'"
+                  >{{ t('dataAccess.mapping.graphView') }}</UiButton
+                >
+                <UiButton
+                  :type="viewMode === 'table' ? 'primary' : 'default'"
+                  @click="viewMode = 'table'"
+                  >{{ t('dataAccess.mapping.tableView') }}</UiButton
+                >
+              </div>
+              <UiAlert v-if="frozenGraph.error.value && viewMode === 'graph'" type="error"
+                >{{ frozenGraph.error.value
+                }}<UiButton @click="frozenGraph.reload">{{
+                  t('extractionUi.retry')
+                }}</UiButton></UiAlert
+              >
+              <UiSpin v-if="viewMode === 'graph'" :show="frozenGraph.loading.value">
+                <MappingTypeCanvas
+                  v-if="graphContext && publishedRevision"
+                  :context="graphContext"
+                  :selected-key="selectedCanvasKey"
+                  :selected-map-index="selectedCanvasMapping?.mapIndex"
+                  :entity-maps="publishedRevision.entity_maps"
+                  :relation-maps="publishedRevision.rel_maps"
+                  :issues="graphIssues"
+                  configurable
+                  @deselect="selectedCanvasMapping = null"
+                  @select="selectedCanvasMapping = $event"
+                  @locate="locateMapping"
+                />
+              </UiSpin>
               <FrozenMapping v-if="publishedRevision" :revision="publishedRevision" />
               <UiEmpty v-else :description="t('extractionUi.frozenUnavailable')" />
             </div>
-            <div v-else-if="step === 3" class="step-content">
+            <div v-else-if="step === 3" ref="mappingEditors" class="step-content">
               <UiCard size="small">
                 <template #header
                   ><div class="card-heading">
@@ -1809,52 +2081,22 @@ usePageIdentity(() =>
                     </div>
                   </div></template
                 >
-                <div v-if="viewMode === 'graph' && entityMaps.length" class="map-overview">
-                  <div v-for="map in entityMaps" :key="'flow-' + map.localId" class="map-flow">
-                    <div class="flow-node source-node">
-                      <span class="node-kicker">{{ t('dataAccess.mapping.sourceTable') }}</span
-                      ><strong>{{
-                        map.table
-                          ? map.schema + '.' + map.table
-                          : t('dataAccess.mapping.unselected')
-                      }}</strong>
-                    </div>
-                    <svg class="flow-arrow" viewBox="0 0 92 28" aria-hidden="true">
-                      <path d="M2 14h80m-8-7 8 7-8 7" />
-                    </svg>
-                    <div class="flow-node target-node">
-                      <span class="node-kicker">{{ t('dataAccess.mapping.targetType') }}</span
-                      ><strong>{{ map.entity_type }}</strong>
-                    </div>
-                    <UiTag
-                      size="small"
-                      :type="
-                        map.field_maps.every((field) => field.source_field) ? 'success' : 'warning'
-                      "
-                      >{{
-                        t('dataAccess.mapping.configuredFields', {
-                          ready: map.field_maps.filter((field) => field.source_field).length,
-                          total: map.field_maps.length,
-                        })
-                      }}</UiTag
-                    >
-                  </div>
-                  <div v-if="relationMaps.length" class="relation-overview">
-                    <span class="node-kicker">{{ t('dataAccess.mapping.relationMappings') }}</span
-                    ><UiTag
-                      v-for="map in relationMaps"
-                      :key="map.localId"
-                      size="small"
-                      :type="map.table ? 'success' : 'warning'"
-                      >{{ map.relation_type }} ·
-                      {{ map.table || t('dataAccess.mapping.unconfigured') }}</UiTag
-                    >
-                  </div>
-                  <div v-else-if="relationTypes.length" class="pending-relations">
-                    <span class="node-kicker">{{ t('dataAccess.mapping.unmappedRelations') }}</span
-                    ><span>{{ relationTypes.map((item) => item.name).join(' · ') }}</span>
-                  </div>
-                </div>
+                <MappingTypeCanvas
+                  v-if="viewMode === 'graph' && graphContext"
+                  :context="graphContext"
+                  :selected-key="selectedCanvasKey"
+                  :selected-map-index="selectedCanvasMapping?.mapIndex"
+                  :entity-maps="graphDraft.entity_maps ?? []"
+                  :relation-maps="graphDraft.rel_maps ?? []"
+                  :issues="graphIssues"
+                  configurable
+                  @deselect="selectedCanvasMapping = null"
+                  @select="selectedCanvasMapping = $event"
+                  @locate="locateMapping"
+                />
+                <p v-if="viewMode === 'graph'" class="table-footnote">
+                  {{ t('mappingCanvas.notValidated') }}
+                </p>
                 <UiEmpty
                   v-if="!entityMaps.length"
                   class="inline-empty"
@@ -1878,6 +2120,14 @@ usePageIdentity(() =>
                   <EntityMappingEditor
                     v-for="(map, mapIndex) in entityMaps"
                     :key="map.localId"
+                    data-mapping-kind="ENTITY"
+                    :class="{
+                      'canvas-selected-mapping':
+                        selectedCanvasMapping?.kind === 'ENTITY' &&
+                        selectedCanvasMapping.name === map.entity_type &&
+                        (selectedCanvasMapping.mapIndex === undefined ||
+                          selectedCanvasMapping.mapIndex === mapIndex),
+                    }"
                     :map="map"
                     :index="mapIndex"
                     :entity-iri="entityTypes.find((item) => item.name === map.entity_type)?.iri"
@@ -1893,6 +2143,9 @@ usePageIdentity(() =>
                     :read-only="readOnly"
                     :working="working"
                     :focused-field="focusedField"
+                    @focusin="
+                      selectedCanvasMapping = { kind: 'ENTITY', name: map.entity_type, mapIndex }
+                    "
                     @remove="removeEntityMap"
                     @change-type="(value) => changeEntityType(map, value)"
                     @change-table="(value) => setEntityTable(map, value)"
@@ -1923,6 +2176,14 @@ usePageIdentity(() =>
                   <RelationMappingEditor
                     v-for="(map, relationIndex) in relationMaps"
                     :key="map.localId"
+                    data-mapping-kind="RELATION"
+                    :class="{
+                      'canvas-selected-mapping':
+                        selectedCanvasMapping?.kind === 'RELATION' &&
+                        selectedCanvasMapping.name === map.relation_type &&
+                        (selectedCanvasMapping.mapIndex === undefined ||
+                          selectedCanvasMapping.mapIndex === relationIndex),
+                    }"
                     :map="map"
                     :index="relationIndex"
                     :relation-options="relationOptions"
@@ -1935,6 +2196,13 @@ usePageIdentity(() =>
                     :target-candidate-options="relationFieldOptions(map, map.target_via_table)"
                     :read-only="readOnly"
                     :working="working"
+                    @focusin="
+                      selectedCanvasMapping = {
+                        kind: 'RELATION',
+                        name: map.relation_type,
+                        mapIndex: relationIndex,
+                      }
+                    "
                     @remove="removeRelationMap"
                     @change-type="(value) => changeRelationType(map, value)"
                     @change-table="(value) => setRelationTable(map, value)"
@@ -2291,63 +2559,13 @@ usePageIdentity(() =>
   flex: none;
   gap: 4px;
 }
-.map-overview {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-lg);
-  background: var(--bg-inset);
-}
-.map-flow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
-.flow-node {
-  display: grid;
-  min-width: 160px;
-  gap: 4px;
-  padding: 10px 13px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--bg-raised);
-}
-.flow-node strong {
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--font-small);
-  text-overflow: ellipsis;
-}
 .node-kicker {
   color: var(--text-tertiary);
   font-size: 11px;
 }
-.source-node {
-  border-color: var(--border-default);
-}
-.target-node {
-  border-color: var(--border-default);
-}
-.flow-arrow {
-  width: 70px;
-  flex: none;
-  overflow: visible;
-}
-.flow-arrow path {
-  fill: none;
-  stroke: var(--g-relation);
-  stroke-width: 1.6;
-}
-.relation-overview,
-.pending-relations {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--font-small);
+.canvas-selected-mapping {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 .overview-table {
   margin-top: var(--space-4);
@@ -2384,9 +2602,6 @@ usePageIdentity(() =>
   }
   .mapping-picker {
     width: 100%;
-  }
-  .map-flow {
-    flex-wrap: wrap;
   }
 }
 .object-context {

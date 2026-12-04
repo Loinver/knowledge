@@ -18,7 +18,13 @@ function display(value: unknown): string {
 <template>
   <div class="frozen-mapping">
     <UiAlert type="info">{{ t('extractionUi.frozenDetail') }}</UiAlert>
-    <section v-for="(map, index) in revision.entity_maps" :key="index" class="mapping-section">
+    <section
+      v-for="(map, index) in revision.entity_maps"
+      :key="index"
+      class="mapping-section"
+      data-mapping-kind="ENTITY"
+      tabindex="-1"
+    >
       <h3>{{ map.entity_type }}</h3>
       <p class="mono">{{ `${map.schema}.${map.table}` }}</p>
       <div class="table-scroll">
@@ -70,6 +76,8 @@ function display(value: unknown): string {
       v-for="(map, index) in revision.rel_maps"
       :key="`relation-${index}`"
       class="mapping-section"
+      data-mapping-kind="RELATION"
+      tabindex="-1"
     >
       <h3>{{ map.relation_type }}</h3>
       <p>
@@ -116,6 +124,10 @@ function display(value: unknown): string {
   border: 1px solid var(--border);
   border-radius: var(--radius-medium);
   min-width: 0;
+}
+.mapping-section:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 h3 {
   margin: 0;

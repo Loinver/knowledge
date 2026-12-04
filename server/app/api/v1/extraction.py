@@ -24,6 +24,7 @@ from app.domain.extraction_service import (
 )
 from app.domain.extraction_task_service import get_task, list_tasks
 from app.domain.run_export_service import export_run
+from app.domain.run_type_statistics import run_type_statistics
 from app.schemas.extraction import (
     ExtractionRunExport,
     ExtractionRunOut,
@@ -33,6 +34,7 @@ from app.schemas.extraction import (
     GraphViewOut,
     QuarantineOut,
     RunStartRequest,
+    RunTypeStatistics,
     TaskCreateRequest,
 )
 from app.schemas.response import ApiResponse
@@ -156,6 +158,15 @@ def get_one_run(
     run_id: int, session: Session = Depends(get_session)
 ) -> ExtractionRunOut:
     return ExtractionRunOut.model_validate(get_run(session, run_id))
+
+
+@router.get(
+    "/runs/{run_id}/type-statistics", response_model=ApiResponse[RunTypeStatistics]
+)
+def get_run_type_statistics(
+    run_id: int, session: Session = Depends(get_session)
+) -> RunTypeStatistics:
+    return run_type_statistics(session, run_id)
 
 
 @router.get("/runs/{run_id}/export", response_model=ExtractionRunExport)

@@ -3,6 +3,31 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 import { deferred, mount, settle } from '../../../../testing/view-harness.mjs'
+import { auditObjectTarget } from '../auditObjectTarget.ts'
+
+test('audit opens only supported current-object destinations and preserves deleted history', () => {
+  const row = {
+    object_id: 12,
+    object_type: 'ENTITY_TYPE',
+    action: 'PUBLISH',
+    result: 'OK',
+    version_after: { current_revision: 3 },
+  }
+  assert.deepEqual(auditObjectTarget(row), { name: 'entity-detail', params: { id: 12 } })
+  assert.deepEqual(auditObjectTarget({ ...row, object_type: 'RELATION_TYPE' }), {
+    name: 'relation-detail',
+    params: { id: 12 },
+  })
+  assert.deepEqual(auditObjectTarget({ ...row, object_type: 'MAPPING' }), {
+    name: 'mapping-wizard',
+    query: { mapping: '12' },
+  })
+  assert.equal(auditObjectTarget({ ...row, action: 'DELETE' }), null)
+  assert.ok(auditObjectTarget({ ...row, action: 'DELETE', result: 'FAILED' }))
+  assert.equal(auditObjectTarget({ ...row, object_id: null }), null)
+  assert.equal(auditObjectTarget({ ...row, object_type: 'NAMESPACE' }), null)
+  assert.equal(row.version_after.current_revision, 3)
+})
 
 const messages = JSON.parse(
   await readFile(new URL('../../../../locales/en-US.json', import.meta.url), 'utf8'),

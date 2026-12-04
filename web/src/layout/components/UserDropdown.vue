@@ -3,7 +3,9 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
+import ApiErrorDiagnostics from '@/components/ApiErrorDiagnostics.vue'
 import { UiDropdown, useDialog, useMessage } from '@/components/ui'
+import { hasBusyDrafts, hasDirtyDrafts } from '@/composables/draftRegistry'
 import { useAuthStore } from '@/stores/auth'
 
 const { t } = useI18n()
@@ -29,11 +31,18 @@ function confirmLogout() {
   dialog.warning({
     restoreFocusTo: document.getElementById('account-menu-trigger'),
     title: () => t('account.logoutConfirmTitle'),
-    content: () => t('account.logoutConfirmBody'),
+    content: () =>
+      [t('account.logoutConfirmBody'), hasDirtyDrafts() ? t('ui.unsaved') : '']
+        .filter(Boolean)
+        .join('\n'),
     positiveText: () => t('common.confirm'),
     negativeText: () => t('common.cancel'),
     onPositiveClick: async () => {
-      await auth.logout()
+      if (hasBusyDrafts()) {
+        message.warning(() => t('ui.draftBusy'))
+        return false
+      }
+      if (!(await auth.logout(() => true))) return false
       message.success(() => t('account.loggedOut'))
       await router.push({ name: 'login' })
     },
@@ -42,6 +51,10 @@ function confirmLogout() {
 </script>
 
 <template>
+  <ApiErrorDiagnostics
+    :can-audit="auth.isAdmin"
+    @audit="(id) => router.push({ name: 'system-audit-logs', query: { correlation: id } })"
+  />
   <UiDropdown :options="options" trigger="click" @select="onSelect">
     <button
       id="account-menu-trigger"

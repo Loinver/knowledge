@@ -319,18 +319,70 @@ def test_table_references_include_relation_sources_endpoints_and_hops(
     for table in ("employment", "enterprise", "person", "participants", "contractors"):
         refs = find_table_references(session, table)
         relation_refs = [ref for ref in refs if ref["role"] == "relation"]
-        assert relation_refs == [
-            {
-                "mapping_id": mapping_id,
-                "mapping_name": "ReferenceMapping",
-                "role": "relation",
-            }
-        ]
+        assert len(relation_refs) == 1
+        assert relation_refs[0]["mapping_id"] == mapping_id
+        assert relation_refs[0]["mapping_name"] == "ReferenceMapping"
+        assert relation_refs[0]["revisions"] == [1, 2]
     assert {ref["role"] for ref in find_table_references(session, "enterprise")} == {
         "entity",
         "relation",
     }
     assert find_table_references(session, "not_referenced") == []
+
+
+def test_reference_schema_scope_versions_and_unresolved_endpoints(
+    session: Session,
+) -> None:
+    from app.models.domain import Ontology
+    from app.schemas.metadata import ReferenceItem, TableReferenceResponse
+
+    onto = Ontology(name="SchemaScope", iri="https://example.org/SchemaScope")
+    session.add(onto)
+    session.flush()
+    mapping = Mapping(name="SalesOrders", ontology_id=onto.id)
+    session.add(mapping)
+    session.flush()
+    for revision, schema in ((0, "sales"), (1, "sales"), (2, "archive")):
+        session.add(
+            MappingRevision(
+                mapping_id=mapping.id,
+                revision=revision,
+                onto_version=1,
+                entity_maps=[
+                    {"entity_type": "Order", "schema": schema, "table": "orders"}
+                ],
+                rel_maps=[
+                    {
+                        "schema": "links",
+                        "table": "order_links",
+                        "source": {"ref_table": "orders", "ref_entity_type": "Order"},
+                        "target": {"ref_table": "missing", "via": {"table": "hops"}},
+                    }
+                ],
+            )
+        )
+    session.flush()
+    for schema, revisions in (("sales", [0, 1]), ("archive", [2])):
+        refs = find_table_references(session, "orders", schema)
+        assert {ref["role"] for ref in refs} == {"entity", "relation"}
+        assert all(ref["revisions"] == revisions for ref in refs)
+        assert all(
+            ref["schemas"] == [schema] and not ref["schema_unknown"] for ref in refs
+        )
+    assert find_table_references(session, "orders", "other") == []
+    assert find_table_references(session, "order_links", "sales") == []
+    assert find_table_references(session, "hops", "links") == []
+    assert find_table_references(session, "hops", "main")[0]["schemas"] == ["main"]
+    unresolved = find_table_references(session, "missing", "sales")
+    assert unresolved[0]["schema_unknown"] is True
+    assert unresolved[0]["schemas"] == []
+    response = TableReferenceResponse(
+        table="missing",
+        schema="sales",
+        references=[ReferenceItem(**item) for item in unresolved],
+    ).model_dump(by_alias=True)
+    assert response["scope"] == "CANDIDATE_ACROSS_DATASOURCES"
+    assert response["schema"] == "sales"
 
 
 def test_build_diff_pure_function():

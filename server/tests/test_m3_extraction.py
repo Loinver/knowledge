@@ -204,6 +204,49 @@ def _setup_ds(session, source_db):
     return ds
 
 
+def test_partial_mapping_executes_only_configured_types(
+    session: Session, source_db: str
+) -> None:
+    """映射方案子集即抽取范围；没有配置的类型不自动进入实体阶段。"""
+    from app.domain.mapping_graph_service import mapping_graph_context
+    from app.domain.run_type_statistics import run_type_statistics
+
+    onto = _setup_onto(session)
+    ds = _setup_ds(session, source_db)
+    mapping = create_mapping(
+        session,
+        MappingCreate(
+            name="EmployeeOnly",
+            ontology_id=onto.id,
+            draft=MappingRevisionCreate(
+                entity_maps=[
+                    EntityMapCreate(
+                        entity_type="Employee",
+                        table="hr_employee",
+                        key_fields=["id"],
+                        field_maps=[FieldMap(target_attr="name", source_field="name")],
+                    )
+                ]
+            ),
+        ),
+    )
+    revision = publish_mapping(session, mapping.id, if_match=0)
+    run = start_run(
+        session,
+        revision.id,
+        ds.id,
+        "https://example.org/partial/",
+        semantics=RdflibRuleSemantics(),
+    )
+    context = mapping_graph_context(session, revision.id)
+    result = run_type_statistics(session, run.id)
+    assert {item.name for item in context.types} >= {"Enterprise", "Employee", "Ghost"}
+    assert run.status == RunResult.SUCCESS
+    assert result.entity_total == 2 and result.relation_total == 0
+    assert len(result.types) == 1
+    assert result.types[0].type_iri.endswith("Employee")
+
+
 def _full_mapping(session, onto):
     """建一个覆盖三模式的全量映射并发布。"""
     m = create_mapping(session, MappingCreate(name="full", ontology_id=onto.id))

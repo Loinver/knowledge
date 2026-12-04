@@ -2,6 +2,8 @@ import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axio
 import axios from 'axios'
 
 import { browserSessionLockHeld, refreshBrowserAccess } from '@/api/browser-session'
+import type { ErrorDiagnostic } from '@/api/errorDiagnostics'
+import { correlationId, errorDiagnostic } from '@/api/errorDiagnostics'
 import type { BrowserAccess, TokenPair } from '@/api/tokens'
 import {
   BROWSER_SESSION_ENABLED,
@@ -44,6 +46,15 @@ export interface ApiError {
   params: Record<string, unknown>
   data?: null
   status?: number
+  correlationId?: string
+  diagnostic?: ErrorDiagnostic
+}
+
+const failureListeners = new Set<(diagnostic: ErrorDiagnostic) => void>()
+
+export function subscribeApiFailures(listener: (diagnostic: ErrorDiagnostic) => void): () => void {
+  failureListeners.add(listener)
+  return () => failureListeners.delete(listener)
 }
 
 function isEnvelope(body: unknown): body is ApiEnvelope {
@@ -220,13 +231,32 @@ http.interceptors.response.use(
       }
       config.headers.set('Authorization', `Bearer ${tokens.access_token}`)
       return http.request(config)
-    } else if (status === 401 && renewable && generation !== undefined) {
+    } else if (
+      generation !== undefined &&
+      ((status === 401 && renewable) || (status === 403 && config?.url === '/auth/me'))
+    ) {
+      // The replayed /me config carries the credential actually rejected by the server.
+      // Never expose it in ApiError or diagnostics; an old credential cannot invalidate its replacement.
       handleUnauthorized(generation, config?._accessToken)
     }
 
     const data = err.response?.data as ApiError | undefined
+    const id = correlationId(
+      err.response?.headers?.['x-correlation-id'] ?? err.response?.headers?.['X-Correlation-ID'],
+    )
+    const diagnostic = id ? errorDiagnostic(id, data?.code, config?.method, config?.url) : undefined
+    if (diagnostic && generation === getSessionGeneration() && hasSession()) {
+      for (const listener of failureListeners) {
+        try {
+          listener(diagnostic)
+        } catch {
+          /* Presentation must never mask the original error. */
+        }
+      }
+    }
+    const metadata = diagnostic ? { correlationId: id, diagnostic } : {}
     if (data?.code) {
-      return Promise.reject({ ...data, status })
+      return Promise.reject({ ...data, status, ...metadata })
     }
     // 没有统一外壳的失败（断网、超时、网关错误）归一成同一形状，且**不带 code**，
     // 交给 useApiError 走 errors.network 兜底。不能原样抛 AxiosError：它的
@@ -238,6 +268,7 @@ http.interceptors.response.use(
       params: { status: status ?? 0 },
       data: null,
       status,
+      ...metadata,
     })
   },
 )

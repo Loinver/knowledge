@@ -4,6 +4,50 @@ import { test } from 'node:test'
 import { deferred, settle } from '../../../testing/view-harness.mjs'
 import { button, click, find, input, mountC4, submit } from './c4-render-harness.mjs'
 
+test('profile input is preserved on cancelled sign-out and protected on reload, then clean after save', async (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const window = new EventTarget()
+  window.confirm = () => false
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: window })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else delete globalThis.window
+  })
+  const user = {
+    id: 'actor',
+    role: 'ADMIN',
+    username: 'test_actor',
+    display_name: 'Initial',
+    avatar_url: null,
+  }
+  let logouts = 0
+  const ctx = await mountC4(
+    t,
+    'views/account/ProfilePage.vue',
+    {
+      me: async () => user,
+      logout: async () => {
+        logouts++
+      },
+      updateProfile: async (payload) => ({ ...user, ...payload }),
+    },
+    'model,submit,cancel,error,saving,auth',
+  )
+  await input(ctx.field(ctx.i18n.global.t('account.displayName')), 'Unsaved display')
+  const reload = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(reload)
+  assert.equal(reload.defaultPrevented, true)
+  assert.equal(await ctx.vm.auth.logout(), false)
+  assert.equal(logouts, 0)
+  assert.equal(ctx.vm.auth.user.id, 'actor')
+  assert.equal(ctx.vm.model.display_name, 'Unsaved display')
+  await ctx.vm.submit()
+  await settle()
+  const clean = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(clean)
+  assert.equal(clean.defaultPrevented, false)
+})
+
 test('profile validates actual fields, retains failed draft, and sends explicit null to clear', async (t) => {
   const calls = []
   let fail = true

@@ -1093,7 +1093,11 @@
       "displayNameMax": "Display name is limited to 32 characters",
       "avatarUrl": "Enter a valid image URL",
       "oldPasswordRequired": "Current password is required"
-    }
+    },
+    "identityUnavailable": "Identity verification is temporarily unavailable",
+    "identityUnavailableHint": "The identity service is temporarily unavailable. Your destination is preserved; retry verification. This does not mean you have been signed out.",
+    "permissionsUnchanged": "Permissions refreshed. Your current role still cannot access the requested page.",
+    "signInAgain": "Clear session and sign in again"
   },
   "system": {
     "usersHint": "Manage account roles and activation status. Self-service registration is off, so new accounts are created here.",
@@ -1460,12 +1464,14 @@
         "column": "Selected column"
       },
       "references": {
-        "title": "References",
+        "title": "Candidate references across sources",
         "loading": "Looking up references",
-        "empty": "No mappings reference this table",
+        "empty": "No candidate mappings match this schema and table",
         "entityMapping": "Entity mapping",
         "relationMapping": "Relation mapping",
-        "changeWarning": "Structural changes may affect these mappings."
+        "versions": "Matching revisions",
+        "schemaUnknown": "Endpoint schema is unresolved",
+        "changeWarning": "Includes drafts and historical published revisions. Reusable mappings are not bound to this source; check actual tasks and runs to confirm impact. Endpoint schemas come from entity mappings; unresolved endpoints are marked explicitly."
       }
     },
     "mapping": {
@@ -1634,7 +1640,9 @@
       "incrementalField": "Incremental watermark field",
       "incrementalHint": "Incremental extraction supports immutable appended rows with one integer primary key and an increasing integer watermark. Map each type to one table; business-key fusion and via endpoints are unsupported. The first run initializes a full snapshot; later runs retain existing entities and evidence and recompute relations. Use a full run for updates or deletions.",
       "copyDraft": "Copy to new draft",
-      "copiedDraft": "Mapping configuration copied. Edit the name, select a source, then preview and publish."
+      "copiedDraft": "Mapping configuration copied. Edit the name, select a source, then preview and publish.",
+      "retainedResult": "This run did not publish a graph. Retained result set {graph} belongs to run {run}.",
+      "viewRetainedResult": "View retained result"
     },
     "preview": {
       "title": "Sample preview",
@@ -1969,7 +1977,11 @@
       "edit_revision": "Edit revision",
       "run_id": "Run ID",
       "current_graph_revision_id": "Current graph ID"
-    }
+    },
+    "openCurrent": "Open current object",
+    "openCurrentHint": "Object links open the current state. The before and after columns record the historical versions for this operation. Audit history remains available for deleted objects or objects without a dedicated destination.",
+    "deletedObject": "This operation deleted the object. Its audit history remains available.",
+    "noObjectDestination": "No object was assigned, or no destination accepts this object ID."
   },
   "fusion": {
     "policyTitle": "Attribute fusion policy",
@@ -2047,7 +2059,8 @@
     "loading": "Loading…",
     "sourceEvidence": "Source evidence",
     "readOnlyLabel": "Read only",
-    "livePreviewContext": "Samples read the live source with its latest metadata, not historical data. Returning to the catalog preserves the previously selected structure revision."
+    "livePreviewContext": "Samples read the live source with its latest metadata, not historical data. Returning to the catalog preserves the previously selected structure revision.",
+    "draftBusy": "An operation is still in progress. Wait for it to finish before signing out."
   },
   "graphUi": {
     "aggregatedRelation": "Aggregated relation",
@@ -2185,7 +2198,13 @@
       "entity_count": "Entities",
       "triple_count": "Facts",
       "quarantine_count": "Quarantined"
-    }
+    },
+    "retryApply": "Check status and retry applying",
+    "retryDiscard": "Check status and retry discarding",
+    "refreshSuggestion": "Read latest suggestion state",
+    "suggestionDiscarded": "This suggestion has been discarded.",
+    "reviewAfterConflict": "The latest suggestion is loaded. Review and select it again. If its configuration changed, explicitly generate new suggestions.",
+    "regenerateSuggestion": "Context changed: generate new suggestions to review"
   },
   "governanceUi": {
     "readOnly": "Read-only mode: browse content and frozen revisions. Creating, editing, deleting and instantiating require an Editor or Admin.",
@@ -2431,7 +2450,15 @@
     "exploreGraph": "Explore in graph canvas",
     "presentation": "Collection presentation",
     "collectionView": "Collections",
-    "tableView": "Table view"
+    "tableView": "Table view",
+    "selectForSearch": "Choose the knowledge base to search. Selecting a base opens its search page.",
+    "readLatestKeepDraft": "Keep draft and read latest version",
+    "reviewLatest": "Latest version r{revision} loaded. Its content is shown below and your draft remains in the form. Review and confirm before saving.",
+    "confirmLatest": "Latest version reviewed, continue editing",
+    "reviewReference": "Latest document revision r{revision} and evidence loaded. Your graph, entity and fact selections are retained. Review and confirm before saving the reference.",
+    "searchRetainedLoading": "Searching again. Showing the last successful results while waiting.",
+    "searchCancelledRetained": "This request was cancelled. Showing the last successful results; results were not updated.",
+    "searchFailedRetained": "This request failed. Showing the last successful results; results were not updated."
   },
   "navigation": {
     "validationReport": "Validation reports",
@@ -2444,7 +2471,8 @@
     "closeSearch": "Close search",
     "noResults": "No matching pages or tools",
     "brandSubtitle": "KNOWLEDGE STUDIO",
-    "sections": "WORKSPACE"
+    "sections": "WORKSPACE",
+    "knowledgeSearchSelect": "Knowledge search · Select a knowledge base first"
   },
   "operationsUi": {
     "access": "Access",
@@ -2564,5 +2592,98 @@
     "stageScope": "These are recorded run and publication times. Live entity and relation processing phases are shown in asynchronous tasks; unrecorded phases are not inferred as successful.",
     "quarantineReason": "Quarantine reason / rule",
     "quarantineScope": "Locate issues by source table, row key and field. Rule identifiers and transformation chains retain the original record; preview again after revising the mapping."
+  },
+  "mappingCanvas": {
+    "cancelledBeforeStart": "The task was cancelled before starting. No mapped types were run.",
+    "filterSummary": "{matched} of {total} types match, with {context} additional relation endpoint types",
+    "endpointContext": "Relation endpoint type",
+    "locateIssue": "Locate issue",
+    "unfinished": "Run not finished",
+    "unmappedReadOnly": "This type is not configured in this frozen mapping revision.",
+    "title": "Type and source mapping graph",
+    "frozen": "Frozen ontology v{version}",
+    "draftContext": "Draft ontology context · version freezes on publication",
+    "scopeSummary": "Mapped scope · {entities} entity types / {relations} relation types",
+    "scopeHint": "The task executes all configuration in the selected frozen mapping. Search and filters affect the display only.",
+    "search": "Search",
+    "searchPlaceholder": "Type name or source table",
+    "kind": "Type",
+    "all": "All",
+    "ENTITY": "Entity type",
+    "RELATION": "Relation type",
+    "source": "Source table",
+    "filter": "Configuration filter",
+    "filters": {
+      "ALL": "All configurations",
+      "MAPPED": "Mapped",
+      "UNMAPPED": "Unmapped",
+      "PROBLEMS": "Configuration problems"
+    },
+    "viewport": "Canvas view",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in",
+    "fit": "Fit canvas",
+    "reset": "Reset view",
+    "legend": "Configuration state legend",
+    "states": {
+      "UNMAPPED": "Unmapped",
+      "CONFIGURED": "Configured",
+      "INCOMPLETE": "Incomplete",
+      "ISSUE": "Validation issue"
+    },
+    "edgeLegend": "Dashed lines show mapping paths; solid arrows show relation endpoints",
+    "keyboardHelp": "Drag empty space or scroll to pan. Ctrl/Cmd + scroll to zoom. Focus the canvas and use arrow keys to pan, + / − to zoom, 0 to fit. Enter or Space opens a node.",
+    "empty": "No types match the filters",
+    "details": "Node details",
+    "sourceMissing": "Source table missing",
+    "endpointUnknown": "Endpoint not recorded",
+    "endpoints": "Relation endpoints · {source} → {target}",
+    "inScope": "Included in the task mapping scope",
+    "outOfScope": "Outside the configured task scope",
+    "unmappedHint": "This type has no mapping. Add a mapping in the configuration below.",
+    "typeCount": "Result set output {count}",
+    "execution": {
+      "OUT_OF_SCOPE": "Outside scope",
+      "NOT_RUN": "Not run",
+      "UNKNOWN": "Per-type processing state not recorded",
+      "HAS_DATA": "Has output",
+      "NO_DATA": "No data in result set"
+    },
+    "path": "Relation mapping path",
+    "fkPath": "{table}.{field} → {target}",
+    "sourceEndpoint": "Source endpoint",
+    "targetEndpoint": "Target endpoint",
+    "via": "Via",
+    "discriminator": "Discriminator",
+    "view": "Type relationship graph",
+    "loading": "Loading frozen mapping and statistics",
+    "stageOnly": "Per-type progress is not recorded. Actual task stage progress is shown below.",
+    "resultSummary": "Complete result set · Entities {entities} / Direct relations {relations} / Derived relations {derived}",
+    "candidate": "Candidate result set · unpublished",
+    "published": "Published result set",
+    "unavailable": "Per-type statistics unavailable",
+    "noOp": "No new incremental rows; counts describe inherited data in this run's candidate result set.",
+    "resultScope": "Counts cover the complete result set, including inherited incremental data and entities created during endpoint resolution. Configuration scope and actual output are shown separately.",
+    "otherResults": "Actual output outside the mapping scope",
+    "runStatus": "Run status",
+    "configuration": "Locate configuration",
+    "notValidated": "Configuration completeness describes filled fields. Validation conclusions come from preview results.",
+    "minus": "−",
+    "plus": "+",
+    "endpointPath": "{field} → {table}",
+    "when": "({value})"
+  },
+  "assetsUx": {
+    "publishConflict": "The draft changed elsewhere and was not published. Reload and review the latest content, then explicitly publish again.",
+    "revisionUnavailable": "The edit revision is unavailable. Nothing was published. Reload and review the content.",
+    "ontologyUnavailable": "The ontology specified by this link is unavailable. Select an ontology or return to the ontology list.",
+    "returnOntologies": "Return to ontologies"
+  },
+  "diagnostics": {
+    "title": "Diagnostics for this failure",
+    "copy": "Copy diagnostics",
+    "copied": "Diagnostics copied",
+    "copyFailed": "Copy failed. Copy the correlation ID manually.",
+    "audit": "View matching audit"
   }
 }

@@ -8,9 +8,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { build } from 'esbuild'
 import { createPinia } from 'pinia'
-import { createRenderer, nextTick } from 'vue'
+import { createRenderer, h, nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
 const web = fileURLToPath(new URL('../../../../..', import.meta.url))
 const exposed =
@@ -155,7 +155,10 @@ async function compileView(api) {
               const source = await readFile(filename, 'utf8')
               const { descriptor } = parse(
                 filename === entryPoint
-                  ? source.replace('</script>', `defineExpose({${exposed}})\n</script>`)
+                  ? source.replace(
+                      '</script>',
+                      `defineExpose({${exposed},locateMapping,fieldRows,focusedField,selectedCanvasMapping,graphIssues,beforeUnload,loading})\n</script>`,
+                    )
                   : source,
                 { filename },
               )
@@ -178,7 +181,7 @@ async function compileView(api) {
   }
 }
 
-async function mount(t, api = state()) {
+async function mount(t, api = state(), routed = false, initialRoute = '/', prepare = true) {
   const view = await compileView(api)
   const messages = JSON.parse(await readFile(path.join(web, 'src/locales/en-US.json'), 'utf8'))
   const translations = createI18n({
@@ -188,16 +191,43 @@ async function mount(t, api = state()) {
   })
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/', component: { render: () => null } }],
+    routes: [
+      {
+        path: '/',
+        component: routed ? { ...view.component, render: () => null } : { render: () => null },
+      },
+    ],
   })
+  if (routed) await router.push(initialRoute)
   const pinia = createPinia()
   pinia.state.value.auth = { user: { id: 1, role: 'EDITOR' } }
+  let page
   const app = renderer
-    .createApp({ ...view.component, render: () => null })
+    .createApp(
+      routed
+        ? {
+            render: () =>
+              h(
+                RouterView,
+                {},
+                {
+                  default: ({ Component }) =>
+                    Component
+                      ? h(Component, {
+                          ref: (value) => {
+                            if (value) page = value
+                          },
+                        })
+                      : null,
+                },
+              ),
+          }
+        : { ...view.component, render: () => null },
+    )
     .use(pinia)
     .use(translations)
     .use(router)
-  const vm = app.mount({})
+  let vm = app.mount({})
   let stopped = false
   const stop = () => {
     if (!stopped) app.unmount()
@@ -206,6 +236,8 @@ async function mount(t, api = state()) {
   }
   t.after(stop)
   await settle()
+  if (routed) vm = page
+  if (!prepare) return { vm, api, stop, router, text: translations.global.t }
   await vm.selectMapping(1)
   vm.selectedDatasourceId = 1
   vm.catalog = {
@@ -226,8 +258,168 @@ async function mount(t, api = state()) {
   vm.previewSignature = vm.draftSignature()
   assert.equal(vm.canSaveDraft, true)
   assert.equal(vm.canPublish, true)
-  return { vm, api, stop, text: translations.global.t }
+  return { vm, api, stop, router, text: translations.global.t }
 }
+
+test('mapping URL follows selected saved object and restores source and safe step', async (t) => {
+  const api = state()
+  api.metadata.latest = async (id) => ({ id: id * 10, revision: 1, catalog: { schemas: [] } })
+  const { vm, router } = await mount(t, api)
+  await vm.selectMapping(2)
+  await vm.chooseDatasource(7)
+  await settle()
+  assert.equal(router.currentRoute.value.query.mapping, '2')
+  assert.equal(router.currentRoute.value.query.datasource, '7')
+  assert.equal(router.currentRoute.value.query.step, '3')
+  await router.push({
+    query: {
+      mapping: '1',
+      datasource: '8',
+      step: '4',
+      kbReturn: '/knowledge-bases/3/search?q=test',
+    },
+  })
+  await settle()
+  await settle()
+  assert.equal(vm.selectedMappingId, 1)
+  assert.equal(vm.selectedDatasourceId, 8)
+  assert.equal(vm.step, 3)
+  assert.equal(vm.preview, null)
+  assert.equal(router.currentRoute.value.query.step, '3')
+  assert.equal(router.currentRoute.value.query.kbReturn, '/knowledge-bases/3/search?q=test')
+})
+
+test('a new route during initial restoration supersedes the old object and URL', async (t) => {
+  const api = state()
+  const old = deferred()
+  api.mappings.get = (id) => (id === 1 ? old.promise : Promise.resolve(mapping(id)))
+  const { vm, router } = await mount(t, api, true, '/?mapping=1&step=3', false)
+  assert.equal(vm.loading, true)
+  await router.push('/?mapping=2&step=3')
+  await settle()
+  old.resolve(mapping(1))
+  await settle()
+  await settle()
+  assert.equal(vm.selectedMappingId, 2)
+  assert.equal(vm.mappingName, 'Mapping2')
+  assert.equal(router.currentRoute.value.query.mapping, '2')
+})
+
+test('initial dependency failure keeps the explicit mapping target for retry', async (t) => {
+  const api = state()
+  api.mappings.list = async () => {
+    throw { code: 'KG.INTERNAL_ERROR' }
+  }
+  const { vm, router } = await mount(t, api, true, '/?mapping=2&datasource=7&step=3', false)
+  await settle()
+  assert.equal(vm.loading, false)
+  assert.equal(vm.selectedMappingId, null)
+  assert.equal(router.currentRoute.value.query.mapping, '2')
+  assert.equal(router.currentRoute.value.query.datasource, '7')
+})
+
+test('unload protects active run or validation even with no dirty draft', async (t) => {
+  const { vm } = await mount(t)
+  for (const busy of ['working', 'validating']) {
+    let prevented = false
+    const event = {
+      preventDefault: () => {
+        prevented = true
+      },
+      returnValue: undefined,
+    }
+    vm[busy] = true
+    vm.beforeUnload(event)
+    assert.equal(prevented, true)
+    assert.equal(event.returnValue, '')
+    vm[busy] = false
+  }
+})
+
+test('invalid explicit mapping identity does not fall back to another writable object', async (t) => {
+  const { vm, router } = await mount(t)
+  await router.push({ query: { mapping: 'not-an-id' } })
+  await settle()
+  assert.equal(vm.selectedMappingId, null)
+  assert.equal(vm.selectionFailed, true)
+  assert.equal(router.currentRoute.value.query.mapping, 'not-an-id')
+})
+
+test('a late source restoration cannot rewrite the URL after the workbench is unmounted', async (t) => {
+  const api = state()
+  const pending = deferred()
+  api.metadata.latest = () => pending.promise
+  const { router, stop } = await mount(t, api)
+  await router.push({ query: { mapping: '2', datasource: '9', step: '3' } })
+  await settle()
+  stop()
+  await router.push({ path: '/elsewhere', query: { keep: 'original' } })
+  const destination = router.currentRoute.value.fullPath
+  pending.resolve({ id: 90, revision: 1, catalog: { schemas: [] } })
+  await settle()
+  assert.equal(router.currentRoute.value.fullPath, destination)
+})
+
+test('cancelled mapping route switch preserves draft, object and URL', async (t) => {
+  const previousWindow = globalThis.window
+  let confirmations = 0
+  globalThis.window = {
+    addEventListener() {},
+    removeEventListener() {},
+    confirm: () => {
+      confirmations++
+      return false
+    },
+  }
+  t.after(() => {
+    globalThis.window = previousWindow
+  })
+  const { vm, router } = await mount(t, state(), true)
+  vm.entityMaps[0].field_maps[0].source_field = 'unsaved_value'
+  await settle()
+  const original = router.currentRoute.value.fullPath
+  await router.push({ query: { mapping: '2' } })
+  await settle()
+  assert.equal(confirmations, 1)
+  assert.equal(router.currentRoute.value.fullPath, original)
+  assert.equal(vm.selectedMappingId, 1)
+  assert.equal(vm.entityMaps[0].field_maps[0].source_field, 'unsaved_value')
+})
+
+test('canvas issue location focuses the matching field in the exact source mapping', async (t) => {
+  const { vm } = await mount(t)
+  const first = vm.entityMaps[0]
+  vm.entityMaps.push({ ...first, localId: first.localId + 1 })
+  const second = vm.entityMaps[1]
+  const visited = []
+  for (const map of [first, second]) {
+    vm.fieldRows.set(`${map.localId}:name`, {
+      scrollIntoView: () => visited.push(['scroll', map.localId]),
+      querySelector: () => ({ focus: () => visited.push(['focus', map.localId]) }),
+    })
+  }
+  vm.preview = {
+    entities: [
+      { entity_type: 'Employee', table: 'employees', errors: [] },
+      {
+        entity_type: 'Employee',
+        table: 'employees',
+        errors: [{ field: 'name1', code: 'KG.VALIDATION_VIOLATION' }],
+      },
+    ],
+    relations: [],
+  }
+  const issue = vm.graphIssues[0]
+  assert.equal(issue.mapIndex, 1)
+  await vm.locateMapping(issue)
+  assert.equal(vm.focusedField, `${second.localId}:name`)
+  assert.deepEqual(visited, [
+    ['scroll', second.localId],
+    ['focus', second.localId],
+  ])
+  await vm.selectMapping(2)
+  assert.equal(vm.selectedCanvasMapping, null)
+})
 
 function ontologyState() {
   const api = state()

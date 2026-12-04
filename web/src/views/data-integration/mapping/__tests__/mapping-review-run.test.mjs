@@ -61,7 +61,10 @@ const preview = freeze({
 const cleanPreview = freeze({ onto_version: 6, summary: {}, entities: [], relations: [] })
 const revision = freeze({ revision: 4, onto_version: 6 })
 const result = (id, graphId = null, status = 'PARTIAL') =>
-  freeze({ run: { id, status }, graph_revision: graphId === null ? null : { id: graphId } })
+  freeze({
+    run: { id, status },
+    graph_revision: graphId === null ? null : { id: graphId, run_id: id },
+  })
 function inputs(extra = {}) {
   return {
     mode: 'review',
@@ -348,6 +351,33 @@ test('test_frozen_run_display_inputs_and_navigation_events_keep_parent_ownership
   assert.equal(find(ctx.tree, (node) => hasClass(node, 'run-result')).length, 0)
 })
 
+test('failed run distinguishes a retained graph from this run publication', async (t) => {
+  const events = []
+  const ctx = await mountedPanel(
+    t,
+    inputs({
+      mode: 'run',
+      isPublished: true,
+      publishedRevision: revision,
+      runResult: { run: { id: 42, status: 'FAILED' }, graph_revision: { id: 76, run_id: 41 } },
+      onViewGraph: (id) => events.push(id),
+    }),
+  )
+  assert.equal(button(ctx, 'page.graphBrowse'), undefined)
+  assert.ok(text(ctx.tree).includes(ctx.i18n.global.t('dataAccess.mapping.noGraphRevision')))
+  assert.ok(
+    text(ctx.tree).includes(
+      ctx.i18n.global.t('dataAccess.mapping.retainedResult', { run: 41, graph: 76 }),
+    ),
+  )
+  await click(button(ctx, 'dataAccess.mapping.viewRetainedResult'))
+  assert.deepEqual(events, [76])
+  await ctx.update({ runResult: result(43, 77, 'SUCCESS') })
+  assert.equal(button(ctx, 'dataAccess.mapping.viewRetainedResult'), undefined)
+  await click(button(ctx, 'page.graphBrowse'))
+  assert.deepEqual(events, [76, 77])
+})
+
 test('test_parent_run_command_and_routes_use_current_ids_and_preserve_return_context', async (t) => {
   const calls = []
   const mapping = {
@@ -405,7 +435,7 @@ test('test_parent_run_command_and_routes_use_current_ids_and_preserve_return_con
     ],
   })
   const kbReturn = '/data-integration?source=2'
-  await router.push({ path: '/', query: { kbReturn } })
+  await router.push({ path: '/', query: { mapping: '1', datasource: '2', step: '5', kbReturn } })
   const ctx = await mount(t, { render: () => h(RouterView) }, {}, [pinia, router])
   await settle()
   await click(button(ctx, 'dataAccess.mapping.startRun'))
@@ -417,7 +447,7 @@ test('test_parent_run_command_and_routes_use_current_ids_and_preserve_return_con
   await settle()
   assert.equal(router.currentRoute.value.name, 'extraction-runs')
   assert.deepEqual(router.currentRoute.value.query, { run: '42', kbReturn })
-  await router.push({ path: '/', query: { kbReturn } })
+  await router.push({ path: '/', query: { mapping: '1', datasource: '2', step: '5', kbReturn } })
   await settle()
   await click(button(ctx, 'page.graphBrowse'))
   await settle()

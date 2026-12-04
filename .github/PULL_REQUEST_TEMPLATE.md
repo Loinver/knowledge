@@ -1,52 +1,44 @@
-## Summary
+<!-- 请用中文填写 PR 正文；命令、路径、标识符和必要的专有名词保留原文。 -->
 
-Describe the changed behavior and why. Identify affected features, routes,
-source paths and any linked issue. Use the [documentation hub](../docs/README.md)
-to locate existing references; the current tree has no feature registry.
+## 变更说明
 
-## Type of change
+说明改了什么、为什么修改，列出受影响的功能、路由、源码路径及关联 issue。
+通过[文档中心](../docs/README.md)定位已有资料；当前仓库没有独立功能登记表。
 
-- [ ] feat New feature
-- [ ] fix Bug fix
-- [ ] refactor Code restructuring, no behavior change
-- [ ] perf Performance improvement
-- [ ] docs Documentation only
-- [ ] ci CI / tooling
-- [ ] test Test additions or fixes
-- [ ] chore Build / deps / housekeeping
+## 变更类型
 
-## Checklist
+- [ ] feat 新功能
+- [ ] fix 缺陷修复
+- [ ] refactor 代码重构，不改变行为
+- [ ] perf 性能优化
+- [ ] docs 仅文档变更
+- [ ] ci CI / 工具链
+- [ ] test 新增或修复测试
+- [ ] chore 构建 / 依赖 / 日常维护
 
-- [ ] Relevant validation passed; business changes include `make lint` and `make test`. For documentation/tooling-only work, record the scoped checks required by the documentation policy.
-- [ ] Frontend text goes through vue-i18n; new keys exist in **both**
-      `web/src/locales/zh-CN.json` and `web/src/locales/en-US.json` with
-      identical key sets.
-- [ ] Backend returns error codes and enums, not Chinese sentences; any new
-      status code has a matching frontend i18n entry.
-- [ ] No national-standard text (GB/T 48000.3—2026 verbatim) committed; only
-      clause numbers with self-authored descriptions.
-- [ ] No `demo/`, `.workbuddy/`, `node_modules/`, `.venv/`, `dist/` files
-      staged.
-- [ ] Dependencies, if added, are MIT / BSD / Apache-2.0 / ISC / PSF; the
-      license is recorded in NOTICE and the PR description.
+## 自检清单
 
-## Verification
+- [ ] 相关验证已通过；业务改动包含 `make lint` 和 `make test`。仅文档或工具类任务按文档同步规范记录对应范围的检查。
+- [ ] 前端文案通过 vue-i18n 管理；新增键已同时加入 `web/src/locales/zh-CN.json` 和 `web/src/locales/en-US.json`，两份键集合一致。
+- [ ] 后端返回错误码与枚举，不返回中文句子；新增状态码已配置对应的前端 i18n 条目。
+- [ ] 未提交国家标准原文（GB/T 48000.3—2026）；仅引用条款编号并使用自行撰写的说明。
+- [ ] 未暂存 `demo/`、`.workbuddy/`、`node_modules/`、`.venv/`、`dist/` 下的文件。
+- [ ] 如新增依赖，其许可属于 MIT / BSD / Apache-2.0 / ISC / PSF，且已在 NOTICE 和 PR 正文中记录。
 
-Describe how the change was verified (unit / integration / e2e). For
-extraction / graph changes, confirm idempotency and failure-protection
-assertions still hold. If a smaller-than-full verification was used, note its
-coverage.
+## 验证结果
 
-## Documentation impact
+说明实际执行的验证（单元测试 / 集成测试 / E2E）。涉及抽取或图谱的变更，
+确认幂等性与失败保护断言仍成立。若采用定向验证，说明覆盖范围；未执行项如实标注。
 
-Follow the [documentation policy](../.agents/conventions/documentation.md).
+## 文档影响
 
-- Affected features, source paths and behavior (stable IDs if a registry exists):
-- Updated user/product/operations/development documents:
-- If no update is needed, concrete reason:
-- `pnpm run check:docs` / `pnpm run check:docs:staged` results and any remaining manual review:
+遵循[文档同步规范](../.agents/conventions/documentation.md)。
 
-## License
+- 受影响的功能、源码路径与行为（存在功能登记表时附稳定编号）：
+- 已更新的用户 / 产品 / 运维 / 开发文档：
+- 如无需更新文档，具体原因：
+- `pnpm run check:docs` / `pnpm run check:docs:staged` 的结果及剩余人工核对项：
 
-By submitting this PR, you agree that your contribution is licensed under the
-project's MIT license.
+## 许可
+
+提交此 PR 即表示你同意按本项目的 MIT 许可证授权你的贡献。

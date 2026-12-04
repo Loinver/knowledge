@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 
 import type { AuthUser, LoginInput, RegisterInput } from '@/api/auth'
 import { authApi } from '@/api/auth'
@@ -11,9 +11,13 @@ import {
   getBrowserSessionState,
   getSessionGeneration,
   hasSession,
+  invalidateTokens,
   storeTokens,
   subscribeTokens,
 } from '@/api/tokens'
+import { confirmDraftDiscard } from '@/composables/draftRegistry'
+
+export type IdentityResult = 'authenticated' | 'unauthenticated' | 'unavailable' | 'stale'
 
 /**
  * 登录态。
@@ -25,7 +29,10 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref<AuthUser | null>(null)
   const loading = ref(false)
   const sessionError = ref('')
-  let initialization: Promise<void> | undefined
+  const identityError = shallowRef<unknown>(null)
+  const identityState = ref<IdentityResult>('unauthenticated')
+  let identityRequest = 0
+  let initialization: Promise<IdentityResult> | undefined
 
   // token 存在 localStorage 里、不是响应式数据；用 epoch 承接订阅通知，
   // 使 isAuthenticated 在 token 被写入或清空后重新求值。
@@ -37,8 +44,11 @@ export const useAuthStore = defineStore('auth', () => {
     subscribeTokens(() => {
       const generation = getSessionGeneration()
       if (!hasSession() || identityGeneration !== generation) {
+        identityRequest++
         user.value = null
         loading.value = false
+        identityError.value = null
+        identityState.value = 'unauthenticated'
       }
       identityGeneration = generation
       tokenEpoch.value += 1
@@ -66,36 +76,63 @@ export const useAuthStore = defineStore('auth', () => {
   )
   const initial = computed(() => displayName.value.slice(0, 1).toUpperCase())
 
-  async function loadMe(): Promise<void> {
+  async function loadMe(): Promise<IdentityResult> {
     const generation = getSessionGeneration()
+    const request = ++identityRequest
+    const owns = () => request === identityRequest && generation === getSessionGeneration()
     if (BROWSER_SESSION_ENABLED && getBrowserSessionState()?.state === 'signed-out') {
       user.value = null
       sessionError.value = ''
-      return
+      identityState.value = 'unauthenticated'
+      return 'unauthenticated'
     }
     if (!BROWSER_SESSION_ENABLED && !getAccessToken()) {
       user.value = null
-      return
+      identityState.value = 'unauthenticated'
+      return 'unauthenticated'
     }
+    let requestedAccess: string | null = null
     try {
       if (BROWSER_SESSION_ENABLED && !getAccessToken()) await authApi.restoreBrowserSession()
+      requestedAccess = getAccessToken(generation)
       const next = await authApi.me(generation)
-      if (generation === getSessionGeneration() && hasSession()) user.value = next
-      if (generation === getSessionGeneration()) sessionError.value = ''
+      if (!owns()) return 'stale'
+      if (!hasSession()) return 'unauthenticated'
+      user.value = next
+      sessionError.value = ''
+      identityError.value = null
+      identityState.value = 'authenticated'
+      return 'authenticated'
     } catch (err) {
+      if (!owns())
+        return generation === getSessionGeneration() && !hasSession() ? 'unauthenticated' : 'stale'
       const status = (err as { status?: number } | undefined)?.status
+      if (
+        (status === 401 || status === 403) &&
+        requestedAccess &&
+        hasSession() &&
+        requestedAccess !== getAccessToken(generation)
+      )
+        return 'stale'
       // 401/403 才认定会话失效；5xx 或网络抖动不能把后端故障当成登出，
       // 保留现有登录态（isAuthenticated 还会看 token）。
-      if (generation === getSessionGeneration() && (status === 401 || status === 403)) {
+      if (status === 401 || status === 403) {
         user.value = null
+        invalidateTokens(generation, requestedAccess)
       }
       if (BROWSER_SESSION_ENABLED && generation === getSessionGeneration() && !hasSession())
         sessionError.value = sessionUnsupported.value || 'BROWSER_SESSION.RELOGIN_REQUIRED'
+      identityError.value = err
+      identityState.value =
+        status === 401 || status === 403 || sessionUnsupported.value
+          ? 'unauthenticated'
+          : 'unavailable'
+      return identityState.value
     }
   }
 
-  function initialize(): Promise<void> {
-    if (!BROWSER_SESSION_ENABLED) return Promise.resolve()
+  function initialize(): Promise<IdentityResult> {
+    if (!BROWSER_SESSION_ENABLED) return Promise.resolve(identityState.value)
     initialization ??= loadMe()
     return initialization
   }
@@ -132,7 +169,8 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function logout(): Promise<void> {
+  async function logout(confirmDiscard?: () => boolean): Promise<boolean> {
+    if (!confirmDraftDiscard(confirmDiscard)) return false
     const request = authApi.logout()
     if (!BROWSER_SESSION_ENABLED) clearTokens()
     const generation = getSessionGeneration()
@@ -146,6 +184,7 @@ export const useAuthStore = defineStore('auth', () => {
     } finally {
       if (generation === getSessionGeneration()) loading.value = false
     }
+    return true
   }
 
   async function recoverBrowserSession(): Promise<void> {
@@ -167,7 +206,10 @@ export const useAuthStore = defineStore('auth', () => {
   function setUser(next: AuthUser | null, generation: string): boolean {
     if (generation !== getSessionGeneration() || !hasSession()) return false
     if (next && user.value && next.id !== user.value.id) return false
+    identityRequest++
     user.value = next
+    identityState.value = next ? 'authenticated' : 'unauthenticated'
+    identityError.value = null
     return true
   }
 
@@ -175,6 +217,8 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     loading,
     sessionError,
+    identityError,
+    identityState,
     sessionUnsupported,
     sessionRecoveryRequired,
     isAuthenticated,

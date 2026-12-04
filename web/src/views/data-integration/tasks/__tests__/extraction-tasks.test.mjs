@@ -16,7 +16,7 @@ import { load as loadReal } from '../../../semantic-assets/relation-types/__test
 
 const entry = 'views/data-integration/tasks/ExtractionTasksPage.vue'
 const expose =
-  'tasks,page,total,pageSize,loading,initialized,taskError,notice,canPrevious,canNext,previousPage,nextPage,loadTasks,loadOptions,optionLoading,openCreate,showCreate,createVisible,createSession,formModel,rules,formRef,selectedMappingId,selectedDatasourceId,publishedRevisionId,namespace,incremental,runAfter,chooseMapping,revisionLoading,createTask,createError,creating,validating,canCreate,cancelTask,cancellingId,cancellationRequested,auth,locale,progressText'
+  'tasks,page,total,pageSize,loading,initialized,taskError,notice,canPrevious,canNext,previousPage,nextPage,loadTasks,loadOptions,optionLoading,openCreate,showCreate,createVisible,createSession,formModel,rules,formRef,selectedMappingId,selectedDatasourceId,publishedRevisionId,namespace,incremental,runAfter,chooseMapping,revisionLoading,createTask,createError,creating,validating,canCreate,cancelTask,cancellingId,cancellationRequested,auth,locale,progressText,inspectTask,inspectedTask,showCanvas'
 const task = (id = 1, extra = {}) => ({
   id,
   mapping_revision_id: 101,
@@ -123,6 +123,24 @@ async function ready(view) {
   view.vm.formRef = { validate: async () => {}, restoreValidation() {} }
   await settle()
 }
+
+test('an inspected task keeps its live state when it leaves the current result page', async (t) => {
+  const calls = []
+  const view = await setup(t, {
+    extraction: {
+      getTask: async (id) => {
+        calls.push(id)
+        return task(id, { status: 'SUCCESS', run_id: 9 })
+      },
+    },
+  })
+  view.vm.inspectTask(task(2, { status: 'RUNNING', run_id: 9 }))
+  await view.vm.loadTasks()
+  assert.deepEqual(calls, [2])
+  assert.equal(view.vm.inspectedTask.status, 'SUCCESS')
+  await view.vm.loadTasks()
+  assert.deepEqual(calls, [2])
+})
 
 async function attachRealForm(t, view) {
   const rules = reactive({ ...view.vm.rules })

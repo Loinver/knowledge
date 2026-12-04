@@ -738,6 +738,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/mappings/revisions/{revision_id}/graph-context': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Frozen Graph Context */
+    get: operations['frozen_graph_context_api_v1_mappings_revisions__revision_id__graph_context_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/mappings/revisions/{revision_id}': {
     parameters: {
       query?: never
@@ -1571,6 +1588,23 @@ export interface paths {
     }
     /** Get One Run */
     get: operations['get_one_run_api_v1_extraction_runs__run_id__get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/extraction/runs/{run_id}/type-statistics': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Run Type Statistics */
+    get: operations['get_run_type_statistics_api_v1_extraction_runs__run_id__type_statistics_get']
     put?: never
     post?: never
     delete?: never
@@ -4182,6 +4216,23 @@ export interface components {
       /** @description 业务数据；无数据时为 null */
       data?: components['schemas']['KnowledgeTaskPage'] | null
     }
+    /** ApiResponse[MappingGraphContext] */
+    ApiResponse_MappingGraphContext_: {
+      /**
+       * Code
+       * @description 业务状态码，成功固定为 KG.OK
+       * @default KG.OK
+       */
+      code: string
+      /**
+       * Message
+       * @description 兜底英文消息，界面一律按 code 走 i18n
+       * @default OK
+       */
+      message: string
+      /** @description 业务数据；无数据时为 null */
+      data?: components['schemas']['MappingGraphContext'] | null
+    }
     /** ApiResponse[MappingOut] */
     ApiResponse_MappingOut_: {
       /**
@@ -4745,6 +4796,23 @@ export interface components {
       message: string
       /** @description 业务数据；无数据时为 null */
       data?: components['schemas']['RunStartResponse'] | null
+    }
+    /** ApiResponse[RunTypeStatistics] */
+    ApiResponse_RunTypeStatistics_: {
+      /**
+       * Code
+       * @description 业务状态码，成功固定为 KG.OK
+       * @default KG.OK
+       */
+      code: string
+      /**
+       * Message
+       * @description 兜底英文消息，界面一律按 code 走 i18n
+       * @default OK
+       */
+      message: string
+      /** @description 业务数据；无数据时为 null */
+      data?: components['schemas']['RunTypeStatistics'] | null
     }
     /** ApiResponse[SemanticViewFieldsOut] */
     ApiResponse_SemanticViewFieldsOut_: {
@@ -8280,6 +8348,41 @@ export interface components {
       ontology_id: number
       draft?: components['schemas']['MappingRevisionCreate'] | null
     }
+    /** MappingGraphContext */
+    MappingGraphContext: {
+      /** Ontology Id */
+      ontology_id: number
+      /** Ontology Revision */
+      ontology_revision: number | null
+      /** Frozen */
+      frozen: boolean
+      /** Types */
+      types: components['schemas']['MappingGraphType'][]
+    }
+    /** MappingGraphType */
+    MappingGraphType: {
+      /** Id */
+      id: number
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'ENTITY' | 'RELATION'
+      /** Name */
+      name: string
+      /** Iri */
+      iri: string
+      /** Label I18N */
+      label_i18n: {
+        [key: string]: string
+      } | null
+      /** Source Iri */
+      source_iri?: string | null
+      /** Target Iri */
+      target_iri?: string | null
+      /** Properties */
+      properties?: string[]
+    }
     /** MappingOut */
     MappingOut: {
       /** Id */
@@ -9416,7 +9519,7 @@ export interface components {
     }
     /**
      * ReferenceItem
-     * @description 反向引用：该表被哪些映射引用。
+     * @description 可复用映射的候选引用，不代表已绑定当前数据源。
      */
     ReferenceItem: {
       /** Mapping Id */
@@ -9425,6 +9528,15 @@ export interface components {
       mapping_name: string
       /** Role */
       role: string
+      /** Revisions */
+      revisions?: number[]
+      /** Schemas */
+      schemas?: string[]
+      /**
+       * Schema Unknown
+       * @default false
+       */
+      schema_unknown: boolean
     }
     /** RefreshRequest */
     RefreshRequest: {
@@ -10009,6 +10121,54 @@ export interface components {
       run: components['schemas']['ExtractionRunOut']
       graph_revision: components['schemas']['GraphRevisionOut'] | null
     }
+    /** RunTypeCount */
+    RunTypeCount: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'ENTITY' | 'RELATION'
+      /** Type Iri */
+      type_iri: string
+      /** Type Name */
+      type_name?: string | null
+      /** Count */
+      count: number
+    }
+    /** RunTypeStatistics */
+    RunTypeStatistics: {
+      /** Run Id */
+      run_id: number
+      /** Graph Revision Id */
+      graph_revision_id?: number | null
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'AVAILABLE' | 'UNAVAILABLE' | 'NOT_RUN'
+      /**
+       * Result Kind
+       * @default NONE
+       * @enum {string}
+       */
+      result_kind: 'PUBLISHED' | 'CANDIDATE' | 'NONE'
+      /**
+       * No Op
+       * @default false
+       */
+      no_op: boolean
+      /**
+       * Types
+       * @default []
+       */
+      types: components['schemas']['RunTypeCount'][]
+      /** Entity Total */
+      entity_total?: number | null
+      /** Relation Total */
+      relation_total?: number | null
+      /** Derived Total */
+      derived_total?: number | null
+    }
     /** SaveDraftRequest */
     SaveDraftRequest: {
       draft: components['schemas']['MappingRevisionCreate']
@@ -10228,6 +10388,14 @@ export interface components {
       table: string
       /** References */
       references: components['schemas']['ReferenceItem'][]
+      /** Schema */
+      schema?: string | null
+      /**
+       * Scope
+       * @default CANDIDATE_ACROSS_DATASOURCES
+       * @constant
+       */
+      scope: 'CANDIDATE_ACROSS_DATASOURCES'
     }
     /** TaskCreateRequest */
     TaskCreateRequest: {
@@ -12778,6 +12946,37 @@ export interface operations {
       }
     }
   }
+  frozen_graph_context_api_v1_mappings_revisions__revision_id__graph_context_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        revision_id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiResponse_MappingGraphContext_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   frozen_revision_api_v1_mappings_revisions__revision_id__get: {
     parameters: {
       query?: never
@@ -13235,7 +13434,9 @@ export interface operations {
   }
   table_refs_api_v1_datasources_metadata_tables__table_name__references_get: {
     parameters: {
-      query?: never
+      query?: {
+        schema?: string | null
+      }
       header?: never
       path: {
         table_name: string
@@ -13586,7 +13787,9 @@ export interface operations {
   publish_type_api_v1_entity_types__type_id__publish_post: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        'If-Edit-Match'?: number | null
+      }
       path: {
         type_id: number
       }
@@ -14220,7 +14423,9 @@ export interface operations {
   publish_relation_api_v1_relations__relation_id__publish_post: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        'If-Edit-Match'?: number | null
+      }
       path: {
         relation_id: number
       }
@@ -14718,6 +14923,37 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ApiResponse_ExtractionRunOut_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  get_run_type_statistics_api_v1_extraction_runs__run_id__type_statistics_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        run_id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiResponse_RunTypeStatistics_']
         }
       }
       /** @description Validation Error */

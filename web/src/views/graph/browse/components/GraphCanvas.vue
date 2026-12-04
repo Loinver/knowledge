@@ -39,6 +39,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   select: [iri: string]
+  selectType: [iri: string]
   selectEdge: [edge: GraphEdge, aggregate: boolean]
   selectedEdgeUpdated: [edge: GraphEdge | null, aggregate: boolean]
 }>()
@@ -347,7 +348,8 @@ onBeforeUnmount(() => finishDrag(undefined, true))
 function selectNode(iri: string) {
   // At overview zoom, bring the selection into readable view instead of inflating it over neighbours.
   if (camera.value.scale < 0.8) focus(iri)
-  emit('select', iri)
+  if (aggregate.value) emit('selectType', iri)
+  else emit('select', iri)
 }
 function onNodeClick(event: MouseEvent, iri: string) {
   if (event.detail === 0 && !suppressClick) selectNode(iri)

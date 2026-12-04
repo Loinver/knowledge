@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
 from app.api.v1.asset_audit_context import audit_asset, audit_created
 from app.api.v1.governance_common import governance_session
 from app.domain.iri_service import rename_resource
 from app.domain.resource_lifecycle import delete_resource, unpublish_resource
+from app.domain.status_service import publish_resource
 from app.domain.type_service import (
     create_entity_type,
     entity_type_metrics,
@@ -20,7 +21,6 @@ from app.domain.type_service import (
     get_parent_ids,
     get_prop_detail,
     list_entity_types,
-    publish_entity_type,
     update_entity_type,
 )
 from app.models.asset_audit import AssetAuditAction, AssetType
@@ -218,10 +218,12 @@ def rename_type(
 @router.post("/{type_id}/publish", response_model=ApiResponse[RevisionOut])
 @audit_asset(AssetAuditAction.PUBLISH, AssetType.ENTITY_TYPE, "type_id")
 def publish_type(
-    type_id: int, session: Session = Depends(governance_session)
+    type_id: int,
+    session: Session = Depends(governance_session),
+    if_edit_match: int | None = Header(default=None, ge=0, alias="If-Edit-Match"),
 ) -> RevisionOut:
     resource = get_entity_type(session, type_id)
-    revision = publish_entity_type(session, resource)
+    revision = publish_resource(session, resource, if_edit_match=if_edit_match).revision
     session.commit()
     return RevisionOut(revision=revision, checksum="")
 

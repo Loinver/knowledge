@@ -59,6 +59,10 @@ const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const appliedQuery = ref(searchQuery.value)
 const showCreate = ref(false)
 const namespaces = ref<Namespace[]>([])
+const namespacesLoading = ref(true)
+const namespacesLoaded = ref(false)
+const namespacesError = ref('')
+let namespacesController: AbortController | undefined
 const domains = ref<DomainBrief[]>([])
 const domainsError = ref('')
 const domainsLoading = ref(false)
@@ -107,6 +111,7 @@ const listKey = computed(() => JSON.stringify(listParams.value))
 onUnmounted(() => {
   pageController.abort()
   listController?.abort()
+  namespacesController?.abort()
 })
 watch(
   [appliedQuery, statusFilter, violationOnly, domainFilter],
@@ -389,6 +394,10 @@ const showNamespaceCreate = ref(false)
 
 /** 就地登记的命名空间直接选中，空库也能在一个抽屉里完成第一个类型的创建。 */
 function onNamespaceCreated(ns: Namespace) {
+  namespacesController?.abort()
+  namespacesLoading.value = false
+  namespacesLoaded.value = true
+  namespacesError.value = ''
   namespaces.value = [...namespaces.value, ns]
   formData.value.namespace_id = ns.id
   // 程序赋值不会触发字段校验；只重校这一项，清掉此前残留的「必填」提示。
@@ -488,16 +497,30 @@ async function loadDomains() {
 }
 
 async function loadNamespaces() {
+  if (pageController.signal.aborted) return
+  namespacesController?.abort()
+  const controller = new AbortController()
+  namespacesController = controller
+  namespacesLoading.value = true
+  namespacesError.value = ''
   try {
-    const next = await namespacesApi.list(pageController.signal)
-    if (!pageController.signal.aborted) namespaces.value = next
-  } catch {
-    if (!pageController.signal.aborted) namespaces.value = []
+    const next = await namespacesApi.list(controller.signal)
+    if (!pageController.signal.aborted && !controller.signal.aborted) {
+      namespaces.value = next
+      namespacesLoaded.value = true
+    }
+  } catch (cause) {
+    if (!pageController.signal.aborted && !controller.signal.aborted)
+      namespacesError.value = toMessage(cause)
+  } finally {
+    if (!pageController.signal.aborted && !controller.signal.aborted)
+      namespacesLoading.value = false
   }
 }
 
 async function handleCreate() {
   if (!canWrite.value || creating.value || !showCreate.value) return
+  if (namespacesLoading.value || namespacesError.value || !namespacesLoaded.value) return
   const draft = { ...formData.value }
   const result = await createRun(async (signal) => {
     await formRef.value?.validate()
@@ -717,14 +740,23 @@ const createVisible = useDraftGuard(showCreate, () => formData.value)
                 <UiSelect
                   v-model:value="formData.namespace_id"
                   :options="nsOptions"
+                  :loading="namespacesLoading"
+                  :disabled="namespacesLoading || !!namespacesError"
                   :aria-label="t('common.namespace')"
                 />
-                <UiButton @click="showNamespaceCreate = true">{{
-                  t('namespace.createShort')
-                }}</UiButton>
+                <UiButton
+                  :disabled="namespacesLoading || !!namespacesError"
+                  @click="showNamespaceCreate = true"
+                  >{{ t('namespace.createShort') }}</UiButton
+                >
               </div>
             </FormField>
-            <UiAlert v-if="!namespaces.length" type="info" class="ns-hint">
+            <p v-if="namespacesLoading" role="status">{{ t('common.loading') }}</p>
+            <UiAlert v-else-if="namespacesError" type="error" class="ns-hint">
+              {{ namespacesError }}
+              <UiButton @click="loadNamespaces">{{ t('ui.retry') }}</UiButton>
+            </UiAlert>
+            <UiAlert v-else-if="namespacesLoaded && !namespaces.length" type="info" class="ns-hint">
               {{ t('namespace.emptyHint') }}
             </UiAlert>
           </FormSection>

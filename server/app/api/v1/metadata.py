@@ -78,10 +78,13 @@ def get_snap(
     response_model=ApiResponse[TableReferenceResponse],
 )
 def table_refs(
-    table_name: str, session: Session = Depends(get_session)
+    table_name: str,
+    session: Session = Depends(get_session),
+    schema_name: str | None = Query(default=None, alias="schema", min_length=1),
 ) -> TableReferenceResponse:
-    refs = find_table_references(session, table_name)
+    refs = find_table_references(session, table_name, schema_name)
     return TableReferenceResponse(
         table=table_name,
+        schema=schema_name,
         references=[ReferenceItem(**r) for r in refs],
     )

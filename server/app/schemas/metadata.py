@@ -7,6 +7,7 @@ catalog 只存结构，不含数据；凭据不出现在 catalog。
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -77,13 +78,18 @@ class MetadataSnapshotBrief(BaseModel):
 
 
 class ReferenceItem(BaseModel):
-    """反向引用：该表被哪些映射引用。"""
+    """可复用映射的候选引用，不代表已绑定当前数据源。"""
 
     mapping_id: int
     mapping_name: str
     role: str  # entity / relation
+    revisions: list[int] = Field(default_factory=list)
+    schemas: list[str] = Field(default_factory=list)
+    schema_unknown: bool = False
 
 
 class TableReferenceResponse(BaseModel):
     table: str
     references: list[ReferenceItem]
+    db_schema: str | None = Field(default=None, alias="schema")
+    scope: Literal["CANDIDATE_ACROSS_DATASOURCES"] = "CANDIDATE_ACROSS_DATASOURCES"

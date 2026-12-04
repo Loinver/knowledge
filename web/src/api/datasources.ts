@@ -72,12 +72,13 @@ export const metadataApi = {
       .then((r) => r.data),
   capture: (id: number) =>
     http.post<MetadataSnapshot>(`/datasources/${id}/metadata/capture`).then((r) => r.data),
-  references: (table: string, signal?: AbortSignal) =>
+  references: (table: string, signal?: AbortSignal, schema?: string) =>
     http
       .get<TableReferences>(
         `/datasources/metadata/tables/${encodeURIComponent(table)}/references`,
         {
           signal,
+          params: { schema },
         },
       )
       .then((r) => r.data),

@@ -3,7 +3,8 @@ import { FocusScope } from 'reka-ui'
 import type { ComponentPublicInstance } from 'vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import type { LocationQuery } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 
 import type { DomainBrief, DomainMember } from '@/api/domains'
 import { domainsApi } from '@/api/domains'
@@ -17,6 +18,7 @@ import { ontologyApi } from '@/api/ontology'
 import type { ModelingApplication } from '@/api/ontology-modeling'
 import type { RelationTypeBrief, RelationTypeDetail } from '@/api/relations'
 import { relationsApi } from '@/api/relations'
+import { getSessionGeneration, hasSession } from '@/api/tokens'
 import type { ValidationReport, ValidationResultItem } from '@/api/validation'
 import { validationApi } from '@/api/validation'
 import { FormActions, FormContainer, FormField } from '@/components/business'
@@ -35,6 +37,7 @@ import {
   useMessage,
 } from '@/components/ui'
 import type { FormInst, FormRules } from '@/components/ui/formTypes'
+import { registerDraft } from '@/composables/draftRegistry'
 import { useApiError } from '@/composables/useApiError'
 import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
 import { useAuthStore } from '@/stores/auth'
@@ -98,13 +101,15 @@ watch(poolOpen, (open) => {
 const previousCamera = ref<{ x: number; y: number; scale: number } | null>(null)
 const savedPositions = ref<CanvasPositions>({})
 const layoutDirty = ref(false)
+const modelingEditor = ref<InstanceType<typeof AiModeling> | null>(null)
+const modelingDirty = computed(() => showModeling.value && !!modelingEditor.value?.dirty)
 const showDiscard = ref(false)
 let discardAnswer: ((answer: boolean) => void) | undefined
 let discardPromise: Promise<boolean> | undefined
 
 function confirmDiscard(): Promise<boolean> {
   if (discardPromise) return discardPromise
-  if (!layoutDirty.value && !createDirty.value && !rulesDirty.value) return Promise.resolve(true)
+  if (!hasUnsavedDraft()) return Promise.resolve(true)
   showDiscard.value = true
   discardPromise = new Promise((resolve) => {
     discardAnswer = resolve
@@ -637,7 +642,7 @@ let workingView: {
 } | null = null
 async function changeRevision(version: number) {
   const context = selection
-  if (!context || !detail.value || saving.value || working.value) return
+  if (!context || !detail.value || draftBusy()) return
   validationGeneration++
   validating.value = false
   validationReport.value = null
@@ -778,12 +783,14 @@ async function loadCatalog(preserveSelection?: OntologySelection) {
     )
     ontologies.value = ontologyList
     catalogLoading.value = false
-    const id = ontologyList.find((item) => item.id === ontologyId.value)?.id ?? ontologyList[0]?.id
     if (preserveSelection) {
       if (isCurrentSelection(preserveSelection)) await loadOntology(preserveSelection, true)
       return
     }
-    await selectOntology(id ?? null)
+    if (!(await confirmDiscard()) || !alive || controller.signal.aborted) return
+    await applyRouteOntology(route.query)
+    if (!Object.hasOwn(route.query, 'ontology') && ontologyId.value !== null)
+      await router.replace({ query: { ...route.query, ontology: String(ontologyId.value) } })
   } catch (err) {
     if (alive && !controller.signal.aborted) catalogError.value = toMessage(err)
   } finally {
@@ -809,9 +816,60 @@ function ensurePositions() {
   positions.value = next
 }
 
+let selectionLoad: Promise<boolean> = Promise.resolve(false)
+let acceptedNavigation: { from: string; ontology: string } | undefined
+function routeOntology(query: LocationQuery): number | null {
+  if (!Object.hasOwn(query, 'ontology')) return ontologies.value[0]?.id ?? null
+  const value = query.ontology
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null
+  const id = Number(value)
+  return Number.isSafeInteger(id) && ontologies.value.some((item) => item.id === id) ? id : null
+}
+async function applyRouteOntology(query: LocationQuery) {
+  const id = routeOntology(query)
+  const loaded = await applyOntology(id)
+  if (alive && ontologyId.value === null && id === null && Object.hasOwn(query, 'ontology'))
+    loadError.value = t('assetsUx.ontologyUnavailable')
+  return loaded
+}
 async function selectOntology(id: number | null) {
   if (!alive || catalogLoading.value || catalogError.value) return false
-  if (!(await confirmDiscard())) return false
+  if (objectSwitchBusy()) return false
+  const target = id === null ? '' : String(id)
+  if (route.query.ontology === target) {
+    if (!(await confirmDiscard()) || !alive) return false
+    return applyRouteOntology(route.query)
+  }
+  const from = route.fullPath
+  if (!(await confirmDiscard()) || !alive || route.fullPath !== from) return false
+  const accepted = { from, ontology: target }
+  acceptedNavigation = accepted
+  try {
+    const failure = await router.push({ query: { ...route.query, ontology: target } })
+    return failure ? false : selectionLoad
+  } finally {
+    if (acceptedNavigation === accepted) acceptedNavigation = undefined
+  }
+}
+onBeforeRouteUpdate(async (to, from) => {
+  if (JSON.stringify(to.query.ontology) === JSON.stringify(from.query.ontology)) return true
+  if (objectSwitchBusy()) return false
+  if (
+    acceptedNavigation?.from === from.fullPath &&
+    acceptedNavigation.ontology === to.query.ontology
+  )
+    return true
+  return confirmDiscard()
+})
+watch(
+  () => route.query.ontology,
+  () => {
+    if (!alive || catalogLoading.value || catalogError.value) return
+    if (routeOntology(route.query) === ontologyId.value && detail.value) return
+    selectionLoad = applyRouteOntology(route.query)
+  },
+)
+async function applyOntology(id: number | null) {
   history.reset()
   workingView = null
   layoutDirty.value = false
@@ -1664,14 +1722,69 @@ async function closeRules() {
   selectedRules.value = [...savedRules.value]
   showRules.value = false
 }
+async function closeModeling() {
+  if (modelingEditor.value?.busy) return
+  if (!(await confirmDiscard())) return
+  showModeling.value = false
+}
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (!layoutDirty.value && !createDirty.value && !rulesDirty.value) return
+  if (!hasUnsavedDraft() && !draftBusy()) return
   event.preventDefault()
   event.returnValue = ''
 }
 onBeforeRouteLeave(async () => {
-  if (saving.value || working.value || createLoading.value) return false
+  if (draftBusy()) return false
   return confirmDiscard()
+})
+const draftSession = hasSession() ? getSessionGeneration() : undefined
+const ownsDraftSession = () =>
+  !draftSession || (hasSession() && draftSession === getSessionGeneration())
+const draftFingerprint = () =>
+  JSON.stringify([
+    ontologyId.value,
+    layoutDirty.value && positions.value,
+    createDirty.value && createModel.value,
+    rulesDirty.value && selectedRules.value,
+    modelingDirty.value && modelingEditor.value?.draftSnapshot,
+  ])
+let acknowledgedDraft: string | undefined
+function hasUnsavedDraft() {
+  return (
+    ownsDraftSession() &&
+    (layoutDirty.value || createDirty.value || rulesDirty.value || modelingDirty.value) &&
+    acknowledgedDraft !== draftFingerprint()
+  )
+}
+function draftBusy() {
+  return (
+    ownsDraftSession() &&
+    (pendingWrites.size > 0 ||
+      saving.value ||
+      working.value ||
+      createLoading.value ||
+      createValidating.value ||
+      rulesValidating.value ||
+      !!modelingEditor.value?.busy)
+  )
+}
+function objectSwitchBusy() {
+  // Layout/ontology writes already capture their object and live in pendingWrites.
+  // Switching away is safe; returning to that object waits for its writes before reading.
+  return (
+    ownsDraftSession() &&
+    (createLoading.value ||
+      createValidating.value ||
+      rulesValidating.value ||
+      !!modelingEditor.value?.busy)
+  )
+}
+const unregisterDraft = registerDraft({
+  dirty: hasUnsavedDraft,
+  busy: draftBusy,
+  confirm: () => typeof window !== 'undefined' && window.confirm(t('ui.unsaved')),
+  acknowledge: () => {
+    acknowledgedDraft = draftFingerprint()
+  },
 })
 onMounted(() => {
   if (typeof window !== 'undefined') {
@@ -1680,13 +1793,11 @@ onMounted(() => {
     onViewportResize()
   }
 
-  // 支持从本体列表带 ?ontology=<id> 进来，直接定位到那一个本体
-  const requested = Number(route.query.ontology)
-  if (Number.isSafeInteger(requested) && requested > 0) ontologyId.value = requested
   void loadCatalog()
 })
 
 onBeforeUnmount(() => {
+  unregisterDraft()
   alive = false
   if (typeof window !== 'undefined') {
     window.removeEventListener('beforeunload', beforeUnload)
@@ -1805,6 +1916,9 @@ onBeforeUnmount(() => {
         {{ loadError || actionError }}
         <UiButton :loading="loading" @click="ontologyId !== null && selectOntology(ontologyId)">
           {{ t('graph.refresh') }}
+        </UiButton>
+        <UiButton v-if="ontologyId === null" @click="router.push('/ontology/ontologies')">
+          {{ t('assetsUx.returnOntologies') }}
         </UiButton>
       </UiAlert>
       <UiAlert v-if="saveError" type="error" role="alert">
@@ -2165,7 +2279,12 @@ onBeforeUnmount(() => {
         @negative-click="answerDiscard(false)"
         @close="answerDiscard(false)"
       />
-      <UiDrawer v-model:show="showModeling" width="min(860px, 100vw)" placement="right">
+      <UiDrawer
+        :show="showModeling"
+        width="min(860px, 100vw)"
+        placement="right"
+        @update:show="(open) => (open ? (showModeling = true) : closeModeling())"
+      >
         <UiDrawerContent :title="t('modeling.open')" closable>
           <AiModeling
             v-if="
@@ -2176,6 +2295,7 @@ onBeforeUnmount(() => {
               frozenRevision === null &&
               detail.status !== 'ARCHIVED'
             "
+            ref="modelingEditor"
             :ontology-id="ontologyId"
             :draft-id="detail.working_draft_id"
             :base-edit-revision="detail.edit_revision"

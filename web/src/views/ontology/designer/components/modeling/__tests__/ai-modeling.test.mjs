@@ -150,6 +150,57 @@ function authorize(state) {
   state.authorizeTransfer.value = true
 }
 
+test('exit dirty covers raw text, materials, namespace choices and notes without a candidate', async (t) => {
+  const { state } = await model(t)
+  assert.equal(state.localDirty.value, false)
+  state.text.value = 'Unsubmitted requirements'
+  assert.equal(state.localDirty.value, true)
+  state.text.value = ''
+  state.addExcerpt()
+  state.excerpts.value[0].text = 'Local reference material'
+  assert.equal(state.localDirty.value, true)
+  state.excerpts.value = []
+  state.namespaceIds.value = [1]
+  assert.equal(state.localDirty.value, true)
+  state.namespaceIds.value = []
+  state.editNote.value = 'An unsaved explanation'
+  assert.equal(state.localDirty.value, true)
+  state.editNote.value = ''
+  assert.equal(state.localDirty.value, false)
+})
+
+test('accepted generation and saved candidates become clean; later input remains dirty', async (t) => {
+  const { state } = await model(t)
+  authorize(state)
+  await state.generate()
+  assert.equal(state.localDirty.value, false)
+  state.editNote.value = 'Reviewed candidate'
+  state.candidateJson.value = pretty({
+    ...candidate(),
+    scope: { ...candidate().scope, assumptions_i18n: [{ 'en-US': 'New assumption' }] },
+  })
+  assert.equal(state.localDirty.value, true)
+  await state.saveCandidate()
+  assert.equal(state.localDirty.value, false)
+  state.text.value += ' Added after generation'
+  assert.equal(state.localDirty.value, true)
+})
+
+test('generation cannot acknowledge input edited in flight or untransferred material', async (t) => {
+  const pending = deferred()
+  const { state } = await model(t, { create: () => pending.promise })
+  authorize(state)
+  const generating = state.generate()
+  state.text.value = 'Changed while waiting'
+  pending.resolve(proposal('generated'))
+  await generating
+  assert.equal(state.localDirty.value, true)
+  state.addExcerpt()
+  state.excerpts.value[0].text = 'Not authorized for transfer'
+  await state.generate()
+  assert.equal(state.localDirty.value, true)
+})
+
 test('form validation blocks duplicate generation and cannot write after target or input changes', async (t) => {
   const pending = deferred()
   const calls = []

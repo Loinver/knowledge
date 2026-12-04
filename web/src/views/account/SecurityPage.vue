@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onBeforeRouteLeave, RouterLink } from 'vue-router'
+import { RouterLink } from 'vue-router'
 
 import { authApi } from '@/api/auth'
 import { BROWSER_SESSION_ENABLED, getSessionGeneration, storeTokens } from '@/api/tokens'
@@ -17,6 +17,7 @@ import {
   useMessage,
 } from '@/components/ui'
 import { useApiError } from '@/composables/useApiError'
+import { useDraftGuard } from '@/composables/useDraftGuard'
 import { useOwnedMutation } from '@/composables/useOwnedMutation'
 import { useAuthStore } from '@/stores/auth'
 
@@ -45,12 +46,12 @@ watch(
   },
   { flush: 'sync' },
 )
-onBeforeRouteLeave(
-  () =>
-    !auth.user ||
-    !Object.values(model.value).some(Boolean) ||
-    typeof window === 'undefined' ||
-    window.confirm(t('ui.unsaved')),
+useDraftGuard(
+  ref(true),
+  () => Object.values(model.value).some(Boolean),
+  () => !!auth.user,
+  () => auth.user?.id,
+  { busy: () => saving.value },
 )
 
 const rules = computed<FormRules>(() => ({

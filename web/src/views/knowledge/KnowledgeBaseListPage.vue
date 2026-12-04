@@ -34,6 +34,14 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const canWrite = computed(() => ['ADMIN', 'EDITOR'].includes(auth.user?.role ?? ''))
+const selectingForSearch = computed(() => route.query.intent === 'search')
+function baseDestination(base: KnowledgeBase, search = selectingForSearch.value) {
+  return {
+    name: search ? 'knowledge-base-search' : 'knowledge-base-detail',
+    params: { id: base.id },
+    query: { baseReturn: route.fullPath },
+  }
+}
 const showCreate = ref(false)
 const view = ref<'cards' | 'table'>('cards')
 const viewOptions = computed(() => [
@@ -84,7 +92,7 @@ function resetFilters() {
   })
 }
 function created(base: KnowledgeBase) {
-  void router.push({ name: 'knowledge-base-detail', params: { id: base.id } })
+  void router.push(baseDestination(base))
 }
 const date = (value: string) =>
   new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }).format(new Date(value))
@@ -96,11 +104,7 @@ const columns = computed<DataTableColumns<KnowledgeBase>>(() => [
     minWidth: 260,
     render: (item) =>
       h('div', { class: 'kb-name' }, [
-        h(
-          RouterLink,
-          { to: { name: 'knowledge-base-detail', params: { id: item.id } }, title: item.name },
-          () => item.name,
-        ),
+        h(RouterLink, { to: baseDestination(item), title: item.name }, () => item.name),
         h('div', { class: 'kb-muted kb-wrap' }, item.description),
       ]),
   },
@@ -137,9 +141,7 @@ const columns = computed<DataTableColumns<KnowledgeBase>>(() => [
     fixed: 'right',
     render: (item) =>
       h(RowActions<KnowledgeBase>, { row: item }, () =>
-        h(RouterLink, { to: { name: 'knowledge-base-search', params: { id: item.id } } }, () =>
-          t('kb.search'),
-        ),
+        h(RouterLink, { to: baseDestination(item, true) }, () => t('kb.search')),
       ),
   },
 ])
@@ -153,6 +155,9 @@ const columns = computed<DataTableColumns<KnowledgeBase>>(() => [
         }}</UiButton></template
       >
     </PageHeader>
+    <UiAlert v-if="selectingForSearch" type="info" role="status">{{
+      t('kb.selectForSearch')
+    }}</UiAlert>
     <div class="kb-access-note">
       <AppIcon name="book" :size="16" />
       <span>{{ t('kb.globalAccess') }}</span>
@@ -211,9 +216,7 @@ const columns = computed<DataTableColumns<KnowledgeBase>>(() => [
                 >
               </div>
               <h2>
-                <RouterLink :to="{ name: 'knowledge-base-detail', params: { id: base.id } }">{{
-                  base.name
-                }}</RouterLink>
+                <RouterLink :to="baseDestination(base)">{{ base.name }}</RouterLink>
               </h2>
               <p class="kb-collection-description kb-wrap">
                 {{ base.description || t('common.noneValue') }}
@@ -238,7 +241,7 @@ const columns = computed<DataTableColumns<KnowledgeBase>>(() => [
               </dl>
               <footer class="kb-collection-footer">
                 <span>{{ t('kb.updatedAt') }} · {{ date(base.updated_at) }}</span>
-                <RouterLink :to="{ name: 'knowledge-base-search', params: { id: base.id } }"
+                <RouterLink :to="baseDestination(base, true)"
                   >{{ t('kb.search') }}<AppIcon name="chevron" :size="14"
                 /></RouterLink>
               </footer>

@@ -88,6 +88,18 @@ watch(data, (value) => {
 const current = computed(
   () => data.value ?? (snapshot.value?.key === requestKey.value ? snapshot.value.value : null),
 )
+const retainedStatus = computed(() => {
+  if (!current.value || data.value) return ''
+  if (loading.value) return 'kb.searchRetainedLoading'
+  if (cancelled.value) return 'kb.searchCancelledRetained'
+  return error.value ? 'kb.searchFailedRetained' : ''
+})
+const baseReturn = computed(() =>
+  typeof route.query.baseReturn === 'string' &&
+  /^\/knowledge-bases(?:\?|$)/.test(route.query.baseReturn)
+    ? route.query.baseReturn
+    : undefined,
+)
 const modes = computed(() =>
   ['KEYWORD', 'SEMANTIC', 'HYBRID'].map((value) => ({
     value,
@@ -182,9 +194,10 @@ function restoreFocus() {
       "
     >
       <template #actions
-        ><RouterLink :to="{ name: 'knowledge-base-detail', params: { id } }">{{
-          t('kb.backToDocuments')
-        }}</RouterLink></template
+        ><RouterLink
+          :to="{ name: 'knowledge-base-detail', params: { id }, query: { baseReturn } }"
+          >{{ t('kb.backToDocuments') }}</RouterLink
+        ></template
       >
     </PageHeader>
     <UiAlert v-if="base.error.value" type="error"
@@ -256,6 +269,9 @@ function restoreFocus() {
     <UiAlert v-if="error" type="error" role="alert"
       >{{ error }} <UiButton @click="reload">{{ t('kb.retry') }}</UiButton></UiAlert
     >
+    <UiAlert v-if="retainedStatus" :type="loading ? 'info' : 'warning'" role="status">{{
+      t(retainedStatus)
+    }}</UiAlert>
     <UiSpin :show="loading">
       <p v-if="loading" role="status">{{ t('kb.searching') }}</p>
       <div v-if="current" class="kb-search-workspace">

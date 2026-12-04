@@ -36,11 +36,17 @@ const built = await compile(
 )
 const { router, pinia, useAuthStore } = built.mod
 
-test('all 41 URLs resolve to a navigation identity and an actual business page', async () => {
-  const routes = router.getRoutes().filter((route) => route.name)
+test('all business URLs resolve to a navigation identity and identity recovery stays public and out of search', async () => {
+  const recovery = router.resolve('/identity-unavailable?redirect=%2Fsystem%2Fusers')
+  assert.equal(recovery.name, 'identity-unavailable')
+  assert.equal(recovery.meta.public, true)
+  assert.equal(recovery.meta.title, 'errors.network')
+  const routes = router
+    .getRoutes()
+    .filter((route) => route.name && route.name !== 'identity-unavailable')
   assert.equal(routes.length, 41)
   assert.deepEqual(routes.map((r) => r.name).sort(), Object.keys(routeIdentity).sort())
-  assert.equal(pageSources.size, 41)
+  assert.equal(pageSources.size, 42)
   for (const route of routes) {
     const pageSource = pageSources.get(route.name)
     assert.ok(pageSource, `page source for ${String(route.name)}`)
@@ -65,6 +71,34 @@ test('all 41 URLs resolve to a navigation identity and an actual business page',
   assert.equal(roundtrip.params.id, iri)
   assert.deepEqual(roundtrip.query, resolved.query)
   assert.equal(roundtrip.hash, '#evidence')
+})
+
+test('search uses list titles for objectless details and keeps an explicit knowledge-search intent', () => {
+  for (const messages of locales) {
+    const t = translate(messages)
+    const entries = searchIndex(false, t)
+    const knowledge = entries.find((entry) => entry.key === 'knowledge-base-search')
+    assert.equal(knowledge.routeName, 'knowledge-bases')
+    assert.deepEqual(knowledge.query, { intent: 'search' })
+    assert.equal(knowledge.label, t('navigation.knowledgeSearchSelect'))
+    assert.equal(
+      entries.some((entry) => entry.key === 'knowledge-base-detail'),
+      false,
+    )
+    assert.equal(
+      entries.some((entry) => entry.key === 'entity-detail'),
+      false,
+    )
+    assert.equal(
+      searchIndex(false, t, t('page.entityDetail'))[0].label,
+      t(routeIdentity['entity-types'].title),
+    )
+    assert.equal(
+      new Set(entries.map((entry) => `${entry.routeName}:${JSON.stringify(entry.query)}`)).size,
+      entries.length,
+    )
+    assert.ok(knowledge.description.includes(t(routeIdentity['knowledge-bases'].title)))
+  }
 })
 
 test('target menu order, third level and hidden tools have one stable owner', () => {
