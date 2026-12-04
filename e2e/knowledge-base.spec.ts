@@ -22,7 +22,8 @@ async function createBase(page: Page, name: string): Promise<number> {
   await page.getByRole('textbox', { name: /^知识库名称(?:\s*此项必填)?$/ }).fill(name)
   await page.getByLabel('描述', { exact: true }).fill('用于真实文档检索与原文证据验证。')
   await drawer(page).getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page).toHaveURL(/\/knowledge-bases\/\d+$/)
+  await expect(page).toHaveURL((url) => /^\/knowledge-bases\/\d+$/.test(url.pathname))
+  expect(new URL(page.url()).searchParams.get('baseReturn')).toBe('/knowledge-bases')
   return Number(new URL(page.url()).pathname.split('/').pop())
 }
 

@@ -14,7 +14,7 @@ const resolvePackage = createRequire(path.join(root, 'web/package.json'))
 registerTS(() => resolvePackage('typescript'))
 
 /** Compile actual SFCs and their imported UI controls for SSR, including template-only primitives. */
-export async function load(entry, seed = '', apiStubs = {}) {
+export async function load(entry, seed = '', apiStubs = {}, sfcStubs = {}) {
   const filename = path.join(root, 'web/src', entry)
   const id = randomUUID().replaceAll('-', '')
   const outfile = path.join(tmpdir(), `c4_render_${id}.mjs`)
@@ -56,6 +56,12 @@ export async function load(entry, seed = '', apiStubs = {}) {
             return { path: resolved.path, external: true }
           })
           builder.onLoad({ filter: /\.vue$/ }, async ({ path: file }) => {
+            if (Object.hasOwn(sfcStubs, path.basename(file)))
+              return {
+                contents: sfcStubs[path.basename(file)],
+                loader: 'ts',
+                resolveDir: path.dirname(file),
+              }
             let source = await readFile(file, 'utf8')
             if (file === filename && seed)
               source = source.replace('</script>', `${seed}\n</script>`)

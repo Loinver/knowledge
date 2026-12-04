@@ -41,9 +41,11 @@ export const relationsApi = {
     http.patch<RelationTypeDetail>(`/relations/${id}/rename`, { name }).then((r) => r.data),
 
   /** 发布即冻结不可变版本；草稿态的关系类型必须发布后才能被本体装配引用。 */
-  publish: (id: number) =>
+  publish: (id: number, editRevision?: RelationTypeDetail['edit_revision']) =>
     http
-      .post<{ revision: number; checksum: string }>(`/relations/${id}/publish`)
+      .post<{ revision: number; checksum: string }>(`/relations/${id}/publish`, undefined, {
+        headers: editRevision === undefined ? undefined : { 'If-Edit-Match': editRevision },
+      })
       .then((r) => r.data),
   remove: (id: number) => http.delete(`/relations/${id}`).then(() => undefined),
   unpublish: (id: number) =>

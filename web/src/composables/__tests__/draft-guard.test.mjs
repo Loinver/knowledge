@@ -24,10 +24,16 @@ async function guard(
   t,
   { initiallyOpen = false, initiallyReady, initialValue = { name: '' }, dynamic = false } = {},
 ) {
-  const built = await compile('composables/useDraftGuard.ts')
+  const built = await compile(
+    'composables/useDraftGuard.ts',
+    {},
+    '',
+    (source) => `${source}\nexport * from './draftRegistry'`,
+  )
   const open = ref(initiallyOpen)
   const value = ref(initialValue)
   const ready = ref(initiallyReady ?? true)
+  const busy = ref(false)
   const dialogs = []
   const listeners = new Map()
   let accept = false
@@ -50,7 +56,13 @@ async function guard(
     setup() {
       visible =
         initiallyReady === undefined
-          ? built.mod.useDraftGuard(open, () => value.value)
+          ? built.mod.useDraftGuard(
+              open,
+              () => value.value,
+              () => true,
+              () => undefined,
+              { busy: () => busy.value },
+            )
           : built.mod.useDraftGuard(
               open,
               () => value.value,
@@ -90,6 +102,8 @@ async function guard(
     open,
     value,
     ready,
+    busy,
+    registry: built.mod,
     visible,
     dialogs,
     listeners,
@@ -124,6 +138,52 @@ test('default draft guard retains input on cancel, discards on confirmation and 
   assert.equal(ctx.dialogs.length, 2, 'successful writes use the raw ref, never confirmation')
   await ctx.router.push('/other')
   assert.equal(ctx.dialogs.length, 2)
+})
+
+test('a later cancelled navigation retains the original draft and busy work blocks every exit', async (t) => {
+  const ctx = await guard(t, { initiallyOpen: true })
+  ctx.value.value.name = 'draft'
+  ctx.accept(true)
+  const cancelNavigation = ctx.router.beforeEach(() => false)
+  await ctx.router.push('/other')
+  assert.equal(ctx.router.currentRoute.value.path, '/')
+  assert.equal(ctx.value.value.name, 'draft')
+  assert.equal(ctx.registry.hasDirtyDrafts(), true)
+  cancelNavigation()
+  ctx.busy.value = true
+  ctx.visible.value = false
+  assert.equal(ctx.open.value, true)
+  await ctx.router.push('/other')
+  assert.equal(ctx.router.currentRoute.value.path, '/')
+  assert.equal(ctx.dialogs.length, 1)
+  ctx.busy.value = false
+  await ctx.router.push('/other')
+  assert.equal(ctx.dialogs.length, 2)
+  assert.equal(ctx.router.currentRoute.value.path, '/other')
+})
+
+test('one navigation decision covers several registered editors without marking them clean', async (t) => {
+  const ctx = await guard(t, { initiallyOpen: true })
+  ctx.value.value.name = 'profile draft'
+  let acknowledged = false
+  const stop = ctx.registry.registerDraft({
+    dirty: () => true,
+    busy: () => false,
+    confirm: () => {
+      throw new Error('Must use a single decision')
+    },
+    acknowledge: () => {
+      acknowledged = true
+    },
+  })
+  t.after(stop)
+  const target = {}
+  ctx.accept(true)
+  assert.equal(ctx.registry.confirmDraftNavigation(target), true)
+  assert.equal(ctx.registry.confirmDraftNavigation(target), true)
+  assert.equal(ctx.dialogs.length, 1)
+  assert.equal(ctx.registry.hasDirtyDrafts(), true)
+  assert.equal(acknowledged, false)
 })
 
 test('ready defers the baseline until asynchronous fields settle and read-only views do not prompt', async (t) => {

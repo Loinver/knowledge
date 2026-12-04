@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.asset_audit_context import audit_asset, audit_created
 from app.core.db import get_session
+from app.domain.mapping_graph_service import mapping_graph_context
 from app.domain.mapping_service import (
     create_mapping,
     delete_mapping,
@@ -22,6 +23,7 @@ from app.models.asset_audit import AssetAuditAction, AssetType
 from app.schemas.mapping import (
     MappingBrief,
     MappingCreate,
+    MappingGraphContext,
     MappingOut,
     MappingRevisionOut,
     PublishRequest,
@@ -30,6 +32,16 @@ from app.schemas.mapping import (
 from app.schemas.response import ApiResponse
 
 router = APIRouter(prefix="/mappings", tags=["mappings"])
+
+
+@router.get(
+    "/revisions/{revision_id}/graph-context",
+    response_model=ApiResponse[MappingGraphContext],
+)
+def frozen_graph_context(
+    revision_id: int, session: Session = Depends(get_session)
+) -> MappingGraphContext:
+    return mapping_graph_context(session, revision_id)
 
 
 @router.get("/revisions/{revision_id}", response_model=ApiResponse[MappingRevisionOut])

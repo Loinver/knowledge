@@ -19,6 +19,12 @@ const resolvePackage = createRequire(path.join(web, 'package.json'))
 registerTS(() => resolvePackage('typescript'))
 globalThis.Document ??= class {}
 globalThis.ShadowRoot ??= class {}
+globalThis.getComputedStyle ??= () => ({
+  lineHeight: '20px',
+  fontSize: '16px',
+  paddingTop: '0px',
+  paddingBottom: '0px',
+})
 export const deferred = () => {
   let resolve, reject
   const promise = new Promise((yes, no) => {
@@ -50,6 +56,8 @@ function node(type, text = '') {
     type,
     tagName: type.toUpperCase(),
     text,
+    style: {},
+    scrollHeight: 0,
     props: {},
     listeners: {},
     children: [],
@@ -112,7 +120,12 @@ async function compile(entryName, api, session) {
     'DocumentDrawer.vue': 'act,busy,actionError,reload,loading',
     'EvidenceDrawer.vue': 'linkForm,reload,loading,error,close',
     'GraphLinkForm.vue':
-      'confirmClose,open,query,graph,entity,fact,save,busy,error,canSave,documents',
+      'confirmClose,open,query,graph,entity,fact,save,busy,error,canSave,documents,refreshContext,confirmContext,recoveryRequired,latestContext,refreshing,refreshError',
+    'BaseEditor.vue':
+      'form,target,save,visible,conflict,latest,refreshLatest,confirmLatest,refreshing',
+    'KnowledgeSearchPage.vue': 'submit,reload,cancel,current,data,retainedStatus,q,kind,loading',
+    'KnowledgeBaseListPage.vue': 'current,view,baseDestination',
+    'KnowledgeBaseDetailPage.vue': 'baseReturn',
   }
   try {
     const result = await build({
@@ -142,10 +155,30 @@ async function compile(entryName, api, session) {
                     session.listeners.add(listener);
                     return () => session.listeners.delete(listener);
                   };
-                  export const hasSession = () => true;
-                  export const getAccessToken = () => 'fixture';
-                  export const clearTokens = () => {};
-                  export const storeTokens = () => true;`
+                  const notify = () => { for (const listener of [...session.listeners]) listener(); };
+                  export const getAccessToken = (generation = session.generation) =>
+                    generation === session.generation && session.accessToken &&
+                    !session.invalid.has(generation + ':' + session.accessToken)
+                      ? session.accessToken : null;
+                  export const hasSession = () => Boolean(getAccessToken());
+                  export const clearTokens = () => {
+                    session.generation += '-cleared';
+                    session.accessToken = null;
+                    notify();
+                  };
+                  export const invalidateTokens = (generation, accessToken) => {
+                    if (!accessToken) return;
+                    session.invalid.add(generation + ':' + accessToken);
+                    notify();
+                  };
+                  export const storeTokens = (tokens, generation = session.generation) => {
+                    if (generation !== session.generation) return false;
+                    session.accessToken = tokens.access_token;
+                    notify();
+                    return true;
+                  };
+                  session.invalidateTokens = invalidateTokens;
+                  session.getAccessToken = getAccessToken;`
                 : `export const ${value.split('/').at(-1)}Api = globalThis[${JSON.stringify(key)}].api[${JSON.stringify(value.split('/').at(-1))}] ?? {}`,
             }))
             builder.onResolve({ filter: /^@\// }, ({ path: value, kind, resolveDir }) =>
@@ -171,6 +204,10 @@ async function compile(entryName, api, session) {
               if (filename.endsWith('/UiDrawerContent.vue'))
                 return {
                   contents: `import {h} from 'vue';export default {setup(p,{slots}){return()=>h('section',{},[slots.default?.(),slots.footer?.()])}}`,
+                }
+              if (filename.endsWith('/SheetForm.vue'))
+                return {
+                  contents: `import {h} from 'vue';export default {props:['show'],setup(p,{slots}){return()=>p.show?h('section',{},[slots.default?.(),slots.actions?.()]):null}}`,
                 }
               if (filename.endsWith('/UiPopconfirm.vue'))
                 return {
@@ -208,15 +245,25 @@ async function compile(entryName, api, session) {
                       assert.deepEqual(template.errors, [])
                       return `${template.code}\nexport default {render}`
                     })()
-              return { contents: script, loader: 'ts', resolveDir: path.dirname(filename) }
+              return {
+                contents:
+                  script +
+                  (filename === entry
+                    ? `\nexport {hasBusyDrafts,confirmDraftDiscard} from '@/composables/draftRegistry'`
+                    : ''),
+                loader: 'ts',
+                resolveDir: path.dirname(filename),
+              }
             })
           },
         },
       ],
     })
     await writeFile(output, result.outputFiles[0].text)
+    const mod = await import(pathToFileURL(output).href)
     return {
-      component: (await import(pathToFileURL(output).href)).default,
+      component: mod.default,
+      drafts: { hasBusyDrafts: mod.hasBusyDrafts, confirmDraftDiscard: mod.confirmDraftDiscard },
       cleanup: () => delete globalThis[key],
     }
   } catch (error) {
@@ -227,29 +274,50 @@ async function compile(entryName, api, session) {
   }
 }
 
-export async function mountDrawer(t, entry, api, query = '?evidence=c1') {
-  const session = { generation: 'first', listeners: new Set() }
+export async function mountDrawer(t, entry, api, query = '?evidence=c1', options = {}) {
+  const session = {
+    generation: 'first',
+    accessToken: 'fixture',
+    invalid: new Set(),
+    listeners: new Set(),
+  }
   const built = await compile(entry, api, session)
+  const messages = JSON.parse(await readFile(path.join(web, 'src/locales/en-US.json'), 'utf8'))
+  messages.kb = {
+    ...messages.kb,
+    ...Object.fromEntries(
+      Object.entries(options.messages ?? {}).map(([key, value]) => [
+        key.replace(/^kb\./, ''),
+        value,
+      ]),
+    ),
+  }
   const i18n = createI18n({
     legacy: false,
     locale: 'en-US',
     messages: {
-      'en-US': JSON.parse(await readFile(path.join(web, 'src/locales/en-US.json'), 'utf8')),
+      'en-US': messages,
     },
   })
   const pinia = createPinia()
   pinia.state.value.auth = {
-    user: { id: 1, role: 'EDITOR', status: 'ACTIVE', username: 'fixture' },
+    user: { id: 1, role: options.role ?? 'EDITOR', status: 'ACTIVE', username: 'fixture' },
   }
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/knowledge-bases/:id', component: built.component },
+      { path: '/knowledge-bases', name: 'knowledge-bases', component: built.component },
+      { path: '/knowledge-bases/:id', name: 'knowledge-base-detail', component: built.component },
+      {
+        path: '/knowledge-bases/:id/search',
+        name: 'knowledge-base-search',
+        component: built.component,
+      },
       { path: '/away', component: { render: () => h('div', {}, 'away') } },
     ],
   })
-  await router.push(`/knowledge-bases/1${query}`)
-  const props = reactive({ kbId: 1, baseArchived: false })
+  await router.push(options.start ?? `/knowledge-bases/1${query}`)
+  const props = reactive({ kbId: 1, baseArchived: false, ...options.props })
   const vm = shallowRef()
   let changed = 0
   const tree = node('root')
@@ -268,7 +336,6 @@ export async function mountDrawer(t, entry, api, query = '?evidence=c1') {
     .use(router)
     .use(i18n)
     .use(pinia)
-  app.mount(tree)
   let stopped = false
   const stop = () => {
     if (stopped) return
@@ -278,6 +345,7 @@ export async function mountDrawer(t, entry, api, query = '?evidence=c1') {
     built.cleanup()
   }
   t.after(stop)
+  app.mount(tree)
   await settle()
   return {
     get vm() {
@@ -294,6 +362,12 @@ export async function mountDrawer(t, entry, api, query = '?evidence=c1') {
     router,
     stop,
     changed: () => changed,
+    drafts: built.drafts,
+    get tokenGeneration() {
+      return session.generation
+    },
+    hasSession: () => Boolean(session.getAccessToken()),
+    invalidateCredential: (generation, token) => session.invalidateTokens(generation, token),
     rotateSession() {
       session.generation += '-next'
       for (const listener of session.listeners) listener()

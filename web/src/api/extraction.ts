@@ -6,8 +6,13 @@ export type RunStartResponse = components['schemas']['RunStartResponse']
 export type ExtractionTask = components['schemas']['ExtractionTaskOut']
 export type ExtractionTaskPage = components['schemas']['ExtractionTaskPage']
 export type TaskCreateInput = components['schemas']['TaskCreateRequest']
+export type RunTypeStatistics = components['schemas']['RunTypeStatistics']
 
 export const extractionApi = {
+  typeStatistics: (id: number, signal?: AbortSignal) =>
+    http
+      .get<RunTypeStatistics>(`/extraction/runs/${id}/type-statistics`, { signal })
+      .then((r) => r.data),
   list: (page: number, signal: AbortSignal) =>
     http
       .get<ExtractionRun[]>('/extraction/runs', { params: { page, page_size: 20 }, signal })

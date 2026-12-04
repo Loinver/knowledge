@@ -346,7 +346,11 @@ async function loadReferences(tableName: string) {
   referencesError.value = ''
   loadingReferences.value = true
   try {
-    const result = await metadataApi.references(tableName, referenceController.signal)
+    const result = await metadataApi.references(
+      tableName,
+      referenceController.signal,
+      selectedSchema.value,
+    )
     if (alive && generation === referenceGeneration) references.value = result
   } catch (err) {
     if (alive && generation === referenceGeneration) referencesError.value = toMessage(err)
@@ -983,7 +987,20 @@ usePageIdentity(() =>
                       : 'dataAccess.catalog.references.relationMapping',
                   )
                 }}</span>
-                <span class="muted mono reference-target">{{ reference.role }}</span>
+                <span class="muted reference-target">
+                  {{ t('dataAccess.catalog.references.versions') }}:
+                  {{
+                    (reference.revisions ?? [])
+                      .map((revision) =>
+                        revision === 0 ? t('resourceStatus.DRAFT') : `v${revision}`,
+                      )
+                      .join(', ')
+                  }}
+                  · {{ (reference.schemas ?? []).join(', ') }}
+                  <template v-if="reference.schema_unknown">
+                    · {{ t('dataAccess.catalog.references.schemaUnknown') }}</template
+                  >
+                </span>
               </li>
             </ul>
             <p class="reference-hint">{{ t('dataAccess.catalog.references.changeWarning') }}</p>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, h, reactive, ref } from 'vue'
+import { computed, h, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 
 import type {
   AssetAuditAction,
@@ -10,6 +11,7 @@ import type {
   AssetType,
 } from '@/api/asset-audit'
 import { assetAuditApi } from '@/api/asset-audit'
+import { correlationId } from '@/api/errorDiagnostics'
 import type { DataTableColumns } from '@/components/ui'
 import {
   FormField,
@@ -24,16 +26,20 @@ import {
 } from '@/components/ui'
 import { useAsyncData } from '@/composables/useAsyncData'
 
+import { auditObjectTarget } from '../auditObjectTarget'
+
 const { t, locale } = useI18n()
+const route = useRoute()
+const router = useRouter()
 const page = ref(1)
 const pageSize = 20
-const query = ref('')
+const query = ref(correlationId(route.query.correlation) ?? '')
 const expanded = ref(false)
 const action = ref<AssetAuditAction | null>(null)
 const objectType = ref<AssetType | null>(null)
 const result = ref<AssetAuditLog['result'] | null>(null)
 const timeRange = ref<[number, number] | null>(null)
-const applied = reactive<AssetAuditQuery>({})
+const applied = reactive<AssetAuditQuery>({ q: query.value || undefined })
 const { data, error, loading, reload } = useAsyncData((signal) =>
   assetAuditApi.page({ ...applied, page: page.value, page_size: pageSize }, signal),
 )
@@ -121,6 +127,21 @@ const columns = computed<DataTableColumns<AssetAuditLog>>(() => [
       h('div', { class: 'system-object' }, [
         h('strong', t(`assetAudit.objects.${row.object_type}`)),
         h('code', row.object_id ?? t('assetAudit.unassigned')),
+        auditObjectTarget(row)
+          ? h(
+              UiButton,
+              { size: 'small', onClick: () => router.push(auditObjectTarget(row)!) },
+              { default: () => t('assetAudit.openCurrent') },
+            )
+          : h(
+              'span',
+              { class: 'ledger-description' },
+              t(
+                row.action === 'DELETE' && row.result === 'OK'
+                  ? 'assetAudit.deletedObject'
+                  : 'assetAudit.noObjectDestination',
+              ),
+            ),
       ]),
   },
   {
@@ -188,6 +209,14 @@ function reset() {
   timeRange.value = null
   search()
 }
+
+watch(
+  () => route.query.correlation,
+  (value) => {
+    query.value = correlationId(value) ?? ''
+    search()
+  },
+)
 </script>
 
 <template>
@@ -196,6 +225,7 @@ function reset() {
       <h2>{{ t('assetAudit.title') }}</h2>
       <span v-if="data && !loading">{{ t('assetAudit.total', { count: data.total }) }}</span>
     </header>
+    <p class="ledger-description">{{ t('assetAudit.openCurrentHint') }}</p>
 
     <SearchTable
       v-model:page="page"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import '../integration.css'
 
-import { useMediaQuery } from '@vueuse/core'
+import { useIntervalFn, useMediaQuery } from '@vueuse/core'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
@@ -24,6 +24,7 @@ import {
 } from '@/components/ui'
 import { useApiError } from '@/composables/useApiError'
 import { useAsyncData } from '@/composables/useAsyncData'
+import FrozenMappingCanvas from '@/views/data-integration/components/FrozenMappingCanvas.vue'
 
 import RunQuarantine from './components/RunQuarantine.vue'
 
@@ -82,16 +83,18 @@ function openQuarantine(run: ExtractionRun): void {
   void openSummary(run.id, run)
   showQuarantine.value = true
 }
-async function openSummary(id: number, run?: ExtractionRun): Promise<void> {
+async function openSummary(id: number, run?: ExtractionRun, refresh = false): Promise<void> {
   if (!showSummary.value && typeof document !== 'undefined')
     summaryOrigin = document.activeElement instanceof HTMLElement ? document.activeElement : null
   reportController?.abort()
   const request = new AbortController()
   reportController = request
   selectedId.value = id
-  showQuarantine.value = false
-  selectedRun.value = run ?? null
-  report.value = null
+  if (!refresh) {
+    showQuarantine.value = false
+    selectedRun.value = run ?? null
+    report.value = null
+  }
   reportError.value = ''
   reportLoading.value = true
   showSummary.value = true
@@ -107,6 +110,17 @@ async function openSummary(id: number, run?: ExtractionRun): Promise<void> {
     if (!request.signal.aborted) reportLoading.value = false
   }
 }
+useIntervalFn(() => {
+  if (
+    showSummary.value &&
+    selectedId.value &&
+    runStatus.value === 'UNFINISHED' &&
+    !reportLoading.value &&
+    !document.hidden
+  ) {
+    void openSummary(selectedId.value, undefined, true)
+  }
+}, 2000)
 watch(
   showSummary,
   (open) => {
@@ -313,7 +327,7 @@ async function download(id: number) {
         :is="narrow ? UiDrawer : 'aside'"
         v-if="showSummary"
         :show="narrow"
-        width="min(640px, 100vw)"
+        width="min(1060px, 100vw)"
         class="run-inspector"
         :aria-label="t('extractionUi.runTitle', { id: selectedId })"
         @update:show="!$event && (showSummary = false)"
@@ -335,6 +349,12 @@ async function download(id: number) {
               ></UiAlert
             >
             <template v-if="report || selectedRun">
+              <FrozenMappingCanvas
+                :revision-id="(report?.mapping_revision_id ?? selectedRun?.mapping_revision_id)!"
+                :run-id="selectedId"
+                :execution-status="runStatus"
+                :progress="counts"
+              />
               <UiTag
                 :type="
                   runStatus === 'SUCCESS'
@@ -504,7 +524,7 @@ async function download(id: number) {
   align-items: start;
 }
 .runs-workspace.has-selection {
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 400px);
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
 }
 .run-inspector {
   min-width: 0;

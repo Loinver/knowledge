@@ -378,7 +378,11 @@ test.describe('VIEWER navigation and page search', () => {
       .click()
     await expect(search).toHaveValue('')
     await search.fill('数据源')
-    await page.getByRole('option', { name: /^数据源\s*datasources$/ }).click()
+    const sourceOption = page
+      .getByRole('option')
+      .and(page.getByTestId('command-option-datasources'))
+    await expect(sourceOption).toContainText('数据源')
+    await sourceOption.click()
     await expect(page).toHaveURL(/\/datasources$/)
     await page.goto('/system/users')
     await expect(page).toHaveURL(/\/forbidden\?redirect=/)

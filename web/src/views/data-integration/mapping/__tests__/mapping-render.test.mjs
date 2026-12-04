@@ -57,7 +57,7 @@ async function page(seed, locale) {
   )
 }
 
-test('real mapping controls render labelled checkbox values, field paths, fusion and the preserved SVG', async () => {
+test('real mapping controls render labelled checkbox values, field paths, fusion and the interactive SVG', async () => {
   const seed = `
     step.value = 3
     viewMode.value = 'graph'
@@ -71,7 +71,9 @@ test('real mapping controls render labelled checkbox values, field paths, fusion
   `
   for (const locale of ['en-US', 'zh-CN']) {
     const html = await page(seed, locale)
-    assert.match(html, /<svg[^>]*class="flow-arrow"/)
+    assert.match(html, /<svg[^>]*class="type-viewport"/)
+    assert.match(html, /data-node-id="ENTITY:urn:example:Employee"/)
+    assert.match(html, /data-node-id="ENTITY:urn:example:Employee:map:0"/)
     assert.match(html, /data-testid="field-source"/)
     assert.match(html, /data-testid="fusion-priority"/)
     const checkboxes = html.match(/<button[^>]+role="checkbox"[^>]*>/g) ?? []
@@ -102,6 +104,65 @@ test('real sample table renders 0 false null, a single search form and truncatio
   assert.equal((html.match(/type="search"/g) ?? []).length, 1)
   assert.match(html, /The sample reached the row limit/)
   assert.doesNotMatch(html, /<form[^>]*>(?:(?!<\/form>)[\s\S])*<form/)
+})
+
+test('relation details render readable via paths and attributes while preserving complete accessible status', async () => {
+  const { default: Canvas } = await load(
+    'views/data-integration/components/MappingTypeCanvas.vue',
+    "selected.value = 'RELATION:urn:AssignedTo'",
+  )
+  for (const locale of ['en-US', 'zh-CN']) {
+    const html = await renderToString(
+      createSSRApp(Canvas, {
+        context: {
+          ontology_id: 1,
+          ontology_revision: 1,
+          frozen: true,
+          types: [
+            { id: 1, kind: 'ENTITY', name: 'Employee', iri: 'urn:Employee', properties: [] },
+            {
+              id: 2,
+              kind: 'RELATION',
+              name: 'AssignedTo',
+              iri: 'urn:AssignedTo',
+              source_iri: 'urn:Employee',
+              target_iri: 'urn:Employee',
+              properties: [],
+            },
+          ],
+        },
+        entityMaps: [],
+        relationMaps: [
+          {
+            relation_type: 'AssignedTo',
+            table: 'assignments',
+            mode: 'ASSOCIATIVE',
+            source: {
+              via: { table: 'entries', field: 'entry_id' },
+              field: 'employee_id',
+              ref_table: 'employees',
+            },
+            target: { field: 'manager_id', ref_table: 'employees', ref_field: 'id' },
+            attributes: [{ attr: 'role', field: 'source_role' }],
+          },
+        ],
+        executionStatus: 'RUNNING',
+      }).use(await translation(locale)),
+    )
+    assert.match(html, /assignments.entry_id → entries.id/)
+    assert.match(html, /employee_id → employees /)
+    assert.match(html, /manager_id → employees.id/)
+    assert.match(html, />source_role<\/td>/)
+    assert.match(html, />role<\/td>/)
+    assert.doesNotMatch(html, /&quot;via&quot;|&quot;attr&quot;/)
+    if (locale === 'en-US') {
+      assert.match(
+        html,
+        /aria-label="AssignedTo · Configured · Per-type processing state not recorded"/,
+      )
+      assert.match(html, /class="node-result"[^>]*>Per-type processing state not re…<\/text>/)
+    }
+  }
 })
 
 test('empty entity mapping field contains the enabled add button as its first focus target', async () => {

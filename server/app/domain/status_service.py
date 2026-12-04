@@ -79,6 +79,7 @@ def publish_resource(
     session: Session,
     resource: ModelResource,
     *,
+    if_edit_match: int | None = None,
     _owned: bool = False,
     _ancestors: frozenset[int] = frozenset(),
     _frozen_owned: dict[int, ResourceRevision] | None = None,
@@ -96,20 +97,34 @@ def publish_resource(
     frozen_owned = {} if _frozen_owned is None else _frozen_owned
     if _owned and resource.id in frozen_owned:
         return frozen_owned[resource.id]
+    conditions = [
+        ModelResource.id == resource.id,
+        ModelResource.status.in_([ResourceStatus.DRAFT, ResourceStatus.PUBLISHED])
+        if _owned
+        else ModelResource.status == ResourceStatus.DRAFT,
+    ]
+    # Optional for legacy callers. Compare and claim in the same SQL statement;
+    # a separate read/check would still allow a concurrent edit before freezing.
+    if if_edit_match is not None:
+        conditions.append(ModelResource.edit_revision == if_edit_match)
     claimed = session.scalar(
         update(ModelResource)
-        .where(
-            ModelResource.id == resource.id,
-            ModelResource.status.in_([ResourceStatus.DRAFT, ResourceStatus.PUBLISHED])
-            if _owned
-            else ModelResource.status == ResourceStatus.DRAFT,
-        )
+        .where(*conditions)
         .values(edit_revision=ModelResource.edit_revision + 1)
         .returning(ModelResource)
         .execution_options(populate_existing=True)
     )
     if claimed is None:
         session.refresh(resource)
+        if resource.status == ResourceStatus.DRAFT and if_edit_match is not None:
+            raise KGError(
+                ErrorCode.REVISION_CONFLICT,
+                {
+                    "resource": resource.name,
+                    "expected": if_edit_match,
+                    "actual": resource.edit_revision,
+                },
+            )
         raise KGError(ErrorCode.ALREADY_PUBLISHED, {"resource": resource.name})
     resource = claimed
     owned_versions: dict[str, int] = {}

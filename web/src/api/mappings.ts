@@ -12,8 +12,13 @@ export type MappingPreview = S['MappingPreviewResult']
 export type SaveDraftRequest = S['SaveDraftRequest']
 export type PublishRequest = S['PublishRequest']
 export type FusionPolicy = S['FusionPolicy']
+export type MappingGraphContext = S['MappingGraphContext']
 
 export const mappingsApi = {
+  graphContext: (id: number, signal?: AbortSignal) =>
+    http
+      .get<MappingGraphContext>(`/mappings/revisions/${id}/graph-context`, { signal })
+      .then((r) => r.data),
   revision: (id: number, signal?: AbortSignal) =>
     http.get<MappingRevision>(`/mappings/revisions/${id}`, { signal }).then((r) => r.data),
   list: (signal?: AbortSignal) =>

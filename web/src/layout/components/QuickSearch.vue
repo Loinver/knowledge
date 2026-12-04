@@ -36,7 +36,7 @@ function select(index: number) {
   const option = options.value[index]
   if (!option) return
   show.value = false
-  void router.push({ name: option.routeName })
+  void router.push({ name: option.routeName, query: option.query })
 }
 function keyboard(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -105,6 +105,7 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
         v-for="(option, index) in options"
         :id="`command-${index}`"
         :key="option.key"
+        :data-testid="`command-option-${option.key}`"
         type="button"
         role="option"
         :aria-selected="selected === index"
@@ -113,7 +114,7 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
         @focus="selected = index"
       >
         <span>{{ option.label }}</span
-        ><span class="command-route">{{ option.routeName }}</span>
+        ><span class="command-route">{{ option.description }}</span>
       </button>
       <UiEmpty v-if="!options.length" :description="t('navigation.noResults')" />
     </div>
@@ -164,7 +165,7 @@ kbd {
 }
 .command-route {
   color: var(--text-tertiary);
-  font: 12px var(--font-mono);
+  font-size: 12px;
 }
 @media (max-width: 1024px) {
   .search-label,

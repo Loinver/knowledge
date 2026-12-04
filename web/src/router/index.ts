@@ -42,6 +42,11 @@ const routes: RouteRecordRaw[] = [
   authRoute('login', 'login', () => import('@/views/auth/LoginPage.vue')),
   authRoute('register', 'register', () => import('@/views/auth/RegisterPage.vue')),
   authRoute(
+    'identity-unavailable',
+    'identity-unavailable',
+    () => import('@/views/errors/IdentityUnavailablePage.vue'),
+  ),
+  authRoute(
     'forgot-password',
     'forgot-password',
     () => import('@/views/auth/ForgotPasswordPage.vue'),
@@ -266,7 +271,11 @@ export const router = createRouter({
 
 // Titles and access metadata share the navigation identity registry. URLs stay stable.
 for (const route of router.getRoutes()) {
-  const identity = identityFor(route.name)
+  const identity =
+    identityFor(route.name) ??
+    (route.name === 'identity-unavailable'
+      ? { title: 'errors.network', owner: 'identity-unavailable' }
+      : undefined)
   if (!identity) continue
   route.meta.title = identity.title
   const adminByMenu = menuTrail(identity.owner).some((node) => node.adminOnly)
@@ -286,23 +295,22 @@ router.beforeEach(async (to) => {
     return true
   }
 
+  if (auth.identityState === 'unavailable') {
+    return { name: 'identity-unavailable', query: { redirect: to.fullPath } }
+  }
   if (!auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
 
+  // Identity is required on every protected page, including non-admin editors.
+  const identity = auth.user ? 'authenticated' : await auth.loadMe()
+  if (identity === 'unavailable') {
+    return { name: 'identity-unavailable', query: { redirect: to.fullPath } }
+  }
+  if (!auth.isAuthenticated || !auth.user) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
   if (to.meta.adminOnly) {
-    // 角色来自 /auth/me，首次进入受限页时补拉一次
-    if (!auth.user) await auth.loadMe()
-    // loadMe 失败说明会话已失效（401 拦截器已清空凭据）；
-    // 此时应回登录页并保留 redirect，而不是判成"已登录但无权限"。
-    //
-    // 这里判 `auth.user` 而不是 `auth.isAuthenticated`：后者是
-    // `user !== null || hasSession()` 的 computed，而 hasSession() 读的是
-    // localStorage、不是响应式依赖；凭据被清空时 user 本就是 null（无变化），
-    // computed 不会失效，会一直返回清空前的旧值 true。
-    if (!auth.user) {
-      return { name: 'login', query: { redirect: to.fullPath } }
-    }
     if (!auth.isAdmin) return { name: 'forbidden', query: { redirect: to.fullPath } }
   }
 

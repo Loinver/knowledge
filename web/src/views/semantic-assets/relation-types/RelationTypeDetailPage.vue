@@ -37,7 +37,7 @@ const route = useRoute()
 const router = useRouter()
 
 const loading = ref(false)
-const mutation = useOwnedMutation(() => route.params.id, toMessage)
+const mutation = useOwnedMutation(() => route.params.id, failure)
 const busy = mutation.busy
 const error = ref('')
 const notice = ref('')
@@ -83,6 +83,8 @@ const owlTags = computed(() => {
 })
 
 function failure(err: unknown) {
+  if ((err as { code?: string })?.code === 'KG.REVISION_CONFLICT')
+    return t('assetsUx.publishConflict')
   return toMessage(err)
 }
 
@@ -141,17 +143,23 @@ async function loadDetail() {
 
 async function handlePublish() {
   if (!data.value || !isDraft.value || busy.value) return
+  if (!Number.isSafeInteger(data.value.edit_revision) || data.value.edit_revision < 0) {
+    error.value = t('assetsUx.revisionUnavailable')
+    return
+  }
+  error.value = ''
   const id = data.value.id
+  const editRevision = data.value.edit_revision
   const generation = loadGeneration
   notice.value = ''
-  const result = await mutation.run(() => relationsApi.publish(id))
+  const result = await mutation.run(() => relationsApi.publish(id, editRevision))
   if (!alive || generation !== loadGeneration) return
   if (result) {
     await loadDetail()
     if (alive && Number(route.params.id) === id)
       notice.value = t('relationDetail.published', { revision: result.revision })
   } else if (mutation.error.value) {
-    error.value = t('relationDetail.publishFailed')
+    error.value = mutation.error.value
   }
 }
 

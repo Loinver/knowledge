@@ -49,11 +49,12 @@ async function setup(t, layoutId) {
   const oldDocument = globalThis.document
   globalThis.document = { addEventListener() {}, removeEventListener() {}, activeElement: null }
   const selections = []
+  const types = []
   const edges = []
   const built = await compile(
     'views/graph/browse/components/GraphCanvas.vue',
     {},
-    'camera,marks,positions,markPositions,drag,showLegend,showMinimap,scrollEl,startDrag,moveDrag,finishDrag,onCanvasKey,getContext,restoreContext,selectEdge,recordTabNavigation,onNodeFocus',
+    'camera,marks,positions,markPositions,drag,showLegend,showMinimap,scrollEl,startDrag,moveDrag,finishDrag,onCanvasKey,getContext,restoreContext,selectNode,onNodeClick,selectEdge,recordTabNavigation,onNodeFocus',
   )
   const app = renderer.createApp(
     { ...built.mod.default, render: () => null },
@@ -69,6 +70,7 @@ async function setup(t, layoutId) {
         ],
       },
       onSelect: (iri) => selections.push(iri),
+      onSelectType: (iri) => types.push(iri),
       onSelectEdge: (edge, aggregate) => edges.push({ edge, aggregate }),
     },
   )
@@ -94,7 +96,7 @@ async function setup(t, layoutId) {
     built.cleanup()
     globalThis.document = oldDocument
   })
-  return { vm, app, captured, selections, edges }
+  return { vm, app, captured, selections, types, edges }
 }
 const pointer = (extra = {}) => ({
   button: 0,
@@ -181,6 +183,12 @@ test('marks reject capture failure and nonfinite motion, retain click selection 
 })
 
 for (const layout of ['schema', 'sankey', 'chord', 'force']) {
+  test(`${layout} node activation explicitly distinguishes a type from an entity`, async (t) => {
+    const { vm, selections, types } = await setup(t, layout)
+    vm.onNodeClick({ detail: 0 }, layout === 'force' ? 'a' : 'Unit')
+    assert.deepEqual(selections, layout === 'force' ? ['a'] : [])
+    assert.deepEqual(types, layout === 'force' ? [] : ['Unit'])
+  })
   test(`${layout} emits explicit renderer identity without changing kind:id`, async (t) => {
     const { vm, edges } = await setup(t, layout)
     const selected = { ...graph().edges[0], subject: 'Unit', object_: 'Unit', props: { count: 2 } }

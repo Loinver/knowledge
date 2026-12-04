@@ -29,9 +29,16 @@ const loading = ref(false)
 const validating = ref(false)
 const busyId = ref<number | null>(null)
 const error = ref('')
+const failedAction = ref<
+  | { kind: 'generate' }
+  | { kind: 'apply' | 'discard'; id: number; conflict: boolean; reason?: string }
+  | null
+>(null)
 const notice = ref('')
+const noticeType = ref<'success' | 'warning'>('success')
 const loaded = ref(false)
 const selected = ref<number[]>([])
+const outdatedContext = ref(false)
 let generation = 0
 
 function reset() {
@@ -39,12 +46,15 @@ function reset() {
   emit('locateEvidence', null)
   items.value = []
   selected.value = []
+  outdatedContext.value = false
   loaded.value = false
   loading.value = false
   validating.value = false
   busyId.value = null
   error.value = ''
+  failedAction.value = null
   notice.value = ''
+  noticeType.value = 'success'
 }
 watch(() => [props.kind, props.targetId, props.datasourceId, props.text], reset, { flush: 'sync' })
 onBeforeUnmount(() => {
@@ -73,6 +83,7 @@ async function generate() {
   emit('locateEvidence', null)
   loading.value = true
   error.value = ''
+  failedAction.value = null
   notice.value = ''
   try {
     const result =
@@ -81,10 +92,14 @@ async function generate() {
         : await aiApi.extractDocument(props.targetId, props.text!.trim())
     if (current !== generation) return
     items.value = result
+    outdatedContext.value = false
     selected.value = []
     loaded.value = true
   } catch (cause) {
-    if (current === generation) error.value = toMessage(cause)
+    if (current === generation) {
+      error.value = toMessage(cause)
+      failedAction.value = { kind: 'generate' }
+    }
   } finally {
     if (current === generation) loading.value = false
   }
@@ -110,21 +125,33 @@ async function apply(id: number) {
     loading.value ||
     validating.value ||
     busyId.value !== null ||
+    outdatedContext.value ||
     !selected.value.includes(id)
   )
     return
   const current = generation
   busyId.value = id
   error.value = ''
+  failedAction.value = null
   try {
     await aiApi.apply(id)
     if (current !== generation) return
     items.value = items.value.filter((item) => item.id !== id)
     selected.value = selected.value.filter((value) => value !== id)
     notice.value = t('ai.applied')
+    noticeType.value = 'success'
     emit('applied', id)
   } catch (cause) {
-    if (current === generation) error.value = toMessage(cause)
+    if (current === generation) {
+      error.value = toMessage(cause)
+      failedAction.value = {
+        kind: 'apply',
+        id,
+        conflict: isConflict(cause),
+        reason: failureReason(cause),
+      }
+      if (needsRegeneration(failedAction.value)) outdatedContext.value = true
+    }
   } finally {
     if (current === generation) busyId.value = null
   }
@@ -141,11 +168,88 @@ async function discard(id: number) {
   const current = generation
   busyId.value = id
   error.value = ''
+  failedAction.value = null
   try {
     await aiApi.discard(id)
     if (current !== generation) return
     items.value = items.value.filter((item) => item.id !== id)
     selected.value = selected.value.filter((value) => value !== id)
+  } catch (cause) {
+    if (current === generation) {
+      error.value = toMessage(cause)
+      failedAction.value = { kind: 'discard', id, conflict: isConflict(cause) }
+    }
+  } finally {
+    if (current === generation) busyId.value = null
+  }
+}
+function isConflict(cause: unknown): boolean {
+  const failure = cause as { status?: number; code?: string } | null
+  return (
+    failure?.status === 409 ||
+    ['KG.REVISION_CONFLICT', 'KG.SUGGESTION_NOT_APPLICABLE'].includes(failure?.code ?? '')
+  )
+}
+function failureReason(cause: unknown): string | undefined {
+  const reason = (cause as { params?: { reason?: unknown } } | null)?.params?.reason
+  return typeof reason === 'string' ? reason : undefined
+}
+function needsRegeneration(action: typeof failedAction.value): boolean {
+  return (
+    !!action &&
+    action.kind === 'apply' &&
+    ['context_changed_regenerate', 'context_missing_regenerate'].includes(action.reason ?? '')
+  )
+}
+const retryLabel = computed(() => {
+  const action = failedAction.value
+  if (!action || action.kind === 'generate') return t('ai.generate')
+  if (needsRegeneration(action)) return t('extractionUi.regenerateSuggestion')
+  return t(
+    action.conflict
+      ? 'extractionUi.refreshSuggestion'
+      : action.kind === 'apply'
+        ? 'extractionUi.retryApply'
+        : 'extractionUi.retryDiscard',
+  )
+})
+async function retry() {
+  const action = failedAction.value
+  if (!action || !canWrite.value || loading.value || validating.value || busyId.value !== null)
+    return
+  if (action.kind === 'generate' || needsRegeneration(action)) return generate()
+  const current = generation
+  busyId.value = action.id
+  try {
+    // A write response may have been lost: read its outcome before repeating the action.
+    const item = await aiApi.get(action.id)
+    if (current !== generation || !canWrite.value) return
+    if (item.id !== action.id || item.kind !== props.kind || item.target_id !== props.targetId)
+      throw { code: 'KG.INVALID_REQUEST' }
+    if (item.status !== 'PENDING') {
+      items.value = items.value.filter((value) => value.id !== item.id)
+      selected.value = selected.value.filter((value) => value !== item.id)
+      error.value = ''
+      failedAction.value = null
+      notice.value = t(
+        item.status === 'APPLIED' ? 'ai.applied' : 'extractionUi.suggestionDiscarded',
+      )
+      noticeType.value = 'success'
+      if (item.status === 'APPLIED') emit('applied', item.id)
+      return
+    }
+    items.value = items.value.map((value) => (value.id === item.id ? item : value))
+    error.value = ''
+    failedAction.value = null
+    if (action.conflict) {
+      notice.value = t('extractionUi.reviewAfterConflict')
+      noticeType.value = 'warning'
+      selected.value = selected.value.filter((value) => value !== item.id)
+      return
+    }
+    busyId.value = null
+    if (action.kind === 'apply') await apply(item.id)
+    else await discard(item.id)
   } catch (cause) {
     if (current === generation) error.value = toMessage(cause)
   } finally {
@@ -177,11 +281,13 @@ defineExpose({ generate })
     >
     <UiAlert v-if="error" type="error"
       >{{ error
-      }}<UiButton :disabled="loading" @click="generate">{{
-        t('extractionUi.retry')
-      }}</UiButton></UiAlert
+      }}<UiButton
+        :disabled="!canWrite || loading || validating || busyId !== null"
+        @click="retry"
+        >{{ retryLabel }}</UiButton
+      ></UiAlert
     >
-    <UiAlert v-if="notice" type="success">{{ notice }}</UiAlert>
+    <UiAlert v-if="notice" :type="noticeType">{{ notice }}</UiAlert>
     <UiSpin :show="loading" :aria-busy="loading">
       <UiEmpty
         v-if="!items.length && !loading && !error"
@@ -222,7 +328,10 @@ defineExpose({ generate })
             v-if="!reviewOnly"
             type="primary"
             :loading="busyId === item.id"
-            :disabled="!canWrite || busyId !== null || !selected.includes(item.id)"
+            :disabled="
+              !canWrite || busyId !== null || outdatedContext || !selected.includes(item.id)
+            "
+            :title="outdatedContext ? t('extractionUi.regenerateSuggestion') : undefined"
             @click="apply(item.id)"
             >{{ t('ai.apply') }}</UiButton
           >

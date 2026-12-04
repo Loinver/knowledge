@@ -64,7 +64,12 @@ export const entityTypesApi = {
   /** 草稿态改名：重建 IRI 与子资源 IRI，同步规则引用面（B-6）。 */
   rename: (id: number, name: string) =>
     http.patch<EntityType>(`/entity-types/${id}/rename`, { name }).then((r) => r.data),
-  publish: (id: number) => http.post(`/entity-types/${id}/publish`).then((r) => r.data),
+  publish: (id: number, editRevision?: EntityType['edit_revision']) =>
+    http
+      .post(`/entity-types/${id}/publish`, undefined, {
+        headers: editRevision === undefined ? undefined : { 'If-Edit-Match': editRevision },
+      })
+      .then((r) => r.data),
   unpublish: (id: number) =>
     http.post<EntityType>(`/entity-types/${id}/unpublish`).then((r) => r.data),
   remove: (id: number) => http.delete(`/entity-types/${id}`).then(() => undefined),

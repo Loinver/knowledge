@@ -223,3 +223,21 @@ class MappingBrief(BaseModel):
     status: str
     current_revision: int
     edit_revision: int
+
+
+class MappingGraphType(BaseModel):
+    id: int
+    kind: Literal["ENTITY", "RELATION"]
+    name: str
+    iri: str
+    label_i18n: dict[str, str] | None
+    source_iri: str | None = None
+    target_iri: str | None = None
+    properties: list[str] = Field(default_factory=list)
+
+
+class MappingGraphContext(BaseModel):
+    ontology_id: int
+    ontology_revision: int | None
+    frozen: bool
+    types: list[MappingGraphType]

@@ -38,6 +38,12 @@ const documentNarrow = useMediaQuery('(max-width: 1200px)')
 const router = useRouter()
 const auth = useAuthStore()
 const id = computed(() => Number(route.params.id))
+const baseReturn = computed(() =>
+  typeof route.query.baseReturn === 'string' &&
+  /^\/knowledge-bases(?:\?|$)/.test(route.query.baseReturn)
+    ? route.query.baseReturn
+    : { name: 'knowledge-bases' },
+)
 const canWrite = computed(() => ['ADMIN', 'EDITOR'].includes(auth.user?.role ?? ''))
 const filters = computed<ReturnType<typeof pageQuery>>((previous) => {
   const next = pageQuery(route.query)
@@ -257,7 +263,7 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
         </div></template
       >
       <template #actions>
-        <RouterLink :to="{ name: 'knowledge-bases' }">{{ t('kb.backToBases') }}</RouterLink>
+        <RouterLink :to="baseReturn">{{ t('kb.backToBases') }}</RouterLink>
         <UiButton :disabled="!canEdit || busy" @click="openEdit">{{ t('common.edit') }}</UiButton>
         <UiPopconfirm @positive-click="archive"
           ><template #trigger

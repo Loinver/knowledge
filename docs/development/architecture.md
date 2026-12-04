@@ -40,6 +40,8 @@ flowchart LR
 
 ## 接口与契约
 
+2026-12-03 增加映射修订的冻结图上下文与运行完整结果集的逐类型统计读取接口。抽取范围契约、草稿与冻结版本区分、统计口径及未来任务级子集选择的影响见[映射与抽取类型画布](mapping-extraction-canvas.md)。
+
 业务域页面通过 `POST /api/v1/domains/{domain_id}/publications` 发布。编辑者或管理员须在 `If-Edit-Match` 中传入详情的 `edit_revision`。成功响应的 `data` 含新发布的 `revision` 和下一次编辑使用的 `edit_revision`。缺失或无效的编辑令牌返回 422，过期令牌返回 409。已有客户端仍可使用 `POST /api/v1/domains/{domain_id}/publish`，其编辑令牌可选，成功响应在顶层返回两个修订号。两条路径共用发布事务、审计和成员版本冻结逻辑。[发布契约测试](../../server/tests/test_domain_publish_contract.py)
 
 [业务域基本信息编辑](../../web/src/views/semantic-assets/business-domains/BusinessDomainsPage.vue)打开时，从同一份详情读取表单字段、发布修订号和编辑修订号。保存时随草稿提交这两个修订号。其他用户在编辑期间成功写入后，服务端返回版本冲突，抽屉保留输入，用户可重新读取详情后确认修改。

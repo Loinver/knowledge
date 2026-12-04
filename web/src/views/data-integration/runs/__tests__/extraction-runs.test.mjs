@@ -124,6 +124,37 @@ async function mount(t, api) {
   return { app, vm }
 }
 
+test('refreshing an unfinished run preserves the open view and exposes completion', async (t) => {
+  const reports = [
+    {
+      run_id: 7,
+      mapping_revision_id: 1,
+      status: 'PARTIAL',
+      finished_at: null,
+      counts: { entity_count: 2 },
+    },
+    {
+      run_id: 7,
+      mapping_revision_id: 1,
+      status: 'SUCCESS',
+      finished_at: '2026-12-03T00:00:00Z',
+      counts: { entity_count: 4 },
+    },
+  ]
+  const { vm } = await mount(t, {
+    list: async () => [],
+    exportRun: async () => new Blob([JSON.stringify(reports.shift())]),
+  })
+  await vm.openSummary(7)
+  assert.equal(vm.runStatus, 'UNFINISHED')
+  vm.showQuarantine = true
+  await vm.openSummary(7, undefined, true)
+  assert.equal(vm.runStatus, 'SUCCESS')
+  assert.equal(vm.report.counts.entity_count, 4)
+  assert.equal(vm.showSummary, true)
+  assert.equal(vm.showQuarantine, true)
+})
+
 test('paging aborts obsolete reads and cannot display stale rows', async (t) => {
   const requests = []
   const { vm } = await mount(t, {

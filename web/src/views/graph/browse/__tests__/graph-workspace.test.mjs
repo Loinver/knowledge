@@ -31,7 +31,7 @@ const graph = (nodes = ['a'], edges = [], revision = 1) => ({
   nodes: nodes.map(node),
   edges,
 })
-async function setup(overrides = {}, templateOverrides = {}) {
+async function setup(overrides = {}, templateOverrides = {}, start = '/?graph=1') {
   return mount(
     'views/graph/browse/GraphBrowsePage.vue',
     {
@@ -45,9 +45,75 @@ async function setup(overrides = {}, templateOverrides = {}) {
         viewTemplateApi: { list: async () => ({ items: [] }), ...templateOverrides },
       },
     },
-    'data,loading,error,reload,selectedIri,selectedEdge,selectedAggregatedEdge,updateSelectedEdge,relationshipFilter,visibleGraph,replayRange,semanticConfig,selectNode,selectEdge,expandSelected,collapseSelected,branches,excludedTypes,showEvidence,evidence,pathFrom,pathTo,pathResult,findPath,relationLabels,semanticFields',
-    '/?graph=1',
+    'data,loading,error,reload,selectedIri,selectedEdge,selectedAggregatedEdge,updateSelectedEdge,relationshipFilter,visibleGraph,replayRange,semanticConfig,selectNode,selectType,explore,selectEdge,expandSelected,collapseSelected,branches,excludedTypes,showEvidence,evidence,pathFrom,pathTo,pathResult,findPath,relationLabels,semanticFields',
+    start,
   )
+}
+
+for (const layout of ['schema', 'sankey', 'chord', 'force', 'ring']) {
+  for (const loaded of [true, false]) {
+    test(`${layout} entity search ${loaded ? 'loaded' : 'not loaded'} keeps entity identity and graph pin`, async (t) => {
+      const requests = []
+      const ctx = await setup(
+        {
+          entities: async () => ({ items: [node('b')] }),
+          view: async (params) => {
+            requests.push(params)
+            return {
+              ...graph(loaded || params.center === 'b' ? ['a', 'b'] : ['a']),
+              type_counts: [
+                { type_iri: 'Type', count: 2 },
+                { type_iri: 'Other', count: 1 },
+              ],
+            }
+          },
+        },
+        {},
+        `/graph?graph=1&layout=${layout}`,
+      )
+      t.after(ctx.stop)
+      ctx.vm.explore('b')
+      await settle()
+      assert.equal(ctx.vm.selectedIri, 'b')
+      assert.deepEqual(ctx.vm.excludedTypes, [])
+      assert.equal(ctx.router.currentRoute.value.query.graph, '1')
+      assert.ok(requests.every((request) => request.graph_revision_id === 1))
+      if (['schema', 'sankey', 'chord'].includes(layout)) {
+        assert.equal(ctx.router.currentRoute.value.query.layout, 'ring')
+        assert.equal(ctx.router.currentRoute.value.query.center, 'b')
+      } else assert.equal(ctx.router.currentRoute.value.query.layout, layout)
+      ctx.vm.explore(null)
+      await settle()
+      assert.equal(ctx.vm.selectedIri, null)
+      assert.equal(ctx.router.currentRoute.value.query.center, undefined)
+      assert.equal(ctx.router.currentRoute.value.query.graph, '1')
+    })
+  }
+}
+for (const layout of ['schema', 'sankey', 'chord']) {
+  test(`${layout} explicit type activation drills into only that type`, async (t) => {
+    const ctx = await setup(
+      {
+        view: async () => ({
+          ...graph(),
+          type_counts: [
+            { type_iri: 'Type', count: 2 },
+            { type_iri: 'Other', count: 1 },
+          ],
+        }),
+      },
+      {},
+      `/graph?graph=1&layout=${layout}`,
+    )
+    t.after(ctx.stop)
+    ctx.vm.selectType('Type')
+    await settle()
+    assert.equal(ctx.router.currentRoute.value.query.layout, 'type_grid')
+    assert.equal(ctx.router.currentRoute.value.query.graph, '1')
+    assert.equal(ctx.router.currentRoute.value.query.center, undefined)
+    assert.deepEqual(ctx.vm.excludedTypes, ['Other'])
+    assert.equal(ctx.vm.selectedIri, null)
+  })
 }
 
 test('aggregate selection retains rendered type endpoints and count and never reads single fact evidence', async () => {

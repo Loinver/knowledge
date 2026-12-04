@@ -62,6 +62,8 @@ const {
   pendingApplication,
   application,
   dirty,
+  localDirty,
+  draftSnapshot,
   editable,
   validationCurrent,
   generationAvailable,
@@ -99,6 +101,8 @@ const {
   onApplied: (receipt) => emit('applied', receipt),
 })
 onBeforeUnmount(dispose)
+const draftBusy = computed(() => !!busy.value || validatingForm.value)
+defineExpose({ dirty: localDirty, busy: draftBusy, draftSnapshot })
 const namespaceOptions = computed(() =>
   namespaces.value
     .filter((ns) => !ns.protected)

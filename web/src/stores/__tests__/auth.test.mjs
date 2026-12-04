@@ -21,6 +21,36 @@ function deferred() {
   return { promise, resolve }
 }
 
+test('me replay after renewal rejects the actual replacement credential on 403', async (t) => {
+  const ctx = await setup(t)
+  ctx.http.defaults.adapter = async (config) => {
+    if (config.url === '/auth/refresh') return success(config, newTokens)
+    return failure(
+      config,
+      config.headers.Authorization === `Bearer ${newTokens.access_token}` ? 403 : 401,
+    )
+  }
+  assert.equal(await ctx.auth.loadMe(), 'unauthenticated')
+  assert.equal(ctx.getAccessToken(), null)
+  assert.equal(ctx.auth.user, null)
+  assert.equal(ctx.redirects, 1)
+})
+
+test('a late me 403 cannot reject credentials rotated during the request', async (t) => {
+  const ctx = await setup(t)
+  const pending = deferred()
+  ctx.http.defaults.adapter = async (config) => {
+    await pending.promise
+    return failure(config, 403)
+  }
+  const refresh = ctx.auth.loadMe()
+  ctx.storeTokens(newTokens, ctx.getSessionGeneration())
+  pending.resolve()
+  assert.equal(await refresh, 'stale')
+  assert.equal(ctx.getAccessToken(), newTokens.access_token)
+  assert.equal(ctx.auth.user.id, oldUser.id)
+})
+
 function success(config, data) {
   return { config, status: 200, headers: {}, data: { code: 'KG.OK', message: 'OK', data } }
 }
@@ -34,6 +64,145 @@ function failure(config, status = 401) {
       : undefined,
   }
 }
+
+test('cold identity failure retains the protected destination and retries without a login loop', async (t) => {
+  const ctx = await setup(t)
+  ctx.auth.user = null
+  ctx.http.defaults.adapter = async (config) => failure(config, 503)
+  await ctx.router.push('/system/users?page=2#roles')
+  assert.equal(ctx.router.currentRoute.value.name, 'identity-unavailable')
+  assert.equal(ctx.router.currentRoute.value.query.redirect, '/system/users?page=2#roles')
+  assert.equal(ctx.auth.identityState, 'unavailable')
+  assert.equal(ctx.auth.isAuthenticated, true)
+  ctx.http.defaults.adapter = async (config) => success(config, oldUser)
+  assert.equal(await ctx.auth.loadMe(), 'authenticated')
+  await ctx.router.replace(ctx.router.currentRoute.value.query.redirect)
+  assert.equal(ctx.router.currentRoute.value.fullPath, '/system/users?page=2#roles')
+  ctx.auth.user = null
+  ctx.http.defaults.adapter = async (config) => failure(config, 503)
+  await ctx.router.push('/account/profile?tab=edit')
+  assert.equal(ctx.router.currentRoute.value.name, 'identity-unavailable')
+  assert.equal(ctx.router.currentRoute.value.query.redirect, '/account/profile?tab=edit')
+})
+
+test('logout decides all registered drafts before touching tokens and blocks busy operations', async (t) => {
+  const ctx = await setup(t)
+  let dirty = true
+  let busy = false
+  let prompts = 0
+  let requests = 0
+  const stop = ctx.registerDraft({
+    dirty: () => dirty,
+    busy: () => busy,
+    confirm: () => false,
+    acknowledge: () => {
+      dirty = false
+    },
+  })
+  t.after(stop)
+  ctx.http.defaults.adapter = async (config) => {
+    requests++
+    return success(config, null)
+  }
+  const generation = ctx.getSessionGeneration()
+  assert.equal(
+    await ctx.auth.logout(() => {
+      prompts++
+      return false
+    }),
+    false,
+  )
+  assert.equal(ctx.getSessionGeneration(), generation)
+  assert.equal(ctx.auth.user.id, oldUser.id)
+  assert.equal(dirty, true)
+  assert.equal(requests, 0)
+  busy = true
+  assert.equal(
+    await ctx.auth.logout(() => {
+      prompts++
+      return true
+    }),
+    false,
+  )
+  assert.equal(prompts, 1)
+  busy = false
+  assert.equal(
+    await ctx.auth.logout(() => {
+      prompts++
+      return true
+    }),
+    true,
+  )
+  assert.equal(requests, 1)
+  assert.equal(dirty, false)
+  assert.equal(ctx.auth.isAuthenticated, false)
+})
+
+test('an old identity refresh cannot undo a successful profile update or a newer permission read', async (t) => {
+  const ctx = await setup(t)
+  const pending = deferred()
+  ctx.http.defaults.adapter = async (config) => {
+    await pending.promise
+    return success(config, oldUser)
+  }
+  const refresh = ctx.auth.loadMe()
+  assert.equal(
+    ctx.auth.setUser({ ...oldUser, display_name: 'Saved name' }, ctx.getSessionGeneration()),
+    true,
+  )
+  pending.resolve()
+  assert.equal(await refresh, 'stale')
+  assert.equal(ctx.auth.user.display_name, 'Saved name')
+  const first = deferred()
+  let count = 0
+  ctx.http.defaults.adapter = async (config) => {
+    if (++count === 1) {
+      await first.promise
+      return success(config, { ...oldUser, role: 'VIEWER' })
+    }
+    return success(config, oldUser)
+  }
+  const old = ctx.auth.loadMe()
+  assert.equal(await ctx.auth.loadMe(), 'authenticated')
+  first.resolve()
+  assert.equal(await old, 'stale')
+  assert.equal(ctx.auth.isAdmin, true)
+})
+
+test('audited business failure preserves its real header and emits only safe diagnostic metadata', async (t) => {
+  const ctx = await setup(t)
+  const diagnostics = []
+  t.after(ctx.subscribeApiFailures((value) => diagnostics.push(value)))
+  const id = '0123456789abcdef0123456789abcdef'
+  ctx.http.defaults.adapter = async (config) => {
+    throw {
+      config,
+      response: {
+        status: 409,
+        headers: { 'x-correlation-id': id },
+        data: {
+          code: 'KG.REVISION_CONFLICT',
+          message: 'synthetic-secret',
+          params: { password: 'synthetic-password' },
+          data: null,
+        },
+      },
+    }
+  }
+  await assert.rejects(
+    ctx.http.patch('/entity-types/12?api_key=synthetic-key', { text: 'private draft' }),
+    (error) => error.correlationId === id,
+  )
+  assert.equal(diagnostics.length, 1)
+  assert.equal(diagnostics[0].correlationId, id)
+  assert.equal(diagnostics[0].objectType, 'ENTITY_TYPE')
+  assert.equal(diagnostics[0].objectId, '12')
+  assert.equal(diagnostics[0].method, 'PATCH')
+  assert.doesNotMatch(JSON.stringify(diagnostics), /synthetic|private|password|api_key/)
+  ctx.http.defaults.adapter = async (config) => failure(config, 503)
+  await assert.rejects(ctx.http.get('/entity-types'))
+  assert.equal(diagnostics.length, 1, 'No invented ID for uncorrelated failures')
+})
 
 test('late refresh cannot replace credentials issued by a password change in the same session', async (t) => {
   const ctx = await setup(t)
@@ -86,7 +255,9 @@ async function setup(t) {
         export { http, registerUnauthorizedHandler } from '@/api/client'
         export { useAuthStore } from '@/stores/auth'
         export { pinia } from '@/stores'
-        export { router } from '@/router'`,
+        export { router } from '@/router'
+        export * from '@/composables/draftRegistry'
+        export { subscribeApiFailures } from '@/api/client'`,
       resolveDir: webRoot,
       loader: 'ts',
     },

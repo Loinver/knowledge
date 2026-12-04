@@ -61,3 +61,32 @@ pnpm run check:api:gate --base /tmp/base.json --head /tmp/head.json \
 ### 跨 Python 版本导出复核
 
 PR #1 的运行 46846309584 在 Python 3.12 中为六个操作生成了 HTTP 422 描述 `Unprocessable Entity`。浏览器会话的五个操作及业务域发布入口现显式声明已审查的 `Unprocessable Content`。独立复核逐值比较了修正契约和上一份已审契约，确认六处响应只调整了 `description` 和 `content` 的键序。基线、比较器和兼容报告指纹均与上一条审查记录相同，新记录绑定修正后原始导出的完整指纹。
+
+## 2026-12-04 PR #2 契约复核
+
+Zeno（Codex 独立 Quality，陆小凤 / EX-QUALITY）对 `bdb2ff5` 到 `a4e3ed6` 的 API 契约完成只读审查，结论 PASS。本地重新导出的当前契约与 GitHub Actions 运行 `47256399933` 的契约指纹一致。复核记录绑定原始基线、当前契约、完整比较报告及检查器四项指纹。
+
+227 个旧操作全部保留。新增两个 GET 读取冻结映射上下文和运行类型统计。表引用查询追加可选的 `schema` 参数，实体与关系发布追加可选的 `If-Edit-Match` 请求头。两个既有元数据响应模型追加可选字段，保留原字段及必填要求。210 条人工项解析为 105 对，实际约束值及引用链逐项一致，审计查询大整数上限精确为 `9223372036854775807`。
+
+43 项定向 pytest 通过，覆盖旧发布调用、过期令牌、失败回滚、并发发布、元数据引用、冻结上下文和完整统计。另通过主应用入口发起 10 次原始 HTTP 请求，核对响应外壳、VIEWER 读取、401/404、冻结内容与完整计数，读取前后 54 张表内容一致。生成 TypeScript 类型无漂移。验证使用本地 Python 3.13 和 SQLite，生产数据库并发验证为 `NOT_RUN`。浏览器回归和远端 CI 状态需使用各自执行结果。
+
+定向 pytest 从 `server/` 运行，使用显式测试节点。
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 \
+KG_DATABASE_URL='sqlite:///:memory:' \
+KG_CREATE_TABLES_ON_STARTUP=false \
+KG_KNOWLEDGE_WORKERS_ENABLED=false \
+.venv/bin/pytest -p no:cacheprovider \
+  tests/test_mapping_type_canvas.py \
+  tests/test_type_publish_edit_match.py \
+  tests/test_metadata_contract.py \
+  tests/test_m2_metadata.py::test_table_references_include_relation_sources_endpoints_and_hops \
+  tests/test_m2_metadata.py::test_reference_schema_scope_versions_and_unresolved_endpoints \
+  tests/test_m3_extraction.py::test_partial_mapping_executes_only_configured_types \
+  tests/test_m3_extraction.py::test_idempotent_rerun \
+  tests/test_m3_extraction.py::test_failure_protection_zero_output \
+  tests/test_m3_extraction.py::test_result_set_switch \
+  tests/test_m3_extraction.py::test_evidence_traceability \
+  tests/test_m3_extraction.py::test_three_relation_modes
+```

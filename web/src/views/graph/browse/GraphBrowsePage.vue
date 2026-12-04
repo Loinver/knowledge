@@ -356,19 +356,28 @@ function updateQuery(patch: Record<string, unknown>) {
     if (value === null || value === undefined) delete query[key]
     else query[key] = String(value)
   }
-  void router.replace({ query })
+  return router.replace({ query })
 }
 
-function explore(iri: string | null) {
+async function explore(iri: string | null) {
   if (iri && ['schema', 'sankey', 'chord'].includes(layoutId.value ?? '')) {
-    excludedTypes.value = (data.value?.type_counts ?? [])
-      .map((item) => item.type_iri)
-      .filter((type) => type !== iri)
-    updateQuery({
+    // Clearing filters can finish an overview read before navigation. Arm focus
+    // only after the instance layout commits, so that read cannot consume it.
+    pendingFocus = null
+    clearSelection()
+    excludedTypes.value = []
+    await updateQuery({
       graph: graphId.value ?? data.value?.graph_revision_id,
-      center: undefined,
-      layout: 'type_grid',
+      center: iri,
+      layout: 'ring',
     })
+    if (center.value !== iri || layoutId.value !== 'ring') return
+    pendingFocus = iri
+    if (!loading.value && data.value?.nodes.some((node) => node.iri === iri)) {
+      selectNode(iri)
+      canvas.value?.focus(iri)
+      pendingFocus = null
+    }
     return
   }
   if (iri && data.value?.nodes.some((node) => node.iri === iri)) {
@@ -381,6 +390,20 @@ function explore(iri: string | null) {
   updateQuery({
     graph: graphId.value ?? data.value?.graph_revision_id,
     center: iri || undefined,
+  })
+}
+
+function selectType(iri: string) {
+  if (!data.value?.type_counts.some((item) => item.type_iri === iri)) return
+  pendingFocus = null
+  clearSelection()
+  excludedTypes.value = data.value.type_counts
+    .map((item) => item.type_iri)
+    .filter((type) => type !== iri)
+  updateQuery({
+    graph: graphId.value ?? data.value.graph_revision_id,
+    center: undefined,
+    layout: 'type_grid',
   })
 }
 
@@ -1073,9 +1096,13 @@ function onExport(kind: string | number) {
             t('kb.backToSearch')
           }}</RouterLink>
           <UiButton size="small" @click="showHistory = true">{{ t('graph.history') }}</UiButton>
-          <RouterLink :to="{ name: 'graph-entities', query: { graph: data?.graph_revision_id } }">{{
-            t('page.graphEntities')
-          }}</RouterLink>
+          <RouterLink
+            :to="{
+              name: 'graph-entities',
+              query: { graph: data?.graph_revision_id, kbReturn: knowledgeReturn ?? undefined },
+            }"
+            >{{ t('page.graphEntities') }}</RouterLink
+          >
           <RouterLink
             v-if="data"
             :to="{ name: 'graph-reports', query: { graph: data.graph_revision_id } }"
@@ -1244,6 +1271,7 @@ function onExport(kind: string | number) {
             :selected-iri="selectedIri"
             :selected-edge-key="selectedEdge ? edgeKey(selectedEdge) : null"
             @select="selectNode"
+            @select-type="selectType"
             @select-edge="selectEdge"
             @selected-edge-updated="updateSelectedEdge"
           />
@@ -1542,12 +1570,14 @@ function onExport(kind: string | number) {
               ><GraphFactTable
                 :items="visibleGraph.edges.filter((edge) => edge.kind === 'DIRECT')"
                 :relation-labels="relationLabels"
+                :kb-return="knowledgeReturn ?? undefined"
                 :graph-revision-id="visibleGraph.graph_revision_id" /></UiTabPane
             ><UiTabPane name="derived" :tab="t('graph.derived')"
               ><p>{{ t('graph.derivedHint') }}</p>
               <GraphFactTable
                 :items="visibleGraph.edges.filter((edge) => edge.kind === 'DERIVED')"
                 :relation-labels="relationLabels"
+                :kb-return="knowledgeReturn ?? undefined"
                 :graph-revision-id="visibleGraph.graph_revision_id"
                 derived /></UiTabPane></UiTabs></UiDrawerContent
       ></UiDrawer>

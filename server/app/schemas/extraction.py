@@ -149,6 +149,25 @@ class ExtractionTaskPage(BaseModel):
     page_size: int
 
 
+class RunTypeCount(BaseModel):
+    kind: Literal["ENTITY", "RELATION"]
+    type_iri: str
+    type_name: str | None = None
+    count: int
+
+
+class RunTypeStatistics(BaseModel):
+    run_id: int
+    graph_revision_id: int | None = None
+    state: Literal["AVAILABLE", "UNAVAILABLE", "NOT_RUN"]
+    result_kind: Literal["PUBLISHED", "CANDIDATE", "NONE"] = "NONE"
+    no_op: bool = False
+    types: list[RunTypeCount] = []
+    entity_total: int | None = None
+    relation_total: int | None = None
+    derived_total: int | None = None
+
+
 class RunStartRequest(BaseModel):
     mapping_revision_id: int
     datasource_id: int

@@ -1093,7 +1093,11 @@
       "displayNameMax": "展示名称最长 32 个字符",
       "avatarUrl": "请填写合法的图片地址",
       "oldPasswordRequired": "请输入当前密码"
-    }
+    },
+    "identityUnavailable": "暂时无法核验身份",
+    "identityUnavailableHint": "身份服务暂时不可用。原访问目标已保留，请重试核验；不会因此判定你已退出登录。",
+    "permissionsUnchanged": "权限已刷新，当前角色仍无权访问原目标。",
+    "signInAgain": "清理会话并重新登录"
   },
   "system": {
     "usersHint": "管理账号的角色与启用状态。平台不开放自助注册，新账号在这里创建。",
@@ -1460,12 +1464,14 @@
         "column": "当前字段"
       },
       "references": {
-        "title": "引用",
+        "title": "跨数据源候选引用",
         "loading": "正在查找引用",
-        "empty": "没有映射引用这张表",
+        "empty": "未找到匹配此 schema 和表名的候选映射",
         "entityMapping": "实体映射",
         "relationMapping": "关系映射",
-        "changeWarning": "结构变化可能影响这些映射。"
+        "versions": "命中版本",
+        "schemaUnknown": "端点 schema 尚不确定",
+        "changeWarning": "包含草稿及历史发布版本。映射可跨数据源复用，候选不表示已绑定当前数据源；请结合实际任务和运行核对影响。端点通过实体映射确定 schema；未解析的端点会明确标注。"
       }
     },
     "mapping": {
@@ -1634,7 +1640,9 @@
       "incrementalField": "增量水位字段",
       "incrementalHint": "增量仅支持不可修改的追加行、单整数主键和递增整数水位；每个类型只能映射一张表，不支持业务键融合或经由端点。首次运行全量初始化，后续保留旧实体与原始证据，关系全量重算。源记录更新或删除请使用全量抽取。",
       "copyDraft": "复制为新草稿",
-      "copiedDraft": "已复制映射配置，请修改名称、选择数据源并重新预览发布。"
+      "copiedDraft": "已复制映射配置，请修改名称、选择数据源并重新预览发布。",
+      "retainedResult": "本次没有发布图谱，当前保留结果集 {graph}，来自运行 {run}。",
+      "viewRetainedResult": "查看保留结果"
     },
     "preview": {
       "title": "样例预览",
@@ -1969,7 +1977,11 @@
       "edit_revision": "编辑版本",
       "run_id": "运行 ID",
       "current_graph_revision_id": "当前图谱 ID"
-    }
+    },
+    "openCurrent": "打开当前对象",
+    "openCurrentHint": "对象入口打开当前状态；本次操作的历史版本以上下版本列为准。已删除或无专用入口的对象仍可查看审计记录。",
+    "deletedObject": "本次操作已删除对象，历史记录仍保留。",
+    "noObjectDestination": "未分配对象或没有可按此 ID 打开的入口。"
   },
   "fusion": {
     "policyTitle": "属性融合策略",
@@ -2047,7 +2059,8 @@
     "loading": "正在加载…",
     "sourceEvidence": "来源证据",
     "readOnlyLabel": "只读",
-    "livePreviewContext": "样例读取当前数据源，使用最新结构元数据；并非历史数据快照。返回目录将保留之前选择的结构版本。"
+    "livePreviewContext": "样例读取当前数据源，使用最新结构元数据；并非历史数据快照。返回目录将保留之前选择的结构版本。",
+    "draftBusy": "当前操作尚未完成，请完成后再退出。"
   },
   "graphUi": {
     "aggregatedRelation": "聚合关系",
@@ -2185,7 +2198,13 @@
       "entity_count": "实体",
       "triple_count": "事实",
       "quarantine_count": "隔离"
-    }
+    },
+    "retryApply": "核对状态并重试应用",
+    "retryDiscard": "核对状态并重试丢弃",
+    "refreshSuggestion": "读取建议最新状态",
+    "suggestionDiscarded": "该建议已丢弃。",
+    "reviewAfterConflict": "已读取最新建议，请重新核对并选择。若配置已变化，请明确重新生成建议。",
+    "regenerateSuggestion": "上下文已变化，重新生成并审阅"
   },
   "governanceUi": {
     "readOnly": "只读模式：可查看内容与冻结版本。新增、修改、删除和实例化需要编辑者或管理员权限。",
@@ -2431,7 +2450,15 @@
     "exploreGraph": "在图谱画布中探索",
     "presentation": "集合展示方式",
     "collectionView": "集合视图",
-    "tableView": "表格视图"
+    "tableView": "表格视图",
+    "selectForSearch": "正在选择用于检索的知识库。选择知识库后进入该库检索。",
+    "readLatestKeepDraft": "保留草稿并读取最新版本",
+    "reviewLatest": "已读取最新版本 r{revision}。下方为最新内容，表单保留你的草稿；请核对后确认，再保存。",
+    "confirmLatest": "已核对最新版本，继续编辑",
+    "reviewReference": "已读取最新文档修订 r{revision} 和证据。所选图谱、实体与事实已保留；请核对后确认，再保存关联。",
+    "searchRetainedLoading": "正在重新检索，暂时显示上次成功结果。",
+    "searchCancelledRetained": "本次已取消，显示上次成功结果；本次结果未更新。",
+    "searchFailedRetained": "本次检索失败，显示上次成功结果；本次结果未更新。"
   },
   "navigation": {
     "validationReport": "校验报告",
@@ -2444,7 +2471,8 @@
     "closeSearch": "关闭搜索",
     "noResults": "没有匹配的页面或工具",
     "brandSubtitle": "KNOWLEDGE STUDIO",
-    "sections": "工作空间"
+    "sections": "工作空间",
+    "knowledgeSearchSelect": "知识检索 · 先选择知识库"
   },
   "operationsUi": {
     "access": "访问权限",
@@ -2564,5 +2592,98 @@
     "stageScope": "这里展示已记录的运行与发布时间。实体、关系处理的实时阶段请在异步任务中查看；未记录的阶段不推断为成功。",
     "quarantineReason": "隔离原因 / 规则",
     "quarantineScope": "按来源表、行键和字段定位问题；规则标识与转换链保留原始记录，修订映射后重新预览。"
+  },
+  "mappingCanvas": {
+    "cancelledBeforeStart": "任务在启动前已取消，所有映射类型均未运行。",
+    "filterSummary": "匹配 {matched} / {total} 个类型，另显示 {context} 个关系端点类型",
+    "endpointContext": "关系端点类型",
+    "locateIssue": "定位问题",
+    "unfinished": "运行尚未结束",
+    "unmappedReadOnly": "此冻结映射修订未配置该类型。",
+    "title": "类型与来源映射图",
+    "frozen": "冻结本体 v{version}",
+    "draftContext": "草稿本体上下文 · 发布时冻结版本",
+    "scopeSummary": "映射范围 · {entities} 个实体类型 / {relations} 个关系类型",
+    "scopeHint": "任务按所选冻结映射的全部配置执行。搜索与筛选仅影响展示。",
+    "search": "搜索",
+    "searchPlaceholder": "类型名称或来源表",
+    "kind": "类型",
+    "all": "全部",
+    "ENTITY": "实体类型",
+    "RELATION": "关系类型",
+    "source": "来源表",
+    "filter": "配置筛选",
+    "filters": {
+      "ALL": "全部配置",
+      "MAPPED": "已映射",
+      "UNMAPPED": "未映射",
+      "PROBLEMS": "配置问题"
+    },
+    "viewport": "画布视图",
+    "zoomOut": "缩小",
+    "zoomIn": "放大",
+    "fit": "适配画布",
+    "reset": "重置视图",
+    "legend": "配置状态图例",
+    "states": {
+      "UNMAPPED": "未映射",
+      "CONFIGURED": "已配置",
+      "INCOMPLETE": "配置不完整",
+      "ISSUE": "校验问题"
+    },
+    "edgeLegend": "虚线为映射路径，实线箭头为关系端点",
+    "keyboardHelp": "拖动空白或滚轮平移，Ctrl/⌘ + 滚轮缩放。画布聚焦后方向键平移，+ / − 缩放，0 适配。节点用 Enter 或空格展开。",
+    "empty": "没有符合筛选条件的类型",
+    "details": "节点详情",
+    "sourceMissing": "来源表未配置",
+    "endpointUnknown": "端点未记录",
+    "endpoints": "关系端点 · {source} → {target}",
+    "inScope": "属于任务映射范围",
+    "outOfScope": "未配置在任务范围内",
+    "unmappedHint": "此类型尚无映射。可在下方配置区添加映射。",
+    "typeCount": "结果集产出 {count}",
+    "execution": {
+      "OUT_OF_SCOPE": "范围外",
+      "NOT_RUN": "未运行",
+      "UNKNOWN": "逐类型处理状态未记录",
+      "HAS_DATA": "有产出",
+      "NO_DATA": "结果集无数据"
+    },
+    "path": "关系映射路径",
+    "fkPath": "{table}.{field} → {target}",
+    "sourceEndpoint": "来源端点",
+    "targetEndpoint": "目标端点",
+    "via": "经由",
+    "discriminator": "判别字段",
+    "view": "类型关系图",
+    "loading": "正在加载冻结映射与统计",
+    "stageOnly": "逐类型进度未记录，以下显示任务实际阶段进度。",
+    "resultSummary": "完整结果集 · 实体 {entities} / 直接关系 {relations} / 派生关系 {derived}",
+    "candidate": "候选结果集 · 尚未发布",
+    "published": "已发布结果集",
+    "unavailable": "逐类型统计不可用",
+    "noOp": "增量无新增行；计数表示本次候选结果集中的继承数据。",
+    "resultScope": "计数来自完整结果集，包含增量继承数据与端点解析生成的实体。配置范围与实际产出分别列示。",
+    "otherResults": "映射范围外的实际产出",
+    "runStatus": "运行状态",
+    "configuration": "定位配置",
+    "notValidated": "配置完整性仅描述已填写内容，校验结论以预览结果为准。",
+    "minus": "−",
+    "plus": "+",
+    "endpointPath": "{field} → {table}",
+    "when": "({value})"
+  },
+  "assetsUx": {
+    "publishConflict": "草稿已被其他操作更新，本次未发布。请刷新并核对最新内容，再明确点击发布。",
+    "revisionUnavailable": "无法确认当前编辑修订，本次未发布。请刷新后核对内容。",
+    "ontologyUnavailable": "链接指定的本体不存在或不可用。请选择本体，或返回本体列表。",
+    "returnOntologies": "返回本体列表"
+  },
+  "diagnostics": {
+    "title": "本次失败的诊断信息",
+    "copy": "复制诊断信息",
+    "copied": "诊断信息已复制",
+    "copyFailed": "复制失败，请手动复制关联号。",
+    "audit": "查看对应审计"
   }
 }

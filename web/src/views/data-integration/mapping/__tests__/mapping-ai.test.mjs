@@ -5,7 +5,7 @@ import { deferred, mount, settle } from '../../../../testing/view-harness.mjs'
 
 const entry = 'views/data-integration/mapping/components/ExtractionSuggestions.vue'
 const expose =
-  'generate,apply,discard,toggle,items,selected,loading,validating,busyId,error,notice,auth,matchedEvidence'
+  'generate,apply,discard,retry,retryLabel,failedAction,toggle,items,selected,loading,validating,busyId,error,notice,auth,matchedEvidence'
 async function suggestions(t, api, props, role = 'EDITOR') {
   const view = await mount(
     entry,
@@ -118,3 +118,132 @@ test('fusion editor keeps numeric zero for validation and clears stale display o
   assert.equal(vm.nullPolicy, null)
   assert.equal(vm.conflictPolicy, null)
 })
+
+for (const action of ['apply', 'discard']) {
+  test(`${action} retry reads the original suggestion and never regenerates`, async (t) => {
+    const item = { id: 7, target_id: 1, kind: 'MAPPING_SUGGEST', status: 'PENDING', payload: {} }
+    const calls = []
+    let failures = 1
+    const { vm } = await suggestions(
+      t,
+      {
+        suggestMapping: async () => {
+          calls.push('generate')
+          return [item]
+        },
+        get: async (id) => {
+          calls.push(['get', id])
+          return item
+        },
+        [action]: async (id) => {
+          calls.push([action, id])
+          if (failures--) throw { code: 'NETWORK_ERROR' }
+        },
+      },
+      { kind: 'MAPPING_SUGGEST', datasourceId: 2 },
+    )
+    await vm.generate()
+    vm.toggle(7)
+    await vm[action](7)
+    assert.deepEqual(vm.selected, [7])
+    await vm.retry()
+    assert.deepEqual(calls, ['generate', [action, 7], ['get', 7], [action, 7]])
+    assert.deepEqual(vm.items, [])
+  })
+}
+
+test('lost applied response is reconciled without a second write', async (t) => {
+  const item = { id: 7, target_id: 1, kind: 'MAPPING_SUGGEST', status: 'APPLIED', payload: {} }
+  let writes = 0
+  const { vm } = await suggestions(
+    t,
+    {
+      get: async () => item,
+      apply: async () => {
+        writes++
+        throw { code: 'NETWORK_ERROR' }
+      },
+    },
+    { kind: 'MAPPING_SUGGEST', datasourceId: 2 },
+  )
+  vm.items = [{ ...item, status: 'PENDING' }]
+  vm.selected = [7]
+  await vm.apply(7)
+  await vm.retry()
+  assert.equal(writes, 1)
+  assert.deepEqual(vm.items, [])
+  assert.equal(vm.error, '')
+})
+
+test('conflict recovery requires reviewing again and obsolete recovery cannot mutate a new context', async (t) => {
+  const item = { id: 7, target_id: 1, kind: 'MAPPING_SUGGEST', status: 'PENDING', payload: {} }
+  let writes = 0
+  const api = {
+    get: async () => item,
+    apply: async () => {
+      writes++
+      throw { code: 'KG.REVISION_CONFLICT', status: 409 }
+    },
+  }
+  const { vm } = await suggestions(t, api, { kind: 'MAPPING_SUGGEST', datasourceId: 2 })
+  vm.items = [item]
+  vm.selected = [7]
+  await vm.apply(7)
+  await vm.retry()
+  assert.equal(writes, 1)
+  assert.deepEqual(vm.selected, [])
+  assert.equal(vm.items[0].id, 7)
+  vm.selected = [7]
+  await vm.apply(7)
+  const request = deferred()
+  api.get = () => request.promise
+  const pending = vm.retry()
+  vm.$.props.targetId = 2
+  await settle()
+  request.resolve(item)
+  await pending
+  assert.deepEqual(vm.items, [])
+  assert.equal(vm.error, '')
+  assert.equal(vm.busyId, null)
+})
+
+for (const reason of ['context_changed_regenerate', 'context_missing_regenerate']) {
+  test(`${reason} offers explicit regeneration and requires reviewing new suggestions`, async (t) => {
+    const old = { id: 7, target_id: 1, kind: 'MAPPING_SUGGEST', status: 'PENDING', payload: {} }
+    const fresh = { ...old, id: 8 }
+    let writes = 0,
+      generations = 0,
+      reads = 0
+    const { vm } = await suggestions(
+      t,
+      {
+        get: async () => {
+          reads++
+          return old
+        },
+        apply: async () => {
+          writes++
+          throw { code: 'KG.SUGGESTION_NOT_APPLICABLE', params: { reason } }
+        },
+        suggestMapping: async () => {
+          generations++
+          return [fresh]
+        },
+      },
+      { kind: 'MAPPING_SUGGEST', datasourceId: 2 },
+    )
+    vm.items = [old]
+    vm.selected = [7]
+    await vm.apply(7)
+    assert.equal(generations, 0, 'conflict itself must never trigger generation')
+    await vm.apply(7)
+    assert.equal(writes, 1, 'known obsolete context cannot be applied again')
+    await vm.retry()
+    assert.equal(generations, 1)
+    assert.equal(reads, 0, 'reading immutable old context cannot repair it')
+    assert.deepEqual(vm.items, [fresh])
+    assert.deepEqual(vm.selected, [])
+    await vm.apply(8)
+    assert.equal(writes, 1, 'new suggestions require explicit review and selection')
+  })
+}

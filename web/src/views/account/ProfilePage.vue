@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onBeforeRouteLeave, RouterLink } from 'vue-router'
+import { RouterLink } from 'vue-router'
 
 import { authApi } from '@/api/auth'
 import { getSessionGeneration } from '@/api/tokens'
@@ -18,6 +18,7 @@ import {
   useMessage,
 } from '@/components/ui'
 import { useApiError } from '@/composables/useApiError'
+import { useDraftGuard } from '@/composables/useDraftGuard'
 import { useOwnedMutation } from '@/composables/useOwnedMutation'
 import { useAuthStore } from '@/stores/auth'
 
@@ -36,16 +37,8 @@ onBeforeUnmount(() => {
   alive = false
   formVersion++
 })
-onBeforeRouteLeave(() => {
-  const user = auth.user
-  if (
-    !user ||
-    (model.value.display_name.trim() === (user.display_name ?? '') &&
-      model.value.avatar_url.trim() === (user.avatar_url ?? ''))
-  )
-    return true
-  return typeof window === 'undefined' || window.confirm(t('ui.unsaved'))
-})
+const editorOpen = ref(true)
+const draftIdentity = ref(0)
 function cancel() {
   if (saving.value) return
   formVersion++
@@ -55,6 +48,7 @@ function cancel() {
   }
   mutation.invalidate()
   formRef.value?.restoreValidation()
+  draftIdentity.value++
 }
 let formGeneration: string | null = null
 watch(
@@ -70,6 +64,13 @@ watch(
     formRef.value?.restoreValidation()
   },
   { immediate: true, flush: 'sync' },
+)
+useDraftGuard(
+  editorOpen,
+  () => model.value,
+  () => !!auth.user,
+  () => `${auth.user?.id}:${draftIdentity.value}`,
+  { busy: () => saving.value },
 )
 
 const rules = computed<FormRules>(() => ({
@@ -129,6 +130,7 @@ async function submit() {
   if (!updated || !alive || version !== formVersion || generation !== getSessionGeneration()) return
   if (auth.setUser(updated, generation)) {
     model.value = { display_name: updated.display_name ?? '', avatar_url: updated.avatar_url ?? '' }
+    draftIdentity.value++
     message.success(t('account.saved'))
   }
 }

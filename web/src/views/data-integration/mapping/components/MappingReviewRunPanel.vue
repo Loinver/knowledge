@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { RunStartResponse } from '@/api/extraction'
@@ -17,7 +18,7 @@ import {
 } from '@/components/ui'
 
 // Display inputs only. Selection, draft/revision ownership, commands and routing stay in the page.
-defineProps<{
+const props = defineProps<{
   mode: 'review' | 'run'
   sampleLimit: number | null
   namespace: string
@@ -52,6 +53,13 @@ const emit = defineEmits<{
   viewGraph: [graphId: number]
 }>()
 const { t } = useI18n()
+const currentRunGraph = computed(() => {
+  const result = props.runResult
+  return result?.graph_revision?.run_id === result?.run.id ? result?.graph_revision : null
+})
+const retainedGraph = computed(() =>
+  props.runResult?.graph_revision && !currentRunGraph.value ? props.runResult.graph_revision : null,
+)
 function recordOf(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
 }
@@ -292,12 +300,9 @@ function previewTitle(name: string, table: string) {
             >{{ t('dataAccess.mapping.viewRunHistory') }}</UiButton
           >
         </div>
-        <UiButton
-          v-if="runResult?.graph_revision"
-          secondary
-          @click="emit('viewGraph', runResult.graph_revision.id)"
-          >{{ t('page.graphBrowse') }}</UiButton
-        >
+        <UiButton v-if="currentRunGraph" secondary @click="emit('viewGraph', currentRunGraph.id)">{{
+          t('page.graphBrowse')
+        }}</UiButton>
         <div v-if="runResult" class="run-result">
           <strong>{{ t('dataAccess.mapping.runCreated', { id: runResult.run.id }) }}</strong
           ><span>{{
@@ -307,10 +312,21 @@ function previewTitle(name: string, table: string) {
           }}</span
           ><span>{{
             t('dataAccess.mapping.graphRevision', {
-              revision: runResult.graph_revision?.id ?? t('dataAccess.mapping.noGraphRevision'),
+              revision: currentRunGraph?.id ?? t('dataAccess.mapping.noGraphRevision'),
             })
           }}</span>
         </div>
+        <UiAlert v-if="retainedGraph" type="info">
+          {{
+            t('dataAccess.mapping.retainedResult', {
+              run: retainedGraph.run_id,
+              graph: retainedGraph.id,
+            })
+          }}
+          <UiButton secondary @click="emit('viewGraph', retainedGraph.id)">{{
+            t('dataAccess.mapping.viewRetainedResult')
+          }}</UiButton>
+        </UiAlert>
       </div>
     </UiCard>
   </div>

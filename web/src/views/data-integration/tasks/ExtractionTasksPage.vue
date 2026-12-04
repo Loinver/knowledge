@@ -38,6 +38,7 @@ import {
 import { useApiError } from '@/composables/useApiError'
 import { useDraftGuard } from '@/composables/useDraftGuard'
 import { useAuthStore } from '@/stores/auth'
+import FrozenMappingCanvas from '@/views/data-integration/components/FrozenMappingCanvas.vue'
 
 const { t, te, locale } = useI18n()
 const router = useRouter()
@@ -72,6 +73,12 @@ const validating = ref(false)
 const createSession = ref(0)
 const cancellingId = ref<number | null>(null)
 const formRef = ref<FormInst | null>(null)
+const inspectedTask = ref<ExtractionTask | null>(null)
+const showCanvas = ref(false)
+function inspectTask(task: ExtractionTask): void {
+  inspectedTask.value = task
+  showCanvas.value = true
+}
 
 let taskController: AbortController | undefined
 let optionController: AbortController | undefined
@@ -253,12 +260,27 @@ async function loadTasks(): Promise<void> {
     if (controller.signal.aborted || disposed || requestedPage !== page.value) return
     const items = result.items
     tasks.value = items
+    if (inspectedTask.value) {
+      const refreshed = items.find((task) => task.id === inspectedTask.value?.id)
+      if (refreshed) inspectedTask.value = refreshed
+    }
     total.value = result.total
     pageSize.value = result.page_size
     cancellationRequested.value = cancellationRequested.value.filter(
       (id) =>
         !items.some((item) => item.id === id && !['PENDING', 'RUNNING'].includes(item.status)),
     )
+    const inspected = inspectedTask.value
+    if (
+      showCanvas.value &&
+      inspected &&
+      ['PENDING', 'RUNNING'].includes(inspected.status) &&
+      !items.some((task) => task.id === inspected.id)
+    ) {
+      const refreshed = await extractionApi.getTask(inspected.id, controller.signal)
+      if (!controller.signal.aborted && !disposed && inspectedTask.value?.id === refreshed.id)
+        inspectedTask.value = refreshed
+    }
   } catch (err) {
     if (!controller.signal.aborted && !disposed && requestedPage === page.value)
       taskError.value = toMessage(err)
@@ -529,6 +551,9 @@ onBeforeUnmount(() => {
         </template>
         <template #actions="{ row: task }">
           <RowActions :row="task">
+            <UiButton size="small" quaternary @click="inspectTask(task)">{{
+              t('mappingCanvas.view')
+            }}</UiButton>
             <UiButton
               v-if="task.run_id !== null"
               size="small"
@@ -565,7 +590,7 @@ onBeforeUnmount(() => {
     </ListPanel>
     <UiDrawer
       v-model:show="createVisible"
-      :width="'min(520px, 100vw)'"
+      :width="'min(1060px, 100vw)'"
       :mask-closable="!creating"
       :close-on-esc="!creating"
     >
@@ -581,6 +606,11 @@ onBeforeUnmount(() => {
         <UiAlert v-if="publishedRevisionId" type="info">{{
           t('extractionUi.taskFrozen', { revision: publishedRevisionId })
         }}</UiAlert>
+        <FrozenMappingCanvas
+          v-if="publishedRevisionId"
+          :revision-id="publishedRevisionId"
+          execution-status="CREATE"
+        />
         <UiEmpty
           v-if="!optionLoading && !createError && !mappingOptions.length"
           :description="t('extractionUi.noPublishedMappings')"
@@ -661,6 +691,18 @@ onBeforeUnmount(() => {
             </UiButton>
           </FormActions>
         </template>
+      </UiDrawerContent>
+    </UiDrawer>
+    <UiDrawer v-model:show="showCanvas" :width="'min(1120px, 100vw)'">
+      <UiDrawerContent :title="t('mappingCanvas.view')" closable>
+        <FrozenMappingCanvas
+          v-if="inspectedTask"
+          :revision-id="inspectedTask.mapping_revision_id"
+          :run-id="inspectedTask.run_id"
+          :execution-status="inspectedTask.status"
+          :progress="inspectedTask.progress"
+          :task-error="inspectedTask.error"
+        />
       </UiDrawerContent>
     </UiDrawer>
   </section>

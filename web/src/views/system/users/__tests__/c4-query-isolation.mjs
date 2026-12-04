@@ -33,6 +33,7 @@ export function queryIsolationTests(config) {
           getAccessToken: () => 'fixture-token',
           hasSession: () => true,
           clearTokens() {},
+          invalidateTokens() {},
           storeTokens: () => true,
           subscribeTokens: (listener) => {
             listeners.add(listener)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
 from app.api.v1.asset_audit_context import audit_asset, audit_created
@@ -14,10 +14,10 @@ from app.domain.relation_service import (
     get_relation_meta,
     get_relation_type,
     list_relation_types,
-    publish_relation_type,
     update_relation_type,
 )
 from app.domain.resource_lifecycle import delete_resource, unpublish_resource
+from app.domain.status_service import publish_resource
 from app.domain.usages_service import resource_usages
 from app.models.asset_audit import AssetAuditAction, AssetType
 from app.models.resource import ModelResource
@@ -180,10 +180,12 @@ def rename_relation(
 @router.post("/{relation_id}/publish", response_model=ApiResponse[TypeRevisionOut])
 @audit_asset(AssetAuditAction.PUBLISH, AssetType.RELATION_TYPE, "relation_id")
 def publish_relation(
-    relation_id: int, session: Session = Depends(get_session)
+    relation_id: int,
+    session: Session = Depends(get_session),
+    if_edit_match: int | None = Header(default=None, ge=0, alias="If-Edit-Match"),
 ) -> TypeRevisionOut:
     resource = get_relation_type(session, relation_id)
-    revision = publish_relation_type(session, resource)
+    revision = publish_resource(session, resource, if_edit_match=if_edit_match).revision
     session.commit()
     return TypeRevisionOut(revision=revision, checksum="")
 

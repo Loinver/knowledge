@@ -253,50 +253,69 @@ def get_latest_snapshot(session: Session, ds_id: int) -> MetadataSnapshot | None
     return _get_latest_snapshot(session, ds_id)
 
 
-def find_table_references(session: Session, table_name: str) -> list[dict]:
-    """反向引用：扫 mapping_revision 的 entity_maps/rel_maps 引用了该表。"""
-    refs: list[dict] = []
-    seen: set[tuple[int, str]] = set()
+def find_table_references(
+    session: Session, table_name: str, schema_name: str | None = None
+) -> list[dict]:
+    """跨来源候选；保留命中的草稿/冻结版本和无法确定 schema 的端点。"""
+    refs: dict[tuple[int, str], dict] = {}
     revisions = list(session.execute(select(MappingRevision)).scalars())
     mappings = {m.id: m for m in session.execute(select(Mapping)).scalars()}
+
+    def add(rev: MappingRevision, role: str, table: object, schema: str | None) -> None:
+        if table != table_name or (
+            schema_name is not None and schema is not None and schema != schema_name
+        ):
+            return
+        key = (rev.mapping_id, role)
+        if key not in refs:
+            mapping = mappings.get(rev.mapping_id)
+            refs[key] = {
+                "mapping_id": rev.mapping_id,
+                "mapping_name": mapping.name
+                if mapping
+                else f"mapping-{rev.mapping_id}",
+                "role": role,
+                "revisions": [],
+                "schemas": [],
+                "schema_unknown": False,
+            }
+        ref = refs[key]
+        if rev.revision not in ref["revisions"]:
+            ref["revisions"].append(rev.revision)
+        if schema is None:
+            ref["schema_unknown"] = True
+        elif schema not in ref["schemas"]:
+            ref["schemas"].append(schema)
+
     for rev in revisions:
         for em in rev.entity_maps or []:
-            if em.get("table") == table_name:
-                key = (rev.mapping_id, "entity")
-                if key not in seen:
-                    m = mappings.get(rev.mapping_id)
-                    refs.append(
-                        {
-                            "mapping_id": rev.mapping_id,
-                            "mapping_name": m.name
-                            if m
-                            else f"mapping-{rev.mapping_id}",
-                            "role": "entity",
-                        }
-                    )
-                    seen.add(key)
+            add(rev, "entity", em.get("table"), em.get("schema") or "main")
         for rm in rev.rel_maps or []:
-            tables = {rm.get("table")}
+            add(rev, "relation", rm.get("table"), rm.get("schema") or "main")
             for side in ("source", "target"):
                 spec = rm.get(side)
                 if not isinstance(spec, dict):
                     continue
-                tables.update((spec.get("ref_table"), spec.get("table")))
-                for candidate in spec.get("candidates") or []:
-                    if isinstance(candidate, dict):
-                        tables.add(candidate.get("ref_table"))
+                for candidate in [spec, *(spec.get("candidates") or [])]:
+                    if not isinstance(candidate, dict):
+                        continue
+                    target = candidate.get("ref_table") or candidate.get("table")
+                    entity_type = candidate.get("ref_entity_type")
+                    # Endpoints resolve through entity mappings, not the relation's
+                    # source schema. Unresolved endpoints remain explicit candidates.
+                    schemas = {
+                        em.get("schema") or "main"
+                        for em in rev.entity_maps or []
+                        if em.get("table") == target
+                        and (not entity_type or em.get("entity_type") == entity_type)
+                    }
+                    for schema in schemas or {None}:
+                        add(rev, "relation", target, schema)
                 via = spec.get("via")
                 if isinstance(via, dict):
-                    tables.add(via.get("table"))
-            key = (rev.mapping_id, "relation")
-            if table_name in tables and key not in seen:
-                m = mappings.get(rev.mapping_id)
-                refs.append(
-                    {
-                        "mapping_id": rev.mapping_id,
-                        "mapping_name": m.name if m else f"mapping-{rev.mapping_id}",
-                        "role": "relation",
-                    }
-                )
-                seen.add(key)
-    return refs
+                    # The current extraction/preview contract reads via tables in main.
+                    add(rev, "relation", via.get("table"), "main")
+    for ref in refs.values():
+        ref["revisions"].sort()
+        ref["schemas"].sort()
+    return sorted(refs.values(), key=lambda ref: (ref["mapping_id"], ref["role"]))

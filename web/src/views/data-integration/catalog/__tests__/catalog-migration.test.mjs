@@ -150,6 +150,26 @@ test('references A to B to A ignore stale success, error and finally', async (t)
   assert.equal(vm.references.references[0].mapping_id, 3)
 })
 
+test('table reference requests preserve schema for same-named tables', async (t) => {
+  const requests = []
+  const { vm } = await setup(t, undefined, {
+    metadataApi: {
+      references: async (table, _signal, schema) => {
+        requests.push({ table, schema })
+        return { table, schema, references: [] }
+      },
+    },
+  })
+  vm.chooseTable('sales', 'orders')
+  await settle()
+  vm.chooseTable('archive', 'orders')
+  await settle()
+  assert.deepEqual(requests.slice(-2), [
+    { table: 'orders', schema: 'sales' },
+    { table: 'orders', schema: 'archive' },
+  ])
+})
+
 test('catalog capture uses captured datasource, suppresses duplicates and does not clear a newer capture', async (t) => {
   const requests = []
   const { vm } = await setup(t, undefined, {

@@ -8,6 +8,7 @@ export type SuggestionKind = AiSuggestion['kind']
 export type SuggestionStatus = AiSuggestion['status']
 
 export const aiApi = {
+  get: (id: number) => http.get<AiSuggestion>(`/ai/suggestions/${id}`).then((r) => r.data),
   suggestCompletion: (ontologyId: number) =>
     http
       .post<AiSuggestion[]>(`/ai/ontologies/${ontologyId}/suggest-completion`)
