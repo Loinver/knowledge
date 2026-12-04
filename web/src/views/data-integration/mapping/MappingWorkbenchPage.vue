@@ -19,6 +19,7 @@ import { ontologyApi } from '@/api/ontology'
 import type { RelationTypeBrief, RelationTypeDetail } from '@/api/relations'
 import { relationsApi } from '@/api/relations'
 import type { components } from '@/api/schema'
+import { getSessionGeneration, hasSession } from '@/api/tokens'
 import { FormContainer, FormField, SearchPanel, SearchTable } from '@/components/business'
 import { fieldRules, readField, validateFieldValue } from '@/components/business/formValidation'
 import PageHeader from '@/components/PageHeader.vue'
@@ -313,19 +314,32 @@ const navigationDirty = computed(
         entityMaps.value.length > 0 ||
         relationMaps.value.length > 0),
 )
+const draftSession = hasSession() ? getSessionGeneration() : undefined
+function ownsDraftSession(): boolean {
+  return draftSession === undefined || (hasSession() && draftSession === getSessionGeneration())
+}
 function confirmDiscard(): boolean {
-  return !navigationDirty.value || typeof window === 'undefined' || window.confirm(t('ui.unsaved'))
+  return (
+    !ownsDraftSession() ||
+    !navigationDirty.value ||
+    typeof window === 'undefined' ||
+    window.confirm(t('ui.unsaved'))
+  )
 }
 const unregisterDraft = registerDraft({
-  dirty: () => navigationDirty.value,
-  busy: () => mutationWorking.value || validating.value,
+  dirty: () => ownsDraftSession() && navigationDirty.value,
+  busy: () => ownsDraftSession() && (mutationWorking.value || validating.value),
   confirm: () => typeof window !== 'undefined' && window.confirm(t('ui.unsaved')),
   acknowledge: () => {
     discardedDraftSignature.value = navigationSignature()
   },
 })
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (!navigationDirty.value && !mutationWorking.value && !validating.value) return
+  if (
+    !ownsDraftSession() ||
+    (!navigationDirty.value && !mutationWorking.value && !validating.value)
+  )
+    return
   event.preventDefault()
   event.returnValue = ''
 }

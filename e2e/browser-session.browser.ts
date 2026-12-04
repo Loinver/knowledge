@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import { copyFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
+
+import { ensureAdmin, loginAsAdmin } from './admin'
+import { responseData } from './ui-redesign-fixtures'
 
 const browserPath = '/api/v1/auth/browser/'
 const cookieName = '__Host-kg-refresh'
@@ -64,6 +69,116 @@ async function assertPrivateStorage(page: Page, secrets: string[]) {
   )
   expect(clean).toBe(true)
 }
+
+test('test_mapping_save_does_not_block_cross_tab_session_invalidation', async ({
+  page,
+  context,
+}) => {
+  await ensureAdmin(page)
+  const login = page.waitForResponse((response) => response.url().endsWith(browserPath + 'login'))
+  await loginAsAdmin(page)
+  const { access_token } = await responseData<{ access_token: string }>(await login)
+  const headers = { Authorization: `Bearer ${access_token}` }
+  async function post<T>(path: string, data?: unknown): Promise<T> {
+    return responseData<T>(await page.request.post('/api/v1' + path, { headers, data }))
+  }
+  const suffix = randomUUID().replaceAll('-', '').slice(0, 12)
+  const namespace = await post<{ id: number }>('/namespaces', {
+    prefix: 'session' + suffix,
+    iri: `https://example.org/session-${suffix}/`,
+    protected: false,
+  })
+  const entity = await post<{ id: number; name: string }>('/entity-types', {
+    namespace_id: namespace.id,
+    name: 'SessionEntity' + suffix,
+    label_i18n: { 'zh-CN': '会话回归实体', 'en-US': 'Session regression entity' },
+    data_props: [{ name: 'name', datatype: 'string', nullable: false }],
+  })
+  await post(`/entity-types/${entity.id}/publish`)
+  const ontology = await post<{ id: number }>('/ontologies', {
+    name: 'SessionOntology' + suffix,
+    iri: `https://example.org/session-ontology-${suffix}/`,
+    label_i18n: { 'zh-CN': '会话回归本体', 'en-US': 'Session regression ontology' },
+    ref_resource_ids: [entity.id],
+  })
+  await post(`/ontologies/${ontology.id}/publish`)
+  const sourcePath = join(process.env.KG_E2E_TEMP_DIR!, `session-source-${suffix}.sqlite`)
+  copyFileSync(resolve('samples/enterprise_demo.sqlite'), sourcePath)
+  const source = await post<{ id: number }>('/datasources', {
+    name: 'SessionSource' + suffix,
+    kind: 'sqlite',
+    params: { database: sourcePath },
+  })
+  await post(`/datasources/${source.id}/metadata/capture`)
+  const mapping = await post<{ id: number; name: string }>('/mappings', {
+    name: 'SessionMapping' + suffix,
+    ontology_id: ontology.id,
+    draft: {
+      entity_maps: [
+        {
+          entity_type: entity.name,
+          schema: 'main',
+          table: 'enterprise',
+          key_fields: ['id'],
+          field_maps: [{ target_attr: 'name', source_field: 'name', null_policy: 'REQUIRED' }],
+        },
+      ],
+      rel_maps: [],
+    },
+  })
+  const other = await context.newPage()
+  await other.goto('/account/profile')
+  await expect(other.locator('#account-menu-trigger')).toBeVisible()
+  const target = `/extraction?mapping=${mapping.id}&datasource=${source.id}&step=3`
+  await page.goto(target)
+  await expect(page.getByRole('heading', { level: 1, name: mapping.name })).toBeVisible()
+  const save = page.getByRole('button', { name: '保存草稿', exact: true }).first()
+  await expect(save).toBeEnabled()
+  let received = false
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(`**/api/v1/mappings/${mapping.id}/draft`, async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue()
+    const response = await route.fetch()
+    expect(response.ok()).toBe(true)
+    received = true
+    await held
+    await route.fulfill({ response })
+  })
+  try {
+    await save.click()
+    await expect.poll(() => received).toBe(true)
+    await expect(save).toBeDisabled()
+    await page.evaluate(async () => {
+      const { router } = await import('/src/router/index.ts')
+      await router.push('/account/profile')
+    })
+    await expect(page).toHaveURL((url) => url.pathname === '/extraction')
+    await other.evaluate(async () => {
+      const { blockBrowserSession } = await import('/src/api/tokens.ts')
+      blockBrowserSession()
+    })
+    await expect(page).toHaveURL(
+      (url) => url.pathname === '/login' && url.searchParams.get('redirect') === target,
+    )
+    await expect(page.getByRole('button', { name: '登录', exact: true })).toBeEnabled()
+    const completed = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/mappings/${mapping.id}/draft`) &&
+        response.request().method() === 'PUT',
+    )
+    release()
+    expect((await completed).ok()).toBe(true)
+    await expect(page).toHaveURL((url) => url.pathname === '/login')
+    await expect(page.locator('.mapping-page')).toHaveCount(0)
+    await assertPrivateStorage(page, [access_token])
+  } finally {
+    release()
+    await other.close()
+  }
+})
 
 test('a browser without Web Locks explains the unavailable login and sends no credentials', async ({
   page,

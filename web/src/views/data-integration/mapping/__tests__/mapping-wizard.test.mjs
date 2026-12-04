@@ -163,14 +163,20 @@ async function compileView(api) {
                 { filename },
               )
               const script = compileScript(descriptor, { id: key })
-              return { contents: script.content, loader: 'ts', resolveDir: path.dirname(filename) }
+              return {
+                contents: `${script.content}\nexport { getSessionGeneration, invalidateTokens, storeTokens, clearTokens } from '@/api/tokens'`,
+                loader: 'ts',
+                resolveDir: path.dirname(filename),
+              }
             })
           },
         },
       ],
     })
+    const module = await import(pathToFileURL(outfile).href)
     return {
-      component: (await import(pathToFileURL(outfile).href)).default,
+      component: module.default,
+      tokens: module,
       cleanup: () => delete globalThis[key],
     }
   } catch (error) {
@@ -196,6 +202,7 @@ async function mount(t, api = state(), routed = false, initialRoute = '/', prepa
         path: '/',
         component: routed ? { ...view.component, render: () => null } : { render: () => null },
       },
+      { path: '/login', component: { render: () => null } },
     ],
   })
   if (routed) await router.push(initialRoute)
@@ -258,7 +265,7 @@ async function mount(t, api = state(), routed = false, initialRoute = '/', prepa
   vm.previewSignature = vm.draftSignature()
   assert.equal(vm.canSaveDraft, true)
   assert.equal(vm.canPublish, true)
-  return { vm, api, stop, router, text: translations.global.t }
+  return { vm, api, stop, router, tokens: view.tokens, text: translations.global.t }
 }
 
 test('mapping URL follows selected saved object and restores source and safe step', async (t) => {
@@ -335,6 +342,74 @@ test('unload protects active run or validation even with no dirty draft', async 
     vm[busy] = false
   }
 })
+
+for (const transition of ['invalidated', 'replaced']) {
+  test(`test_mapping_busy_navigation_releases_${transition}_session`, async (t) => {
+    const previousStorage = globalThis.localStorage
+    const previousWindow = globalThis.window
+    const storage = new Map([
+      ['kg-access-token', 'synthetic-access'],
+      ['kg-refresh-token', 'synthetic-refresh'],
+    ])
+    globalThis.localStorage = {
+      get length() {
+        return storage.size
+      },
+      key: (index) => [...storage.keys()][index] ?? null,
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: (key) => storage.delete(key),
+    }
+    let confirmations = 0
+    globalThis.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      confirm: () => {
+        confirmations++
+        return false
+      },
+    }
+    t.after(() => {
+      globalThis.localStorage = previousStorage
+      globalThis.window = previousWindow
+    })
+    const api = state()
+    const pending = deferred()
+    api.mappings.saveDraft = () => pending.promise
+    const { vm, router, tokens } = await mount(t, api, true)
+    const generation = tokens.getSessionGeneration()
+    vm.entityMaps[0].field_maps[0].source_field = 'local_change'
+    const saving = vm.handleSaveDraft()
+    await settle()
+    assert.equal(vm.working, true)
+    const source = router.currentRoute.value.fullPath
+    await router.push('/login')
+    assert.equal(router.currentRoute.value.fullPath, source)
+    if (transition === 'invalidated') {
+      tokens.invalidateTokens(generation, 'synthetic-access')
+      assert.equal(tokens.getSessionGeneration(), generation)
+    } else {
+      tokens.clearTokens()
+      tokens.storeTokens({
+        access_token: 'new-access',
+        refresh_token: 'new-refresh',
+        expires_in: 60,
+      })
+      vm.auth.user = { id: 2, role: 'EDITOR' }
+      assert.notEqual(tokens.getSessionGeneration(), generation)
+    }
+    vm.beforeUnload({
+      preventDefault: () => assert.fail('An expired draft must not block reload'),
+    })
+    await router.push('/login')
+    assert.equal(router.currentRoute.value.path, '/login')
+    assert.equal(confirmations, 0)
+    pending.resolve(draft(1, 1))
+    await saving
+    assert.equal(vm.selectedMapping.edit_revision, 0, 'Late writes cannot update the old page')
+    assert.equal(router.currentRoute.value.path, '/login')
+  })
+}
 
 test('invalid explicit mapping identity does not fall back to another writable object', async (t) => {
   const { vm, router } = await mount(t)
