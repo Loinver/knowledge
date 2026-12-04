@@ -105,6 +105,7 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
         v-for="(option, index) in options"
         :id="`command-${index}`"
         :key="option.key"
+        :data-testid="`command-option-${option.key}`"
         type="button"
         role="option"
         :aria-selected="selected === index"

@@ -44,6 +44,17 @@
       "reviewer": "Codex 独立代码质量复核（Euler，2026-12-02）",
       "reason": "显式指定六个操作的 422 描述。与已审契约逐值相同，仅这六个响应的 description 和 content 键顺序发生变化。",
       "evidence": "docs/development/api-compatibility.md 的跨 Python 版本导出复核，GitHub Actions 46846309584 的原始契约与兼容报告。"
+    },
+    {
+      "fingerprint": {
+        "baseSha256": "742441957e66eff31b7a75eb238f4b5f7dafdea6dbad789e9753da81230c8d48",
+        "headSha256": "ee09a3edb476e58e27be3871a58d9acb88da9c2c80ef7196a07ee6fdb9c9335d",
+        "reportSha256": "4afd38432419803a4af1326e443ba3b689395ee4c5c2aaa843c801803249cb5c",
+        "checkerSha256": "e397983af0cb845402af7afffb6a8b156b38fb61030debcc7b1811418bdf9df5"
+      },
+      "reviewer": "Codex 独立代码质量复核（Zeno，2026-12-04）",
+      "reason": "逐值、逐引用核对全部210条人工项。227个旧操作保留，新增两个读取操作，三个旧路径追加可选参数，两个响应模型追加可选字段。核对旧调用兼容、发布并发令牌、冻结图上下文及完整结果统计，定向回归通过。",
+      "evidence": "docs/development/api-compatibility.md 的2026-12-04 PR #2契约复核，43项定向pytest及主应用入口10次HTTP核验。"
     }
   ]
 }

@@ -96,10 +96,8 @@ function selectedMenu(page: Page): Locator {
   )
 }
 
-function commandOption(page: Page, route: string): Locator {
-  return page.getByRole('option').filter({
-    has: page.locator('.command-route').filter({ hasText: new RegExp(`^${route}$`) }),
-  })
+function commandOption(page: Page, key: string): Locator {
+  return page.getByRole('option').and(page.getByTestId(`command-option-${key}`))
 }
 
 async function openSearch(page: Page, keyboard = false, label = SEARCH): Promise<Locator> {
@@ -399,7 +397,11 @@ test('test_detail_search_entries_resolve_to_safe_owner_lists @navigation @real-a
     { query: '关系类型详情', owner: 'relation-types', path: '/ontology/relation-types' },
     { query: '实体详情', owner: 'graph-entities', path: '/graph/entities' },
     { query: '知识库资料', owner: 'knowledge-bases', path: '/knowledge-bases' },
-    { query: '知识检索与证据', owner: 'knowledge-bases', path: '/knowledge-bases' },
+    {
+      query: '知识检索与证据',
+      owner: 'knowledge-base-search',
+      path: '/knowledge-bases?intent=search',
+    },
   ]) {
     const search = await openSearch(page)
     await search.fill(entry.query)
@@ -418,6 +420,7 @@ test('test_language_synchronizes_heading_menu_breadcrumb_search_and_document_tit
 }) => {
   await page.goto('/extraction')
   await expect(page).toHaveTitle('映射工作台 · 知识中台')
+  await expectLocation(page, '/extraction?step=1')
   const before = page.url()
   await page.getByRole('button', { name: '切换语言', exact: true }).click()
   await expect(page).toHaveURL(before)
