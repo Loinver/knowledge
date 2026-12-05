@@ -18,6 +18,7 @@ Documentation links were updated on 2026-11-29 against `0076737` and this cleanu
 - UTF-8 TXT/Markdown/CSV knowledge bases, keyword/semantic/hybrid search and evidence-based extractive answers. Keyword search works without a model; other capabilities require available default model services.
 - Governance rules and four-state validation: PASS, VIOLATION, NA and NOT_RUN. A check that did not run is never a pass.
 - Global ADMIN/EDITOR/VIEWER roles, account management, business audit records and model configuration.
+- Workspace tabs retain entity/relation list and detail state. Personal interface preferences control tabs, table density, theme and language; see [scope and draft protection](docs/development/workspace-tabs.md).
 
 See the boundaries below and the [documentation hub](docs/README.md) for available operations and development guides. Detailed guides currently use Chinese.
 
