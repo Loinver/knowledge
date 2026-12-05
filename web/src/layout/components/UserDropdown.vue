@@ -17,6 +17,7 @@ const message = useMessage()
 const options = computed(() => [
   { key: 'profile', label: t('account.profile') },
   { key: 'security', label: t('account.security') },
+  { key: 'preferences', label: t('account.preferences') },
   { type: 'divider' as const, key: 'd1' },
   { key: 'logout', label: t('account.logout') },
 ])
@@ -24,6 +25,7 @@ const options = computed(() => [
 function onSelect(key: string | number) {
   if (key === 'profile') void router.push({ name: 'account-profile' })
   else if (key === 'security') void router.push({ name: 'account-security' })
+  else if (key === 'preferences') void router.push({ name: 'account-preferences' })
   else if (key === 'logout') confirmLogout()
 }
 

@@ -21,7 +21,7 @@ test('object workbench navigation stays usable in expanded, canvas and narrow mo
     expect(sidebar!.width).toBe(width < 1280 ? 216 : 240)
     expect(main!.x).toBeGreaterThanOrEqual(sidebar!.width)
     expect(
-      await page.locator('#main-content').evaluate((element) => {
+      await page.locator('.workspace-viewport').evaluate((element) => {
         const style = getComputedStyle(element)
         return [style.paddingBlockStart, style.paddingInlineStart]
       }),

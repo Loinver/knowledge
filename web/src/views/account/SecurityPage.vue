@@ -126,6 +126,7 @@ async function submit() {
         </header>
         <nav class="account-nav" :aria-label="t('operationsUi.identity')">
           <RouterLink to="/account/profile">{{ t('account.profile') }}</RouterLink>
+          <RouterLink to="/account/preferences">{{ t('account.preferences') }}</RouterLink>
           <RouterLink to="/account/security" aria-current="page">{{
             t('account.security')
           }}</RouterLink>

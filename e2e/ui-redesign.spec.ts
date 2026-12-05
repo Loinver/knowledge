@@ -48,6 +48,7 @@ const PUBLIC_ROUTES: RouteCase[] = [
 const AUTHENTICATED_ROUTES: RouteCase[] = [
   { id: 'A05', path: '/account/profile', title: '个人中心', api: '/auth/me' },
   { id: 'A06', path: '/account/security', title: '账号安全' },
+  { id: 'A07', path: '/account/preferences', title: '界面偏好' },
   { id: 'W01', path: '/', title: '工作台', api: '/dashboard/stats' },
   { id: 'K01', path: '/knowledge-bases', title: '知识库', api: '/knowledge-bases' },
   {
@@ -699,8 +700,8 @@ for (const viewport of DESKTOP_VIEWPORTS) {
   })
 }
 
-test('test_design_matrix_has_41_unique_pages @inventory', () => {
+test('test_design_matrix_has_42_unique_pages @inventory', () => {
   const ids = [...PUBLIC_ROUTES, ...AUTHENTICATED_ROUTES].map((entry) => entry.id)
-  expect(ids).toHaveLength(41)
-  expect(new Set(ids).size).toBe(41)
+  expect(ids).toHaveLength(42)
+  expect(new Set(ids).size).toBe(42)
 })
