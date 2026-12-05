@@ -9,6 +9,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import { FormField, SearchPanel, SearchTable, UiButton, UiSelect } from '@/components/ui'
 import type { DataTableColumns } from '@/components/ui/tableTypes'
 import { useAsyncData } from '@/composables/useAsyncData'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { entityName } from '@/views/graph/components/graphWorkspace'
 
 const { t } = useI18n()
@@ -20,9 +21,19 @@ const query = computed(() => String(route.query.q ?? ''))
 const positive = (value: unknown, fallback: number) =>
   Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback
 const page = computed(() => positive(route.query.page, 1))
-const pageSize = computed(() =>
-  [25, 50, 100, 200].includes(Number(route.query.size)) ? Number(route.query.size) : 50,
+const { pageSize: savedPageSize, resolvePageSize } = useListPageSize(
+  'graph-entities',
+  () => route.query.size,
+  {
+    sizes: [25, 50, 100, 200],
+    defaultSize: 50,
+    useDefaultPreference: false,
+  },
 )
+const pageSize = computed(() => resolvePageSize(route.query.size))
+watch(pageSize, (value) => {
+  savedPageSize.value = value
+})
 const sort = computed(() => (route.query.sort === '-iri' ? '-iri' : 'iri'))
 const kbReturn = computed(() =>
   typeof route.query.kbReturn === 'string' &&

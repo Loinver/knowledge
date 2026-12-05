@@ -40,10 +40,15 @@ export function useFrozenRelationLabels(
       untranslated,
     )
     // Keep the raw identifier visible while loading, on failure, and for unknown aliases.
-    for (const { predicate } of edges) resolved[predicate] ??= `${predicate} · ${untranslated}`
+    for (const { predicate } of edges) {
+      if (predicate === '_entity_attrs') resolved[predicate] = t('graph.entityAttributeEvidence')
+      else resolved[predicate] ??= `${predicate} · ${untranslated}`
+    }
     return resolved
   })
   const name = (predicate: string) =>
-    labels.value[predicate] ?? `${predicate} · ${t('enumDictionaries.untranslated')}`
+    predicate === '_entity_attrs'
+      ? t('graph.entityAttributeEvidence')
+      : (labels.value[predicate] ?? `${predicate} · ${t('enumDictionaries.untranslated')}`)
   return { labels, name, error: request.error, loading: request.loading, reload: request.reload }
 }
