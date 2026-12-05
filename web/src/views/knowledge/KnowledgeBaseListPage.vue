@@ -24,6 +24,7 @@ import {
   UiTag,
   ViewSwitcher,
 } from '@/components/ui'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { useAuthStore } from '@/stores/auth'
 
 import BaseEditor from './components/BaseEditor.vue'
@@ -49,6 +50,17 @@ const viewOptions = computed(() => [
   { value: 'table' as const, label: t('kb.tableView') },
 ])
 const q = ref('')
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'knowledge-bases',
+  () => route.query.page_size,
+)
+watch(
+  () => route.query.page_size,
+  (value) => {
+    pageSize.value = resolvePageSize(value)
+  },
+  { flush: 'sync' },
+)
 watch(
   () => route.query.q,
   (value) => {
@@ -57,21 +69,27 @@ watch(
   { immediate: true },
 )
 const filters = computed<ReturnType<typeof pageQuery>>((previous) => {
-  const next = pageQuery(route.query)
+  const next = pageQuery(route.query, pageSize.value)
   return previous && JSON.stringify(previous) === JSON.stringify(next) ? previous : next
 })
-const { data, error, loading, reload } = useKnowledgeRead((signal) =>
-  knowledgeApi.page(filters.value, signal),
-)
-const snapshot = shallowRef<{ query: string; value: NonNullable<typeof data.value> } | null>(null)
-watch(data, (value) => {
-  if (value) snapshot.value = { query: JSON.stringify(filters.value), value }
+const { data, error, loading, reload } = useKnowledgeRead((signal) => {
+  const params = filters.value
+  const query = JSON.stringify(params)
+  return knowledgeApi.page(params, signal).then((value) => ({ query, value }))
 })
-const current = computed(
-  () =>
-    data.value ??
-    (snapshot.value?.query === JSON.stringify(filters.value) ? snapshot.value.value : null),
-)
+const snapshot = shallowRef<NonNullable<typeof data.value> | null>(null)
+watch(data, (response) => {
+  if (!response || loading.value || error.value || response.query !== JSON.stringify(filters.value))
+    return
+  snapshot.value = response
+  const lastPage = Math.max(1, Math.ceil(response.value.total / (filters.value.page_size ?? 20)))
+  if ((filters.value.page ?? 1) > lastPage)
+    void router.replace({ query: { ...route.query, page: lastPage } })
+})
+const current = computed(() => {
+  const response = data.value ?? snapshot.value
+  return response?.query === JSON.stringify(filters.value) ? response.value : null
+})
 const statuses = computed(() =>
   ['active', 'archived', 'all'].map((value) => ({ value, label: t(`kb.filter.${value}`) })),
 )
@@ -79,11 +97,22 @@ const sorts = computed(() => [
   { value: '-updated_at', label: t('kb.updatedFirst') },
   { value: 'name', label: t('kb.nameSort') },
 ])
+let changingPageSize = false
 function filter(key: string, value: unknown) {
+  if (key === 'page' && changingPageSize) return
   const next = typeof value === 'string' || typeof value === 'number' ? value : ''
   void router.push({
     query: { ...route.query, [key]: next, ...(key === 'page' ? {} : { page: 1 }) },
   })
+}
+async function changePageSize(value: number) {
+  if (changingPageSize) return
+  changingPageSize = true
+  try {
+    await router.push({ query: { ...route.query, page_size: resolvePageSize(value), page: 1 } })
+  } finally {
+    changingPageSize = false
+  }
 }
 function resetFilters() {
   q.value = ''
@@ -261,7 +290,8 @@ const columns = computed<DataTableColumns<KnowledgeBase>>(() => [
         :columns="columns"
         :total="current?.total"
         :page="filters.page"
-        :page-size="20"
+        :page-size="pageSize"
+        :pagination="{ showSizePicker: true, pageSizes }"
         mode="remote"
         :searchable="false"
         :loading="loading"
@@ -270,6 +300,7 @@ const columns = computed<DataTableColumns<KnowledgeBase>>(() => [
         :scroll-x="1030"
         :row-key="(row: KnowledgeBase) => row.id"
         @update:page="filter('page', $event)"
+        @update:page-size="changePageSize"
         @retry="reload"
       >
         <template #toolbar><span /></template>
@@ -280,13 +311,17 @@ const columns = computed<DataTableColumns<KnowledgeBase>>(() => [
             "
         /></template>
       </SearchTable>
-      <template v-if="view === 'cards' && current && current.total > 20" #footer>
+      <template v-if="view === 'cards' && current" #footer>
         <div class="kb-pagination">
           <UiPagination
             :page="filters.page"
-            :page-size="20"
+            :page-size="pageSize"
+            :page-sizes="pageSizes"
+            show-size-picker
             :item-count="current.total"
+            :disabled="loading || !!error"
             @update:page="filter('page', $event)"
+            @update:page-size="changePageSize"
           />
         </div>
       </template>

@@ -76,11 +76,11 @@ export const knowledgeApi = {
     http
       .post<KnowledgeDocument>(`${docPath(id, doc)}/${action}`, null, match(revision, signal))
       .then((r) => r.data),
-  tasks: (id: number, doc: string, page: number, signal: AbortSignal) =>
+  tasks: (id: number, doc: string, page: number, signal: AbortSignal, pageSize = 10) =>
     http
       .get<Schemas['KnowledgeTaskPage']>(`${docPath(id, doc)}/tasks`, {
         signal,
-        params: { page, page_size: 10 },
+        params: { page, page_size: pageSize },
       })
       .then((r) => r.data),
   search: (id: number, payload: KnowledgeSearchRequest, signal: AbortSignal) =>

@@ -17,6 +17,7 @@ import {
   UiSelect,
   UiSpin,
 } from '@/components/ui'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
 
 import EvidenceDrawer from './components/EvidenceDrawer.vue'
@@ -35,6 +36,18 @@ const mode = ref<NonNullable<KnowledgeSearchRequest['mode']>>('KEYWORD')
 const kind = ref('search')
 const threshold = ref<number | null>(0.25)
 const expanded = ref(false)
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'knowledge-search-hits',
+  () => route.query.page_size,
+  { sizes: [10, 20, 50], defaultSize: 10, useDefaultPreference: false },
+)
+watch(
+  () => route.query.page_size,
+  (value) => {
+    pageSize.value = resolvePageSize(value)
+  },
+  { flush: 'sync' },
+)
 const requestKey = computed(() =>
   JSON.stringify([
     id.value,
@@ -114,12 +127,34 @@ const kinds = computed(() => [
 const page = computed(() =>
   Math.min(
     positivePage(route.query.page),
-    Math.max(1, Math.ceil((current.value?.retrieval.items.length ?? 0) / 10)),
+    Math.max(1, Math.ceil((current.value?.retrieval.items.length ?? 0) / pageSize.value)),
   ),
 )
 const hits = computed(() =>
-  (current.value?.retrieval.items ?? []).slice((page.value - 1) * 10, page.value * 10),
+  (current.value?.retrieval.items ?? []).slice(
+    (page.value - 1) * pageSize.value,
+    page.value * pageSize.value,
+  ),
 )
+watch([data, pageSize, () => route.query.page], ([value]) => {
+  if (!value || loading.value || error.value) return
+  if (positivePage(route.query.page) !== page.value)
+    void router.replace({ query: { ...route.query, page: page.value } })
+})
+let changingPageSize = false
+function changePage(value: number) {
+  if (changingPageSize) return
+  void router.push({ query: { ...route.query, page: value } })
+}
+async function changePageSize(value: number) {
+  if (changingPageSize) return
+  changingPageSize = true
+  try {
+    await router.push({ query: { ...route.query, page_size: resolvePageSize(value), page: 1 } })
+  } finally {
+    changingPageSize = false
+  }
+}
 const canSubmit = computed(
   () =>
     q.value.trim().length > 0 &&
@@ -145,11 +180,13 @@ function submit() {
   ])
   if (loading.value && nextKey === requestKey.value) return
   const query = {
+    baseReturn: baseReturn.value,
     q: q.value.trim(),
     mode: mode.value,
     kind: kind.value,
     min_similarity: threshold.value ?? 0.25,
     page: 1,
+    page_size: pageSize.value,
   }
   const next = router.resolve({ name: 'knowledge-base-search', params: { id: id.value }, query })
   if (next.fullPath === route.fullPath) reload()
@@ -166,11 +203,11 @@ function clearSearch(reset = false) {
   }
   void router.push({
     query: {
-      ...route.query,
-      q: undefined,
-      page: undefined,
-      evidence: undefined,
-      ...(reset ? { mode: undefined, kind: undefined, min_similarity: undefined } : {}),
+      baseReturn: baseReturn.value,
+      page_size: pageSize.value,
+      mode: reset ? undefined : route.query.mode,
+      kind: reset ? undefined : route.query.kind,
+      min_similarity: reset ? undefined : route.query.min_similarity,
     },
   })
 }
@@ -320,9 +357,13 @@ function restoreFocus() {
             <div class="kb-pagination">
               <UiPagination
                 :page="page"
-                :page-size="10"
+                :page-size="pageSize"
+                :page-sizes="pageSizes"
+                show-size-picker
                 :item-count="current.retrieval.items.length"
-                @update:page="router.push({ query: { ...route.query, page: $event } })"
+                :disabled="loading || !!error"
+                @update:page="changePage"
+                @update:page-size="changePageSize"
               />
             </div>
           </template>

@@ -117,15 +117,15 @@ async function compile(entryName, api, session) {
   const output = path.join(tmpdir(), `${key}.mjs`)
   globalThis[key] = { api, session }
   const exposes = {
-    'DocumentDrawer.vue': 'act,busy,actionError,reload,loading',
+    'DocumentDrawer.vue': 'act,busy,actionError,reload,loading,current',
     'EvidenceDrawer.vue': 'linkForm,reload,loading,error,close',
     'GraphLinkForm.vue':
       'confirmClose,open,query,graph,entity,fact,save,busy,error,canSave,documents,refreshContext,confirmContext,recoveryRequired,latestContext,refreshing,refreshError',
     'BaseEditor.vue':
       'form,target,save,visible,conflict,latest,refreshLatest,confirmLatest,refreshing',
     'KnowledgeSearchPage.vue': 'submit,reload,cancel,current,data,retainedStatus,q,kind,loading',
-    'KnowledgeBaseListPage.vue': 'current,view,baseDestination',
-    'KnowledgeBaseDetailPage.vue': 'baseReturn',
+    'KnowledgeBaseListPage.vue': 'current,view,baseDestination,reload',
+    'KnowledgeBaseDetailPage.vue': 'baseReturn,current',
   }
   try {
     const result = await build({
@@ -249,7 +249,7 @@ async function compile(entryName, api, session) {
                 contents:
                   script +
                   (filename === entry
-                    ? `\nexport {hasBusyDrafts,confirmDraftDiscard} from '@/composables/draftRegistry'`
+                    ? `\nexport {hasBusyDrafts,confirmDraftDiscard} from '@/composables/draftRegistry'; export {useUiStore} from '@/stores/ui'`
                     : ''),
                 loader: 'ts',
                 resolveDir: path.dirname(filename),
@@ -264,6 +264,7 @@ async function compile(entryName, api, session) {
     return {
       component: mod.default,
       drafts: { hasBusyDrafts: mod.hasBusyDrafts, confirmDraftDiscard: mod.confirmDraftDiscard },
+      useUiStore: mod.useUiStore,
       cleanup: () => delete globalThis[key],
     }
   } catch (error) {
@@ -300,6 +301,8 @@ export async function mountDrawer(t, entry, api, query = '?evidence=c1', options
     },
   })
   const pinia = createPinia()
+  const ui = built.useUiStore(pinia)
+  if (options.pagePreferences) ui.$patch(options.pagePreferences)
   pinia.state.value.auth = {
     user: { id: 1, role: options.role ?? 'EDITOR', status: 'ACTIVE', username: 'fixture' },
   }
@@ -358,6 +361,7 @@ export async function mountDrawer(t, entry, api, query = '?evidence=c1', options
       pinia.state.value.auth.user = value
     },
     tree,
+    ui,
     props,
     router,
     stop,

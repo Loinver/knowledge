@@ -16,6 +16,7 @@ import {
   UiSpin,
   UiTag,
 } from '@/components/ui'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { useAuthStore } from '@/stores/auth'
 
 import {
@@ -44,16 +45,33 @@ const router = useRouter()
 const auth = useAuthStore()
 const docId = computed(() => (typeof route.query.doc === 'string' ? route.query.doc : ''))
 const taskPage = computed(() => positivePage(route.query.taskPage))
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'knowledge-document-tasks',
+  () => route.query.taskPageSize,
+  { defaultSize: 10, useDefaultPreference: false },
+)
+watch(
+  () => route.query.taskPageSize,
+  (value) => {
+    pageSize.value = resolvePageSize(value)
+  },
+  { flush: 'sync' },
+)
+const readKey = computed(() =>
+  JSON.stringify([props.kbId, docId.value, taskPage.value, pageSize.value]),
+)
 const { data, error, loading, paused, reload } = useKnowledgeRead(
   (signal) => {
     const id = props.kbId
     const doc = docId.value
     const page = taskPage.value
+    const size = pageSize.value
+    const key = JSON.stringify([id, doc, page, size])
     return doc
       ? Promise.all([
           knowledgeApi.document(id, doc, signal),
-          knowledgeApi.tasks(id, doc, page, signal),
-        ]).then(([document, tasks]) => ({ document, tasks }))
+          knowledgeApi.tasks(id, doc, page, signal, size),
+        ]).then(([document, tasks]) => ({ key, document, tasks }))
       : Promise.resolve(null)
   },
   (value) => activeTask(value.document),
@@ -66,14 +84,18 @@ const {
 } = useKnowledgeAction(() =>
   JSON.stringify([props.kbId, docId.value, actor.value, props.baseArchived]),
 )
-const readKey = computed(() => JSON.stringify([props.kbId, docId.value, taskPage.value]))
-const snapshot = shallowRef<{ key: string; value: NonNullable<typeof data.value> } | null>(null)
+const snapshot = shallowRef<NonNullable<typeof data.value> | null>(null)
 watch(data, (value) => {
-  if (value) snapshot.value = { key: readKey.value, value }
+  if (!value || loading.value || error.value || value.key !== readKey.value) return
+  snapshot.value = value
+  const lastPage = Math.max(1, Math.ceil(value.tasks.total / pageSize.value))
+  if (taskPage.value > lastPage)
+    void router.replace({ query: { ...route.query, taskPage: lastPage } })
 })
-const current = computed(
-  () => data.value ?? (snapshot.value?.key === readKey.value ? snapshot.value.value : null),
-)
+const current = computed(() => {
+  const value = data.value ?? snapshot.value
+  return value?.key === readKey.value ? value : null
+})
 const { reason, message } = useKnowledgeMessage()
 const canWrite = computed(
   () =>
@@ -83,7 +105,25 @@ const canWrite = computed(
     !loading.value,
 )
 function close() {
-  void router.push({ query: { ...route.query, doc: undefined, taskPage: undefined } })
+  void router.push({
+    query: { ...route.query, doc: undefined, taskPage: undefined, taskPageSize: undefined },
+  })
+}
+let changingPageSize = false
+function changePage(value: number) {
+  if (changingPageSize) return
+  void router.push({ query: { ...route.query, taskPage: value } })
+}
+async function changePageSize(value: number) {
+  if (changingPageSize) return
+  changingPageSize = true
+  try {
+    await router.push({
+      query: { ...route.query, taskPageSize: resolvePageSize(value), taskPage: 1 },
+    })
+  } finally {
+    changingPageSize = false
+  }
 }
 async function act(action: 'archive' | 'restore' | 'reprocess') {
   const doc = data.value?.document
@@ -234,7 +274,8 @@ const columns = computed<DataTableColumns<KnowledgeTask>>(() => [
               :columns="columns"
               :total="current.tasks.total"
               :page="taskPage"
-              :page-size="10"
+              :page-size="pageSize"
+              :pagination="{ showSizePicker: true, pageSizes }"
               :row-key="(task: KnowledgeTask) => task.id"
               mode="remote"
               :searchable="false"
@@ -243,7 +284,8 @@ const columns = computed<DataTableColumns<KnowledgeTask>>(() => [
               :error="error"
               :scroll-x="510"
               @retry="reload"
-              @update:page="router.push({ query: { ...route.query, taskPage: $event } })"
+              @update:page="changePage"
+              @update:page-size="changePageSize"
             >
               <template #toolbar="{ total }"
                 ><TableToolbar :label="t('kb.tasks')" :total="total" :loading="loading"
