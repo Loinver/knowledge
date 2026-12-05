@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, h, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -35,13 +35,17 @@ import {
   UiDrawerContent,
   UiEmpty,
   UiInput,
+  UiPagination,
   UiPopconfirm,
   UiSelect,
   UiSpin,
   ViewSwitcher,
 } from '@/components/ui'
+import { usePageActive } from '@/composables/pageLifetime'
 import { useApiError } from '@/composables/useApiError'
 import { useDraftGuard } from '@/composables/useDraftGuard'
+import { useListPageSize } from '@/composables/useListPageSize'
+import { usePageBusy } from '@/composables/usePageBusy'
 import { useAuthStore } from '@/stores/auth'
 
 import AssetDomainFilter from '../components/AssetDomainFilter.vue'
@@ -57,8 +61,10 @@ const { t, locale } = useI18n()
 const { toMessage } = useApiError()
 const router = useRouter()
 const route = useRoute()
+const pageActive = usePageActive()
 
-const loading = ref(false)
+// The first render has no result yet; do not let local pagination clamp the URL page.
+const loading = ref(true)
 const detailsLoading = ref(false)
 const items = ref<RelationTypeBrief[]>([])
 const details = ref<Record<number, RelationTypeDetail>>({})
@@ -87,6 +93,16 @@ const actionError = ref('')
 const loadError = ref('')
 const publishingId = ref<number | null>(null)
 const removingId = ref<number | null>(null)
+const pageBusy = computed(
+  () =>
+    creating.value ||
+    createValidating.value ||
+    editing.value ||
+    editValidating.value ||
+    removingId.value !== null ||
+    publishingId.value !== null,
+)
+usePageBusy(() => pageBusy.value)
 const notice = ref('')
 const editingDetail = ref<RelationTypeDetail | null>(null)
 type RelationEditSession = {
@@ -109,29 +125,73 @@ const domainMembers = ref<number[] | null>(null)
 const domainMembersLoading = ref(false)
 const domainMembersError = ref('')
 let domainController: AbortController | undefined
-const page = ref(Math.max(1, Number(route.query.page) || 1))
-const pageSize = ref(20)
+function queryPage(value: unknown, fallback = 1): number {
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback
+}
+const page = ref(queryPage(route.query.page))
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'relation-types',
+  () => route.query.page_size,
+)
 const view = ref<'table' | 'card'>(route.query.view === 'card' ? 'card' : 'table')
 /** 列表搜索词。后端 /relations 支持 q（按机读名过滤），此前页面没接。 */
-const searchQuery = ref(String(route.query.q ?? ''))
-watch(
-  [searchQuery, statusFilter, view, page, domainFilter],
-  () =>
-    void router.replace({
-      query: {
-        ...route.query,
-        q: searchQuery.value || undefined,
-        status: statusFilter.value || undefined,
-        domain: domainFilter.value || undefined,
-        view: view.value,
-        page: page.value > 1 ? page.value : undefined,
-      },
-    }),
-)
+const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const appliedQuery = ref(searchQuery.value)
+let applyingRoute = false
+let enteringDetail = false
+const listQuery = computed(() => ({
+  ...route.query,
+  q: appliedQuery.value || undefined,
+  status: statusFilter.value || undefined,
+  domain: domainFilter.value || undefined,
+  view: view.value === 'card' ? 'card' : undefined,
+  page: page.value > 1 ? page.value : undefined,
+  page_size: pageSize.value,
+}))
+function syncListQuery(toOwnRoute = false) {
+  if (!pageActive.value || enteringDetail) return
+  const query = listQuery.value
+  if (
+    Object.entries(query).some(
+      ([key, value]) => String(route.query[key] ?? '') !== String(value ?? ''),
+    )
+  )
+    void router.replace(toOwnRoute ? { name: 'relation-types', query } : { query })
+}
+watch([appliedQuery, statusFilter, view, page, pageSize, domainFilter], () => syncListQuery())
 
-watch([searchQuery, statusFilter, domainFilter], () => {
-  page.value = 1
-})
+watch(
+  [appliedQuery, statusFilter, domainFilter, pageSize],
+  () => {
+    if (!applyingRoute) page.value = 1
+  },
+  { flush: 'sync' },
+)
+watch(
+  () => route.query,
+  (query) => {
+    applyingRoute = true
+    try {
+      const nextQuery = typeof query.q === 'string' ? query.q : ''
+      if (nextQuery !== appliedQuery.value) {
+        appliedQuery.value = nextQuery
+        searchQuery.value = nextQuery
+      }
+      statusFilter.value = ['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(String(query.status))
+        ? (query.status as ResourceStatus)
+        : ''
+      domainFilter.value = Number(query.domain) || null
+      view.value = query.view === 'card' ? 'card' : 'table'
+      pageSize.value = resolvePageSize(query.page_size)
+      page.value = queryPage(query.page)
+    } finally {
+      applyingRoute = false
+    }
+  },
+  { flush: 'sync' },
+)
+watch(appliedQuery, () => void load())
 
 const STATUS_ORDER: ResourceStatus[] = ['PUBLISHED', 'DRAFT', 'ARCHIVED']
 const STATUS_VAR: Record<ResourceStatus, string> = {
@@ -139,13 +199,22 @@ const STATUS_VAR: Record<ResourceStatus, string> = {
   DRAFT: 'var(--s-notrun)',
   ARCHIVED: 'var(--s-na)',
 }
-/** 卡片视图最多补多少条详情，避免列表很长时打出一串请求。 */
-const DETAIL_CAP = 40
 let listGeneration = 0
 let detailGeneration = 0
+let detailController: AbortController | undefined
+watch(
+  appliedQuery,
+  () => {
+    listGeneration++
+    detailGeneration++
+    detailController?.abort()
+  },
+  { flush: 'sync' },
+)
 onBeforeUnmount(() => {
   domainController?.abort()
   namespacesController?.abort()
+  detailController?.abort()
   alive = false
   createGeneration++
   listGeneration++
@@ -213,10 +282,22 @@ const filtered = computed(() =>
       (domainFilter.value === null || (domainMembers.value?.includes(row.id) ?? false)),
   ),
 )
+const pagedRows = computed(() =>
+  filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
+)
+watch([() => filtered.value.length, page, pageSize, loading, domainMembersLoading], () => {
+  if (loading.value || loadError.value || domainMembersLoading.value || domainMembersError.value)
+    return
+  page.value = Math.min(
+    queryPage(page.value),
+    Math.max(1, Math.ceil(filtered.value.length / pageSize.value)),
+  )
+})
 const selected = computed(() =>
   filtered.value.find((row) => row.id === Number(route.query.preview)),
 )
 function preview(id: number | null) {
+  if (!pageActive.value) return
   void router.replace({ query: { ...route.query, preview: id ?? undefined } })
 }
 async function loadDomains() {
@@ -250,7 +331,7 @@ async function loadDomainMembers() {
     if (!controller.signal.aborted) domainMembersLoading.value = false
   }
 }
-watch(domainFilter, () => void loadDomainMembers(), { immediate: true })
+watch(domainFilter, () => void loadDomainMembers(), { immediate: true, flush: 'sync' })
 
 const columns = computed<DataTableColumns<RelationTypeBrief>>(() => [
   {
@@ -348,7 +429,7 @@ const columns = computed<DataTableColumns<RelationTypeBrief>>(() => [
         canDelete(row)
           ? h(
               UiPopconfirm,
-              { onPositiveClick: () => void remove(row) },
+              { onPositiveClick: () => remove(row) },
               {
                 default: () =>
                   t('relation.deleteConfirm', { name: pickLabel(row.label_i18n, row.name) }),
@@ -574,15 +655,16 @@ async function load() {
   if (!alive) return
   const generation = ++listGeneration
   detailGeneration++
+  detailController?.abort()
   details.value = {}
   detailErrors.value = {}
+  detailsLoading.value = false
   loading.value = true
   loadError.value = ''
   try {
-    const next = await relationsApi.list({ q: searchQuery.value })
+    const next = await relationsApi.list({ q: appliedQuery.value })
     if (generation !== listGeneration) return
     items.value = next
-    void loadDetails()
   } catch (err) {
     // 加载失败静默清空会让用户以为「没有数据」；至少给出可见的错误提示
     if (generation === listGeneration) {
@@ -595,8 +677,10 @@ async function load() {
 }
 
 function search() {
+  const changed = appliedQuery.value !== searchQuery.value
+  appliedQuery.value = searchQuery.value
   page.value = 1
-  void load()
+  if (!changed) void load()
 }
 
 function resetFilters() {
@@ -607,7 +691,7 @@ function resetFilters() {
 }
 
 function changePageSize(value: number) {
-  pageSize.value = value
+  pageSize.value = resolvePageSize(value)
   page.value = 1
 }
 
@@ -639,25 +723,41 @@ const viewOptions = computed(() => [
  */
 async function loadDetails() {
   if (!alive) return
+  detailController?.abort()
   const generation = ++detailGeneration
-  const missing = items.value
-    .slice(0, DETAIL_CAP)
-    .map((row) => row.id)
-    .filter((id) => !details.value[id])
+  detailsLoading.value = false
+  if (loading.value || loadError.value || domainMembersLoading.value || domainMembersError.value)
+    return
+  const missing = pagedRows.value.map((row) => row.id).filter((id) => !details.value[id])
   if (!missing.length) return
+  const controller = new AbortController()
+  detailController = controller
   detailsLoading.value = true
   try {
-    const results = await Promise.allSettled(missing.map((id) => relationsApi.get(id)))
+    // Fetch only the visible window, with bounded concurrency even at 100 rows per page.
+    let cursor = 0
+    const results = new Map<number, RelationTypeDetail>()
+    const failures = new Map<number, string>()
+    await Promise.all(
+      Array.from({ length: Math.min(6, missing.length) }, async () => {
+        while (cursor < missing.length && !controller.signal.aborted) {
+          const id = missing[cursor++]!
+          try {
+            results.set(id, await relationsApi.get(id, controller.signal))
+          } catch (error) {
+            if (!controller.signal.aborted) failures.set(id, toMessage(error))
+          }
+        }
+      }),
+    )
     if (generation !== detailGeneration) return
     const next = { ...details.value }
     const errors = { ...detailErrors.value }
-    results.forEach((result, index) => {
-      const id = missing[index]!
-      if (result.status === 'fulfilled') {
-        next[id] = result.value
-        delete errors[id]
-      } else errors[id] = toMessage(result.reason)
+    results.forEach((result, id) => {
+      next[id] = result
+      delete errors[id]
     })
+    failures.forEach((message, id) => (errors[id] = message))
     details.value = next
     detailErrors.value = errors
   } finally {
@@ -665,8 +765,8 @@ async function loadDetails() {
   }
 }
 
-watch(view, (v) => {
-  if (v === 'card') void loadDetails()
+watch([pagedRows, loading, loadError, domainMembersLoading, domainMembersError], () => {
+  void loadDetails()
 })
 
 async function handleCreate() {
@@ -716,13 +816,26 @@ async function handleCreate() {
 }
 
 /** 详情页与实体类型对齐：端点、基数、OWL 特征、规则命中与引用面。 */
-function goToDetail(id: number) {
-  void router.push({ name: 'relation-detail', params: { id }, query: route.query })
+async function goToDetail(id: number) {
+  if (!pageActive.value) return
+  enteringDetail = true
+  try {
+    await router.push({
+      name: 'relation-detail',
+      params: { id },
+      query: { ...listQuery.value, edit: undefined, preview: id },
+    })
+  } finally {
+    enteringDetail = false
+  }
 }
 
 async function openEdit(id: number) {
   if (!canWrite.value) return
-
+  if (showCreate.value) {
+    createVisible.value = false
+    if (showCreate.value) return
+  }
   if (showEdit.value) {
     editVisible.value = false
     if (showEdit.value) return
@@ -882,7 +995,7 @@ async function publish(row: RelationTypeBrief) {
 }
 
 async function remove(row: RelationTypeBrief) {
-  if (!alive || !canDelete(row) || removingId.value !== null) return
+  if (!alive || !canDelete(row) || removingId.value !== null) return false
   removingId.value = row.id
   actionError.value = ''
   notice.value = ''
@@ -892,8 +1005,10 @@ async function remove(row: RelationTypeBrief) {
     notice.value = t('relation.deleted', { name: pickLabel(row.label_i18n, row.name) })
     await load()
     await loadDetails()
+    return true
   } catch (err) {
     if (alive) actionError.value = toMessage(err)
+    return false
   } finally {
     if (alive) removingId.value = null
   }
@@ -935,8 +1050,13 @@ watch(
 watch(
   () => route.query.edit,
   (value) => {
+    if (!pageActive.value) return
     const id = Number(value)
-    if (Number.isSafeInteger(id) && id > 0) void openEdit(id)
+    if (Number.isSafeInteger(id) && id > 0) {
+      void openEdit(id)
+      if (editSession?.id === id)
+        void router.replace({ query: { ...listQuery.value, edit: undefined } })
+    }
   },
   { immediate: true },
 )
@@ -964,13 +1084,31 @@ async function loadNamespaces() {
 onMounted(async () => {
   await Promise.all([load(), loadDomains(), loadNamespaces(), loadReferences()])
 })
+let activatedOnce = false
+onActivated(() => {
+  if (!activatedOnce) {
+    activatedOnce = true
+    return
+  }
+  if (!pageActive.value || showCreate.value || showEdit.value || pageBusy.value) return
+  syncListQuery(true)
+  void Promise.all([load(), loadDomains(), loadDomainMembers(), loadNamespaces(), loadReferences()])
+})
 
-const createVisible = useDraftGuard(showCreate, () => formData.value)
+const createVisible = useDraftGuard(
+  showCreate,
+  () => formData.value,
+  () => true,
+  () => undefined,
+  { busy: () => creating.value || createValidating.value },
+)
 
 const editVisible = useDraftGuard(
   showEdit,
   () => formData.value,
   () => editingDetail.value !== null,
+  () => editingDetail.value?.id,
+  { busy: () => editing.value || editValidating.value },
 )
 </script>
 
@@ -1064,7 +1202,7 @@ const editVisible = useDraftGuard(
               :error="loadError || domainMembersError"
               :bordered="false"
               size="small"
-              :pagination="{ showSizePicker: true }"
+              :pagination="{ showSizePicker: true, pageSizes }"
               :scroll-x="920"
               :selection="selected ? [selected.id] : []"
               :row-key="(row: RelationTypeBrief) => row.id"
@@ -1086,7 +1224,7 @@ const editVisible = useDraftGuard(
           <!-- 卡片视图：每条关系用一张迷你图谱表达「定义域 → 值域」 -->
           <div v-else-if="filtered.length" class="cards">
             <article
-              v-for="row in filtered"
+              v-for="row in pagedRows"
               :key="row.id"
               class="rel-card"
               :class="{ selected: selected?.id === row.id }"
@@ -1182,6 +1320,17 @@ const editVisible = useDraftGuard(
             />
           </div>
         </UiSpin>
+        <template v-if="view === 'card'" #footer>
+          <UiPagination
+            v-model:page="page"
+            :page-size="pageSize"
+            :page-sizes="pageSizes"
+            :total="filtered.length"
+            :disabled="loading || !!loadError || domainMembersLoading || !!domainMembersError"
+            show-size-picker
+            @update:page-size="changePageSize"
+          />
+        </template>
       </ListPanel>
       <AssetInspector
         v-if="selected"
@@ -1230,12 +1379,15 @@ const editVisible = useDraftGuard(
     <UiDrawer v-model:show="createVisible" width="min(520px, 100vw)">
       <UiDrawerContent class="asset-editor" :title="t('relation.create')" closable>
         <FormContainer
+          id="relation-create-form"
           ref="createFormRef"
           :model="formData"
           :rules="createRules"
           :disabled="creating || !canWrite"
           :submitting="creating"
           label-placement="top"
+          @submit="handleCreate"
+          @keydown.enter="($event.isComposing || $event.keyCode === 229) && $event.preventDefault()"
         >
           <FormSection :title="t('common.name')">
             <FormField :label="t('common.name')" path="name">
@@ -1318,7 +1470,12 @@ const editVisible = useDraftGuard(
             <UiButton :disabled="creating" @click="createVisible = false">
               {{ t('common.cancel') }}
             </UiButton>
-            <UiButton type="primary" :loading="creating || createValidating" @click="handleCreate">
+            <UiButton
+              type="primary"
+              :loading="creating || createValidating"
+              attr-type="submit"
+              form="relation-create-form"
+            >
               {{ t('common.save') }}
             </UiButton>
           </FormActions>
@@ -1334,12 +1491,15 @@ const editVisible = useDraftGuard(
         <p v-if="!editingDetail && !editError" role="status">{{ t('common.loading') }}</p>
         <FormContainer
           v-if="editingDetail"
+          id="relation-edit-form"
           ref="editFormRef"
           :disabled="editing || !canWrite || editingDetail?.status !== 'DRAFT'"
           :submitting="editing"
           :model="formData"
           :rules="editRules"
           label-placement="top"
+          @submit="handleEdit"
+          @keydown.enter="($event.isComposing || $event.keyCode === 229) && $event.preventDefault()"
         >
           <FormSection :title="t('common.name')">
             <FormField :label="t('common.name')" path="name">
@@ -1412,7 +1572,8 @@ const editVisible = useDraftGuard(
               type="primary"
               :loading="editing || editValidating"
               :disabled="!canWrite || editingDetail?.status !== 'DRAFT'"
-              @click="handleEdit"
+              attr-type="submit"
+              form="relation-edit-form"
             >
               {{ t('common.save') }}
             </UiButton>

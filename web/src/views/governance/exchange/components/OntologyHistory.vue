@@ -18,11 +18,13 @@ import {
   UiEmpty,
   UiSpace,
 } from '@/components/ui'
+import { useApiError } from '@/composables/useApiError'
 
 import GovernanceIdentity from '../../components/GovernanceIdentity.vue'
 
 const props = defineProps<{ ontologyId: number; revision: number }>()
 const { t, locale } = useI18n()
+const { toMessage } = useApiError()
 const contents = ref<RevisionContents | null>(null)
 const resource = ref<FrozenResource | null>(null)
 const rule = ref<FrozenRule | null>(null)
@@ -42,10 +44,6 @@ const missingDependencies = computed(() => {
 
 function label(labels: Record<string, string> | null | undefined, fallback = '—') {
   return labels?.[locale.value]?.trim() || `${fallback} (${t('enumDictionaries.untranslated')})`
-}
-function fail(err: unknown) {
-  const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : 'NETWORK_ERROR'
-  return t('rules.requestFailed', { code })
 }
 function cancelDetail() {
   detailController?.abort()
@@ -69,7 +67,7 @@ async function load() {
     )
     if (!request.signal.aborted) contents.value = result
   } catch (err) {
-    if (!request.signal.aborted) error.value = fail(err)
+    if (!request.signal.aborted) error.value = toMessage(err)
   } finally {
     if (!request.signal.aborted) loading.value = false
   }
@@ -99,7 +97,7 @@ async function open(kind: 'resource' | 'rule', id: number) {
       if (!request.signal.aborted) rule.value = result
     }
   } catch (err) {
-    if (!request.signal.aborted) error.value = fail(err)
+    if (!request.signal.aborted) error.value = toMessage(err)
   } finally {
     if (!request.signal.aborted) detailLoading.value = false
   }

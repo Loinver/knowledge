@@ -14,9 +14,15 @@ const headers = (item: Template) => ({ 'If-Match': String(item.revision) })
 export const templatesApi = {
   coreCheck: (id: number, payload: CoreCheckRequest, signal?: AbortSignal) =>
     http.post<CoreCheckResult>(`${base}/${id}/core-check`, payload, { signal }).then((r) => r.data),
-  list: (params: { q: string; page: number; builtin?: boolean }, signal?: AbortSignal) =>
+  list: (
+    params: { q: string; page: number; page_size?: number; builtin?: boolean },
+    signal?: AbortSignal,
+  ) =>
     http
-      .get<S['TemplatePage']>(base, { params: { ...params, page_size: 20 }, signal })
+      .get<S['TemplatePage']>(base, {
+        params: { ...params, page_size: params.page_size ?? 20 },
+        signal,
+      })
       .then((r) => r.data),
   get: (id: number) => http.get<Template>(`${base}/${id}`).then((r) => r.data),
   create: (payload: TemplateInput) => http.post<Template>(base, payload).then((r) => r.data),

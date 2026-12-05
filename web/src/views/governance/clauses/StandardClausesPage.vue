@@ -28,9 +28,11 @@ import {
   UiSpace,
   UiTag,
 } from '@/components/ui'
+import { positiveInteger } from '@/components/ui/tableTypes'
 import { useApiError } from '@/composables/useApiError'
 import { useAssetAccess } from '@/composables/useAssetAccess'
 import { useDraftGuard } from '@/composables/useDraftGuard'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { useAuthStore } from '@/stores/auth'
 
 import GovernanceIdentity from '../components/GovernanceIdentity.vue'
@@ -41,10 +43,26 @@ const { canWrite } = useAssetAccess()
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+const listPath = route.path
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'standard-clauses',
+  () => route.query.page_size,
+)
+let restoringQuery = false
+function routeQuery() {
+  return {
+    page: positiveInteger(Number(typeof route.query.page === 'string' ? route.query.page : ''), 1),
+    pageSize: resolvePageSize(route.query.page_size),
+    q: typeof route.query.q === 'string' ? route.query.q : '',
+  }
+}
+const initialQuery = routeQuery()
+// Keep the effective route snapshot stable while local preferences are being persisted.
+let syncedQuery = initialQuery
 const items = ref<ClauseBrief[]>([])
 const total = ref(0)
-const page = ref(Math.max(1, Number(route.query.page) || 1))
-const search = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const page = ref(initialQuery.page)
+const search = ref(initialQuery.q)
 const query = ref(search.value)
 const initialized = ref(false)
 const loading = ref(false)
@@ -65,7 +83,7 @@ const stopListSession = subscribeTokens(() => {
 const listIdentity = computed(() =>
   JSON.stringify([listSession.value, auth.user?.id, auth.user?.role, auth.user?.status]),
 )
-const listQuery = computed(() => ({ page: page.value, page_size: 20, q: search.value }))
+const listQuery = computed(() => ({ page: page.value, page_size: pageSize.value, q: search.value }))
 const listKey = computed(() => JSON.stringify([listIdentity.value, listQuery.value]))
 // A snapshot belongs to the submitted query and actor, not the search input draft.
 watch(
@@ -307,20 +325,53 @@ async function remove(c: ClauseBrief) {
   }
 }
 
-watch(page, load, { immediate: true })
+watch([page, pageSize, search], load, { immediate: true })
+watch(
+  pageSize,
+  () => {
+    if (!restoringQuery) page.value = 1
+  },
+  { flush: 'sync' },
+)
+function changePageSize(value: number) {
+  pageSize.value = resolvePageSize(value)
+}
 watch(listIdentity, () => {
   if (auth.user) void load()
 })
-watch(search, () => {
-  if (page.value === 1) void load()
-  else page.value = 1
-})
-watch([page, search], () => {
+// Route updates restore the submitted query; our own replace must not overwrite input drafts.
+watch(
+  () => route.query,
+  () => {
+    if (route.path !== listPath) return
+    const next = routeQuery()
+    syncedQuery = next
+    if (page.value === next.page && pageSize.value === next.pageSize && search.value === next.q)
+      return
+    restoringQuery = true
+    pageSize.value = next.pageSize
+    page.value = next.page
+    search.value = next.q
+    query.value = next.q
+    restoringQuery = false
+  },
+  { flush: 'sync' },
+)
+watch([page, pageSize, search], () => {
+  if (route.path !== listPath) return
+  const current = syncedQuery
+  if (
+    page.value === current.page &&
+    pageSize.value === current.pageSize &&
+    search.value === current.q
+  )
+    return
   void router.replace({
     query: {
       ...route.query,
       q: search.value || undefined,
       page: page.value > 1 ? page.value : undefined,
+      page_size: pageSize.value,
     },
   })
 })
@@ -328,10 +379,11 @@ watch([page, search], () => {
 function doSearch(value = query.value) {
   query.value = value
   const next = value.trim()
-  if (search.value === next) {
-    if (page.value === 1) void load()
-    else page.value = 1
-  } else search.value = next
+  if (search.value === next && page.value === 1) void load()
+  else {
+    page.value = 1
+    search.value = next
+  }
 }
 function clearSearch() {
   doSearch('')
@@ -459,13 +511,14 @@ const columns = computed(() => [
         :searchable="false"
         mode="remote"
         :total="total"
-        :page-size="20"
-        :pagination="true"
+        :page-size="pageSize"
+        :pagination="{ showSizePicker: true, pageSizes }"
         :row-key="(row: ClauseBrief) => row.id"
         :scroll-x="1000"
         size="small"
         :empty-text="t(search ? 'ui.emptyFiltered' : 'clauses.empty')"
         @retry="load"
+        @update:page-size="changePageSize"
       >
         <template #toolbar><span /></template>
       </SearchTable>

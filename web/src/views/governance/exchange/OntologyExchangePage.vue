@@ -19,12 +19,14 @@ import {
   UiTabPane,
   UiTabs,
 } from '@/components/ui'
+import { useApiError } from '@/composables/useApiError'
 import OntologyHistory from '@/views/governance/exchange/components/OntologyHistory.vue'
 import OntologyRestore from '@/views/governance/exchange/components/OntologyRestore.vue'
 
 import GovernanceIdentity from '../components/GovernanceIdentity.vue'
 
 const { t, locale } = useI18n()
+const { toMessage } = useApiError()
 const route = useRoute()
 const activeTab = ref('export')
 const ontologies = ref<Ontology[]>([])
@@ -77,14 +79,10 @@ async function load() {
     }
     if (!controller.signal.aborted) ontologies.value = items
   } catch (err) {
-    if (!controller.signal.aborted) error.value = t('rules.requestFailed', { code: errorCode(err) })
+    if (!controller.signal.aborted) error.value = toMessage(err)
   } finally {
     loading.value = false
   }
-}
-
-function errorCode(err: unknown) {
-  return err && typeof err === 'object' && 'code' in err ? String(err.code) : 'NETWORK_ERROR'
 }
 
 async function download() {
@@ -124,10 +122,7 @@ async function download() {
     success.value = true
   } catch (err) {
     if (controller.signal.aborted) return
-    const detail = err as { params?: { reason?: string } } | null
-    error.value = t('export.failed', {
-      reason: detail?.params?.reason || errorCode(err),
-    })
+    error.value = toMessage(err)
   } finally {
     downloading.value = false
   }

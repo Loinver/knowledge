@@ -27,8 +27,10 @@ import {
   UiSelect,
   UiSpin,
 } from '@/components/ui'
+import { positiveInteger } from '@/components/ui/tableTypes'
 import { useApiError } from '@/composables/useApiError'
 import { useDraftGuard } from '@/composables/useDraftGuard'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { useAuthStore } from '@/stores/auth'
 
 /**
@@ -45,6 +47,7 @@ const { t, locale } = useI18n()
 const { toMessage } = useApiError()
 const router = useRouter()
 const route = useRoute()
+const listPath = route.path
 let listGeneration = 0
 let alive = true
 onBeforeUnmount(() => {
@@ -53,18 +56,62 @@ onBeforeUnmount(() => {
 })
 const numbers = computed(() => new Intl.NumberFormat(locale.value))
 
-const loading = ref(false)
+const loading = ref(true)
 const items = ref<Ontology[]>([])
-const searchQuery = ref('')
-const appliedQuery = ref('')
-const page = ref(1)
+const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const appliedQuery = ref(searchQuery.value)
+const page = ref(positiveInteger(Number(route.query.page), 1))
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'ontologies',
+  () => route.query.page_size,
+)
+let applyingRoute = false
+watch(
+  () => route.query,
+  (query) => {
+    if (route.path !== listPath) return
+    applyingRoute = true
+    const q = typeof query.q === 'string' ? query.q : ''
+    if (q !== appliedQuery.value) {
+      searchQuery.value = q
+      appliedQuery.value = q
+      void loadList()
+    }
+    pageSize.value = resolvePageSize(query.page_size)
+    page.value = positiveInteger(Number(query.page), 1)
+    applyingRoute = false
+  },
+  { flush: 'sync' },
+)
+watch([page, pageSize, appliedQuery], () => {
+  if (route.path !== listPath) return
+  const query = {
+    ...route.query,
+    q: appliedQuery.value || undefined,
+    page: page.value > 1 ? page.value : undefined,
+    page_size: pageSize.value,
+  }
+  if (
+    Object.entries(query).some(
+      ([key, value]) => String(route.query[key] ?? '') !== String(value ?? ''),
+    )
+  )
+    void router.replace({ query })
+})
+watch(
+  pageSize,
+  () => {
+    if (!applyingRoute) page.value = 1
+  },
+  { flush: 'sync' },
+)
 const statusFilter = computed<Ontology['status'] | null>({
   get: () => {
     const status = route.query.status
     return status === 'DRAFT' || status === 'PUBLISHED' || status === 'ARCHIVED' ? status : null
   },
   set: (status) => {
-    void router.replace({ query: { ...route.query, status: status ?? undefined } })
+    void router.replace({ query: { ...route.query, status: status ?? undefined, page: undefined } })
   },
 })
 const visibleItems = computed(() =>
@@ -214,7 +261,7 @@ const columns = computed<DataTableColumns<Ontology>>(() => [
           : null,
         h(
           UiPopconfirm,
-          { onPositiveClick: () => void remove(row) },
+          { onPositiveClick: () => remove(row) },
           {
             default: () => t('ontology.deleteConfirm', { name: displayLabel(row) }),
             trigger: () =>
@@ -273,8 +320,7 @@ async function publish(row: Ontology) {
 }
 
 async function remove(row: Ontology) {
-  if (!canWrite.value) return
-  if (removingId.value !== null) return
+  if (!canWrite.value || removingId.value !== null) return false
   removingId.value = row.id
   error.value = ''
   notice.value = ''
@@ -283,8 +329,10 @@ async function remove(row: Ontology) {
     if (!alive) return
     notice.value = t('ontology.deleted', { name: displayLabel(row) })
     await loadList()
+    return true
   } catch (err) {
     if (alive) error.value = toMessage(err)
+    return false
   } finally {
     if (alive) removingId.value = null
   }
@@ -440,9 +488,6 @@ const editorVisible = useDraftGuard(
   () => formData.value,
   () => mode.value === 'create' || detailReady.value,
 )
-watch(statusFilter, () => {
-  page.value = 1
-})
 function submitSearch(query: string) {
   appliedQuery.value = query
   page.value = 1
@@ -550,11 +595,15 @@ function resetSearch() {
           :rows="visibleItems"
           size="small"
           :bordered="false"
-          :pagination="{ pageSize: 20 }"
+          :page-size="pageSize"
+          :pagination="{ showSizePicker: true, pageSizes }"
+          :loading="loading"
+          :initialized="!error"
+          :disabled="!!error"
           :scroll-x="890"
-          :max-height="560"
           :row-key="(row: Ontology) => row.id"
           @update:page="page = $event"
+          @update:page-size="pageSize = resolvePageSize($event)"
         >
           <template #empty>
             <UiEmpty v-if="!error && !loading" :description="t('ontology.empty')">
@@ -590,11 +639,14 @@ function resetSearch() {
           {{ t('graph.refresh') }}
         </UiButton>
         <FormContainer
+          id="ontology-editor-form"
           ref="formRef"
           :model="formData"
           :rules="rules"
           :disabled="creating || !detailReady"
           label-placement="top"
+          @submit="handleSubmit"
+          @keydown.enter="($event.isComposing || $event.keyCode === 229) && $event.preventDefault()"
         >
           <FormSection :title="t('studio.identity')">
             <FormField :label="t('common.name')" path="name">
@@ -648,7 +700,8 @@ function resetSearch() {
               type="primary"
               :loading="creating"
               :disabled="!detailReady"
-              @click="handleSubmit"
+              attr-type="submit"
+              form="ontology-editor-form"
             >
               {{ t('common.save') }}
             </UiButton>

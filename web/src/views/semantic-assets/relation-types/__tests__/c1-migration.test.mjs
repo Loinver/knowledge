@@ -27,8 +27,61 @@ const mountList = (api = {}) =>
       '@/api/entity-types': { entityTypesApi: { list: async () => [] } },
       '@/api/namespaces': { namespacesApi: { list: async () => [] } },
     },
-    'openCreate,handleCreate,createFormRef,showCreate,creating,createError,formData,page,pageSize,searchQuery,statusFilter,search,resetFilters,changePageSize,filtered,selected,columns,createRules,editRules',
+    'openCreate,handleCreate,createFormRef,showCreate,creating,createError,formData,page,pageSize,searchQuery,statusFilter,search,resetFilters,changePageSize,filtered,pagedRows,details,detailsLoading,selected,columns,createRules,editRules',
   )
+
+test('relation details follow the visible page and filtered rows beyond the old first forty', async (t) => {
+  const reads = []
+  const ctx = await mountList({
+    list: async () =>
+      Array.from({ length: 45 }, (_, index) => ({
+        ...relation(index + 1),
+        status: index >= 40 ? 'PUBLISHED' : 'DRAFT',
+      })),
+    get: async (id) => {
+      reads.push(id)
+      return relation(id)
+    },
+  })
+  t.after(ctx.stop)
+  await settle()
+  assert.equal(ctx.vm.pagedRows.length, 20)
+  assert.equal(Math.max(...reads), 20)
+  ctx.vm.page = 3
+  await settle()
+  assert.deepEqual(
+    ctx.vm.pagedRows.map((row) => row.id),
+    [41, 42, 43, 44, 45],
+  )
+  assert.ok(ctx.vm.details[45])
+  ctx.vm.statusFilter = 'PUBLISHED'
+  await settle()
+  assert.equal(ctx.vm.page, 1)
+  assert.equal(ctx.vm.pagedRows[0].id, 41)
+  assert.ok(ctx.vm.details[41])
+})
+
+test('changing relation pages aborts obsolete detail work and ignores late responses', async (t) => {
+  const pending = deferred()
+  const signals = []
+  const ctx = await mountList({
+    list: async () => Array.from({ length: 45 }, (_, index) => relation(index + 1)),
+    get: (id, signal) => {
+      signals.push(signal)
+      return id <= 20 ? pending.promise : Promise.resolve(relation(id))
+    },
+  })
+  t.after(ctx.stop)
+  assert.equal(signals.length, 6)
+  ctx.vm.page = 3
+  await settle()
+  assert.equal(signals[0].aborted, true)
+  assert.ok(ctx.vm.details[45])
+  pending.resolve(relation(1))
+  await settle()
+  assert.equal(ctx.vm.details[1], undefined)
+  assert.equal(ctx.vm.detailsLoading, false)
+})
 
 test('both relation forms recreate paired rules when either endpoint bound changes', async (t) => {
   const ctx = await mountList()
