@@ -24,26 +24,15 @@ import {
   UiSelect,
   UiTag,
 } from '@/components/ui'
+import { boundedPage, positiveInteger } from '@/components/ui/tableTypes'
 import { useAsyncData } from '@/composables/useAsyncData'
+import { useListPageSize } from '@/composables/useListPageSize'
 
 import { auditObjectTarget } from '../auditObjectTarget'
 
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const page = ref(1)
-const pageSize = 20
-const query = ref(correlationId(route.query.correlation) ?? '')
-const expanded = ref(false)
-const action = ref<AssetAuditAction | null>(null)
-const objectType = ref<AssetType | null>(null)
-const result = ref<AssetAuditLog['result'] | null>(null)
-const timeRange = ref<[number, number] | null>(null)
-const applied = reactive<AssetAuditQuery>({ q: query.value || undefined })
-const { data, error, loading, reload } = useAsyncData((signal) =>
-  assetAuditApi.page({ ...applied, page: page.value, page_size: pageSize }, signal),
-)
-
 const actions: AssetAuditAction[] = [
   'CREATE',
   'EDIT',
@@ -69,6 +58,142 @@ const objectTypes: AssetType[] = [
   'STANDARD_CLAUSE',
   'GRAPH_REVISION',
 ]
+const listPath = route.path
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'asset-audit',
+  () => route.query.asset_page_size,
+)
+function routeString(key: string) {
+  return typeof route.query[key] === 'string' ? (route.query[key] as string) : ''
+}
+function routeDate(key: string) {
+  const value = routeString(key)
+  return value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : undefined
+}
+function routeQuery() {
+  return {
+    page: positiveInteger(Number(routeString('asset_page')), 1),
+    size: resolvePageSize(route.query.asset_page_size),
+    q:
+      typeof route.query.asset_q === 'string'
+        ? route.query.asset_q
+        : (correlationId(route.query.correlation) ?? ''),
+    action: actions.includes(routeString('asset_action') as AssetAuditAction)
+      ? (routeString('asset_action') as AssetAuditAction)
+      : undefined,
+    object_type: objectTypes.includes(routeString('asset_object_type') as AssetType)
+      ? (routeString('asset_object_type') as AssetType)
+      : undefined,
+    result: ['OK', 'FAILED'].includes(routeString('asset_result'))
+      ? (routeString('asset_result') as AssetAuditLog['result'])
+      : undefined,
+    since: routeDate('asset_since'),
+    until: routeDate('asset_until'),
+  }
+}
+const initialQuery = routeQuery()
+const page = ref(initialQuery.page)
+const query = ref(initialQuery.q)
+const expanded = ref(false)
+const action = ref<AssetAuditAction | null>(initialQuery.action ?? null)
+const objectType = ref<AssetType | null>(initialQuery.object_type ?? null)
+const result = ref<AssetAuditLog['result'] | null>(initialQuery.result ?? null)
+const timeRange = ref<[number, number] | null>(
+  initialQuery.since && initialQuery.until
+    ? [Date.parse(initialQuery.since), Date.parse(initialQuery.until)]
+    : null,
+)
+const applied = reactive<AssetAuditQuery>({
+  q: initialQuery.q || undefined,
+  action: initialQuery.action,
+  object_type: initialQuery.object_type,
+  result: initialQuery.result,
+  since: initialQuery.since,
+  until: initialQuery.until,
+})
+let restoringQuery = false
+const pendingQueryWrites = new Set<string>()
+function replaceQuery(location: Parameters<typeof router.replace>[0]) {
+  const signature = JSON.stringify(currentQuery())
+  pendingQueryWrites.add(signature)
+  void router.replace(location).finally(() => pendingQueryWrites.delete(signature))
+}
+watch(
+  pageSize,
+  () => {
+    if (!restoringQuery) page.value = 1
+  },
+  { flush: 'sync' },
+)
+const { data, error, loading, reload } = useAsyncData((signal) => {
+  const requestedPage = page.value
+  const size = pageSize.value
+  return assetAuditApi
+    .page({ ...applied, page: requestedPage, page_size: size }, signal)
+    .then((response) => {
+      if (!signal.aborted) page.value = boundedPage(requestedPage, response.total, size)
+      return response
+    })
+})
+const currentQuery = () => ({
+  page: page.value,
+  size: pageSize.value,
+  q: applied.q ?? '',
+  action: applied.action,
+  object_type: applied.object_type,
+  result: applied.result,
+  since: applied.since,
+  until: applied.until,
+})
+watch(
+  () => route.query,
+  () => {
+    if (route.path !== listPath) return
+    const next = routeQuery()
+    if (pendingQueryWrites.delete(JSON.stringify(next))) {
+      syncQuery()
+      return
+    }
+    if (JSON.stringify(next) === JSON.stringify(currentQuery())) return
+    restoringQuery = true
+    page.value = next.page
+    pageSize.value = next.size
+    query.value = next.q
+    action.value = next.action ?? null
+    objectType.value = next.object_type ?? null
+    result.value = next.result ?? null
+    timeRange.value =
+      next.since && next.until ? [Date.parse(next.since), Date.parse(next.until)] : null
+    Object.assign(applied, {
+      q: next.q || undefined,
+      action: next.action,
+      object_type: next.object_type,
+      result: next.result,
+      since: next.since,
+      until: next.until,
+    })
+    restoringQuery = false
+  },
+  { flush: 'sync' },
+)
+function syncQuery() {
+  if (route.path !== listPath || JSON.stringify(routeQuery()) === JSON.stringify(currentQuery()))
+    return
+  replaceQuery({
+    query: {
+      ...route.query,
+      asset_page: page.value > 1 ? page.value : undefined,
+      asset_page_size: pageSize.value,
+      asset_q: applied.q ?? '',
+      asset_action: applied.action,
+      asset_object_type: applied.object_type,
+      asset_result: applied.result,
+      asset_since: applied.since,
+      asset_until: applied.until,
+    },
+  })
+}
+watch(currentQuery, syncQuery)
 const actionOptions = computed(() =>
   actions.map((value) => ({
     value,
@@ -209,14 +334,6 @@ function reset() {
   timeRange.value = null
   search()
 }
-
-watch(
-  () => route.query.correlation,
-  (value) => {
-    query.value = correlationId(value) ?? ''
-    search()
-  },
-)
 </script>
 
 <template>
@@ -229,11 +346,11 @@ watch(
 
     <SearchTable
       v-model:page="page"
+      v-model:page-size="pageSize"
       :searchable="false"
       mode="remote"
       :total="data?.total ?? 0"
-      :page-size="pageSize"
-      :pagination="true"
+      :pagination="{ showSizePicker: true, pageSizes }"
       :error="error"
       size="small"
       :columns="columns"

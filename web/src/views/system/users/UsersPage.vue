@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import type { AuthUser, Role, UserStatus } from '@/api/auth'
 import { authApi } from '@/api/auth'
@@ -24,8 +24,10 @@ import {
   UiTag,
   useMessage,
 } from '@/components/ui'
+import { positiveInteger } from '@/components/ui/tableTypes'
 import { useApiError } from '@/composables/useApiError'
 import { useDraftGuard } from '@/composables/useDraftGuard'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { useOwnedMutation } from '@/composables/useOwnedMutation'
 import { useAuthStore } from '@/stores/auth'
 
@@ -35,14 +37,43 @@ const message = useMessage()
 const { toMessage } = useApiError()
 const auth = useAuthStore()
 
+const route = useRoute()
+const listPath = route.path
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'system-users',
+  () => route.query.page_size,
+)
+function routeQuery() {
+  return {
+    page: positiveInteger(Number(typeof route.query.page === 'string' ? route.query.page : ''), 1),
+    size: resolvePageSize(route.query.page_size),
+    q: typeof route.query.q === 'string' ? route.query.q : '',
+    role:
+      typeof route.query.role === 'string' &&
+      ['ADMIN', 'EDITOR', 'VIEWER'].includes(route.query.role)
+        ? (route.query.role as Role)
+        : null,
+    status:
+      typeof route.query.status === 'string' && ['ACTIVE', 'DISABLED'].includes(route.query.status)
+        ? (route.query.status as UserStatus)
+        : null,
+  }
+}
+const initialQuery = routeQuery()
+let restoringQuery = false
+const pendingQueryWrites = new Set<string>()
+function replaceQuery(location: Parameters<typeof router.replace>[0]) {
+  const signature = JSON.stringify(currentQuery())
+  pendingQueryWrites.add(signature)
+  void router.replace(location).finally(() => pendingQueryWrites.delete(signature))
+}
 const items = ref<AuthUser[]>([])
 const total = ref(0)
-const page = ref(1)
-const pageSize = 20
-const query = ref('')
-const keyword = ref('')
-const roleFilter = ref<Role | null>(null)
-const statusFilter = ref<UserStatus | null>(null)
+const page = ref(initialQuery.page)
+const query = ref(initialQuery.q)
+const keyword = ref(initialQuery.q)
+const roleFilter = ref<Role | null>(initialQuery.role)
+const statusFilter = ref<UserStatus | null>(initialQuery.status)
 const loading = ref(false)
 const error = ref('')
 let listGeneration = 0
@@ -59,7 +90,7 @@ const listQuery = computed(() => ({
   role: roleFilter.value ?? undefined,
   status: statusFilter.value ?? undefined,
   page: page.value,
-  page_size: pageSize,
+  page_size: pageSize.value,
 }))
 const listKey = computed(() => JSON.stringify([listIdentity.value, listQuery.value]))
 watch(
@@ -73,7 +104,6 @@ watch(
   },
   { flush: 'sync' },
 )
-watch(listIdentity, load)
 onBeforeUnmount(() => {
   alive = false
   stopListSession()
@@ -236,9 +266,8 @@ async function load() {
   try {
     const result = await authApi.users(listQuery.value)
     if (!owns()) return
-    if (page.value > Math.max(1, Math.ceil(result.total / pageSize))) {
-      page.value = Math.max(1, Math.ceil(result.total / pageSize))
-      void load()
+    if (page.value > Math.max(1, Math.ceil(result.total / pageSize.value))) {
+      page.value = Math.max(1, Math.ceil(result.total / pageSize.value))
       return
     }
     items.value = result.items
@@ -251,9 +280,12 @@ async function load() {
 }
 
 function search() {
-  keyword.value = query.value.trim()
-  page.value = 1
-  void load()
+  const next = query.value.trim()
+  if (keyword.value === next && page.value === 1) void load()
+  else {
+    keyword.value = next
+    page.value = 1
+  }
 }
 function clearSearch() {
   query.value = ''
@@ -414,7 +446,56 @@ const columns = computed<DataTableColumns<AuthUser>>(() => [
   },
 ])
 
-onMounted(load)
+watch(listKey, load, { immediate: true })
+watch(
+  [pageSize, roleFilter, statusFilter],
+  () => {
+    if (!restoringQuery) page.value = 1
+  },
+  { flush: 'sync' },
+)
+const currentQuery = () => ({
+  page: page.value,
+  size: pageSize.value,
+  q: keyword.value,
+  role: roleFilter.value,
+  status: statusFilter.value,
+})
+watch(
+  () => route.query,
+  () => {
+    if (route.path !== listPath) return
+    const next = routeQuery()
+    if (pendingQueryWrites.delete(JSON.stringify(next))) {
+      syncQuery()
+      return
+    }
+    if (JSON.stringify(next) === JSON.stringify(currentQuery())) return
+    restoringQuery = true
+    page.value = next.page
+    pageSize.value = next.size
+    query.value = keyword.value = next.q
+    roleFilter.value = next.role
+    statusFilter.value = next.status
+    restoringQuery = false
+  },
+  { flush: 'sync' },
+)
+function syncQuery() {
+  if (route.path !== listPath || JSON.stringify(routeQuery()) === JSON.stringify(currentQuery()))
+    return
+  replaceQuery({
+    query: {
+      ...route.query,
+      page: page.value > 1 ? page.value : undefined,
+      page_size: pageSize.value,
+      q: keyword.value || undefined,
+      role: roleFilter.value ?? undefined,
+      status: statusFilter.value ?? undefined,
+    },
+  })
+}
+watch([page, pageSize, keyword, roleFilter, statusFilter], syncQuery)
 watch(
   () => [auth.user?.id, auth.isAdmin],
   () => {
@@ -457,10 +538,10 @@ watch(
       <SearchTable
         v-model:page="page"
         v-model:query="query"
+        v-model:page-size="pageSize"
         mode="remote"
         :total="total"
-        :page-size="pageSize"
-        :pagination="true"
+        :pagination="{ showSizePicker: true, pageSizes }"
         :search-placeholder="t('system.searchUsers')"
         :error="error"
         size="small"
@@ -473,7 +554,6 @@ watch(
         @clear="clearSearch"
         @reset="resetSearch"
         @retry="load"
-        @update:page="load"
       >
         <template #filter
           ><div class="flex flex-wrap items-end gap-3">
@@ -488,7 +568,6 @@ watch(
                 :options="roleOptions"
                 clearable
                 class="filter-select"
-                @update:value="search"
               />
             </FormField>
             <FormField
@@ -502,7 +581,6 @@ watch(
                 :options="statusOptions"
                 clearable
                 class="filter-select"
-                @update:value="search"
               />
             </FormField>
             <UiButton :loading="loading" @click="load">{{ t('graph.refresh') }}</UiButton>
