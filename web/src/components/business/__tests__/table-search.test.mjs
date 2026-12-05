@@ -48,7 +48,7 @@ test('remote page rows are never sliced, sorted, or filtered again; zero total i
   )
   assert.equal(
     text(find(ctx.tree, (n) => n.props['data-testid'] === 'pagination-total')[0]),
-    '0 items',
+    '0–0 of 0',
   )
   await ctx.update({ total: undefined })
   assert.equal(find(ctx.tree, (n) => n.props['data-testid'] === 'pagination-total').length, 0)
@@ -86,7 +86,7 @@ test('local complete collections clamp boundaries and pagination config notifies
   assert.equal(bodyRows(ctx.tree).length, 0)
   assert.equal(
     text(find(ctx.tree, (n) => n.props['data-testid'] === 'pagination-total')[0]),
-    '0 items',
+    '0–0 of 0',
   )
   assert.equal(updates.at(-1), 1)
 })
@@ -277,10 +277,10 @@ test('remote count stays unknown while pending or failed and preserves the reque
   assert.doesNotMatch(text(ctx.tree), /0 items/)
   assert.deepEqual(updates, [])
   await ctx.update({ error: null, rows: rows.slice(20), total: 23 })
-  assert.match(text(ctx.tree), /23 items/)
+  assert.match(text(ctx.tree), /21–23 of 23/)
   assert.equal(bodyRows(ctx.tree).length, 3)
   await ctx.update({ page: 1, rows: [], total: 0 })
-  assert.match(text(ctx.tree), /0 items/)
+  assert.match(text(ctx.tree), /0–0 of 0/)
 })
 
 test('search Enter/form submit, clear and reset are explicit events and filters remain controlled', async (t) => {
@@ -391,7 +391,7 @@ test('pagination zero total disables navigation, size events do not mutate contr
     buttons(ctx.tree).every((b) => b.props.disabled),
     true,
   )
-  assert.match(text(ctx.tree), /0 items/)
+  assert.match(text(ctx.tree), /0–0 of 0/)
   await dispatch(find(ctx.tree, (n) => n.type === 'select')[0], 'onChange', {
     target: { value: '50' },
   })
@@ -742,6 +742,8 @@ test('static detail tables omit empty toolbar space but preserve actions and exp
   assert.equal(toolbars().length, 1)
   assert.match(text(toolbars()[0]), /Details/)
   await ctx.update({ label: undefined, mode: 'remote', total: 0 })
+  assert.equal(toolbars().length, 0)
+  await ctx.update({ mode: 'none' })
   assert.equal(toolbars().length, 1)
   assert.match(text(toolbars()[0]), /0 items/)
   const action = await mount(

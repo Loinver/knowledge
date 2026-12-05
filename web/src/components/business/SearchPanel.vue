@@ -51,8 +51,8 @@ function updateFilters(value: TableFilters) {
   <form class="search-panel" :aria-busy="loading" @submit.prevent="submit" @reset.prevent="reset">
     <div class="search-panel-row">
       <div class="search-fields">
-        <div class="search-query">
-          <label :for="id" :class="label ? 'mb-1 block text-sm font-medium' : 'sr-only'">{{
+        <div class="search-query" :class="{ 'has-label': label }">
+          <label :for="id" :title="label" :class="label ? 'search-query-label' : 'sr-only'">{{
             label ?? t('common.search')
           }}</label>
           <UiInput
@@ -131,8 +131,30 @@ function updateFilters(value: TableFilters) {
   flex: 1 1 480px;
 }
 .search-query {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   flex: 1 1 200px;
   min-width: min(100%, 160px);
+}
+.search-query-label {
+  flex: 0 1 auto;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--foreground-secondary);
+  font-size: var(--font-small);
+  font-weight: 500;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-query.has-label {
+  flex-basis: 280px;
+  min-width: min(100%, 260px);
+}
+.search-query > :deep(.ui-input-wrap) {
+  flex: 1 1 160px;
+  min-width: 0;
 }
 .search-filters {
   flex: 0 1 auto;
@@ -154,5 +176,21 @@ function updateFilters(value: TableFilters) {
 }
 .search-panel :deep(.ui-field) {
   margin-bottom: 0;
+}
+.search-panel :deep(.ui-field-layout) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-items: center;
+}
+.search-panel :deep(.ui-field-label) {
+  width: auto;
+  margin: 0;
+  white-space: nowrap;
+}
+.search-panel :deep(.ui-field-control),
+.search-panel :deep(.ui-field-help),
+.search-panel :deep(.ui-field-error) {
+  grid-column: 2;
 }
 </style>
