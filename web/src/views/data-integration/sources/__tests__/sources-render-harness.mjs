@@ -119,7 +119,7 @@ async function compile(api, notices) {
               resolveDir: web,
               contents:
                 value === 'vue-router'
-                  ? `import {h} from 'vue'; export const RouterLink = {props:['to'], setup(p,{slots}) {return()=>h('a', {'data-to':p.to}, slots.default?.())}}; export const onBeforeRouteLeave = () => {}; export const onBeforeRouteUpdate = () => {}`
+                  ? `import {h,reactive} from 'vue'; const route = reactive({path:'/datasources',query:{}}); export const useRoute = () => route; export const useRouter = () => ({replace: async ({query}) => {route.query = Object.fromEntries(Object.entries(query).filter(([,v])=>v!==undefined).map(([k,v])=>[k,String(v)]))}}); export const RouterLink = {props:['to'], setup(p,{slots}) {return()=>h('a', {'data-to':p.to}, slots.default?.())}}; export const onBeforeRouteLeave = () => {}; export const onBeforeRouteUpdate = () => {}`
                   : value === '@/components/ui'
                     ? `export * from ${JSON.stringify(path.join(web, 'src/components/ui/index.ts'))}; export const useMessage = () => Object.fromEntries(['success','error','warning','info'].map(kind=>[kind, text=>globalThis[${JSON.stringify(key)}].notices.push({kind,text})]));`
                     : `export const datasourcesApi = globalThis[${JSON.stringify(key)}].api`,

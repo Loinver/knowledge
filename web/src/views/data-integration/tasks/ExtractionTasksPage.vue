@@ -3,7 +3,7 @@ import '../integration.css'
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import type { DatasourceBrief } from '@/api/datasources'
 import { datasourcesApi } from '@/api/datasources'
@@ -30,18 +30,34 @@ import {
   UiDrawerContent,
   UiEmpty,
   UiInput,
+  UiPagination,
   UiSelect,
-  UiSpace,
   UiSpin,
   UiTag,
 } from '@/components/ui'
+import { boundedPage, positiveInteger } from '@/components/ui/tableTypes'
 import { useApiError } from '@/composables/useApiError'
 import { useDraftGuard } from '@/composables/useDraftGuard'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { useAuthStore } from '@/stores/auth'
 import FrozenMappingCanvas from '@/views/data-integration/components/FrozenMappingCanvas.vue'
 
 const { t, te, locale } = useI18n()
 const router = useRouter()
+const route = useRoute()
+const listPath = route.path
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'extraction-tasks',
+  () => route.query.page_size,
+)
+function routeQuery() {
+  return {
+    page: positiveInteger(Number(typeof route.query.page === 'string' ? route.query.page : ''), 1),
+    size: resolvePageSize(route.query.page_size),
+  }
+}
+let restoringQuery = false
+const pendingQueryWrites = new Set<string>()
 const { toMessage } = useApiError()
 
 const auth = useAuthStore()
@@ -58,9 +74,8 @@ const revisionLoading = ref(false)
 const taskError = ref('')
 const createError = ref('')
 const notice = ref('')
-const page = ref(1)
+const page = ref(routeQuery().page)
 const total = ref(0)
-const pageSize = ref(20)
 
 const selectedMappingId = ref<number | null>(null)
 const selectedDatasourceId = ref<number | null>(null)
@@ -195,6 +210,11 @@ function previousPage() {
 function nextPage() {
   if (!disposed && canNext.value) page.value++
 }
+function changePage(next: number) {
+  if (next === page.value - 1) previousPage()
+  else if (next === page.value + 1) nextPage()
+  else if (!disposed && !loading.value) page.value = boundedPage(next, total.value, pageSize.value)
+}
 
 function openCreate() {
   if (disposed || !canWrite.value || showCreate.value) return
@@ -253,11 +273,23 @@ async function loadTasks(): Promise<void> {
   const controller = new AbortController()
   taskController = controller
   const requestedPage = page.value
+  const size = pageSize.value
+  const owns = () =>
+    !controller.signal.aborted &&
+    !disposed &&
+    taskController === controller &&
+    requestedPage === page.value &&
+    size === pageSize.value
   loading.value = true
   taskError.value = ''
   try {
-    const result = await extractionApi.tasksPage(requestedPage, controller.signal)
-    if (controller.signal.aborted || disposed || requestedPage !== page.value) return
+    const result = await extractionApi.tasksPage(requestedPage, controller.signal, size)
+    if (!owns()) return
+    const lastPage = boundedPage(requestedPage, result.total, size)
+    if (lastPage !== requestedPage) {
+      page.value = lastPage
+      return
+    }
     const items = result.items
     tasks.value = items
     if (inspectedTask.value) {
@@ -265,7 +297,6 @@ async function loadTasks(): Promise<void> {
       if (refreshed) inspectedTask.value = refreshed
     }
     total.value = result.total
-    pageSize.value = result.page_size
     cancellationRequested.value = cancellationRequested.value.filter(
       (id) =>
         !items.some((item) => item.id === id && !['PENDING', 'RUNNING'].includes(item.status)),
@@ -278,14 +309,12 @@ async function loadTasks(): Promise<void> {
       !items.some((task) => task.id === inspected.id)
     ) {
       const refreshed = await extractionApi.getTask(inspected.id, controller.signal)
-      if (!controller.signal.aborted && !disposed && inspectedTask.value?.id === refreshed.id)
-        inspectedTask.value = refreshed
+      if (owns() && inspectedTask.value?.id === refreshed.id) inspectedTask.value = refreshed
     }
   } catch (err) {
-    if (!controller.signal.aborted && !disposed && requestedPage === page.value)
-      taskError.value = toMessage(err)
+    if (owns()) taskError.value = toMessage(err)
   } finally {
-    if (!controller.signal.aborted && !disposed && requestedPage === page.value) {
+    if (owns()) {
       loading.value = false
       initialized.value = true
     }
@@ -416,7 +445,56 @@ function gotoRuns(runId: number): void {
   void router.push({ name: 'extraction-runs', query: { run: runId } })
 }
 
-watch(page, () => void loadTasks())
+watch(
+  pageSize,
+  () => {
+    if (!restoringQuery) page.value = 1
+  },
+  { flush: 'sync' },
+)
+watch(
+  [page, pageSize],
+  () => {
+    taskController?.abort()
+    tasks.value = []
+    total.value = 0
+    taskError.value = ''
+    initialized.value = false
+    loading.value = false
+  },
+  { flush: 'sync' },
+)
+watch([page, pageSize], () => void loadTasks())
+watch(
+  () => route.query,
+  () => {
+    if (route.path !== listPath) return
+    const next = routeQuery()
+    if (pendingQueryWrites.delete(JSON.stringify(next))) return
+    if (page.value === next.page && pageSize.value === next.size) return
+    restoringQuery = true
+    page.value = next.page
+    pageSize.value = next.size
+    restoringQuery = false
+  },
+  { flush: 'sync' },
+)
+watch([page, pageSize], () => {
+  if (route.path !== listPath) return
+  const next = routeQuery()
+  if (page.value === next.page && pageSize.value === next.size) return
+  const signature = JSON.stringify({ page: page.value, size: pageSize.value })
+  pendingQueryWrites.add(signature)
+  void router
+    .replace({
+      query: {
+        ...route.query,
+        page: page.value > 1 ? page.value : undefined,
+        page_size: pageSize.value,
+      },
+    })
+    .finally(() => pendingQueryWrites.delete(signature))
+})
 watch(
   canWrite,
   () => {
@@ -575,17 +653,16 @@ onBeforeUnmount(() => {
         </template>
       </SearchTable>
       <template #footer>
-        <nav class="integration-pager" :aria-label="t('page.extractionTasks')">
-          <UiSpace align="center">
-            <UiButton :disabled="!canPrevious" @click="previousPage">
-              {{ t('runs.previous') }}
-            </UiButton>
-            <span aria-live="polite">{{ t('runs.page', { page }) }}</span>
-            <UiButton :disabled="!canNext" @click="nextPage">
-              {{ t('runs.next') }}
-            </UiButton>
-          </UiSpace>
-        </nav>
+        <UiPagination
+          v-model:page-size="pageSize"
+          :page="page"
+          :page-sizes="pageSizes"
+          show-size-picker
+          :item-count="total"
+          :disabled="loading || !!taskError"
+          :label="t('page.extractionTasks')"
+          @update:page="changePage"
+        />
       </template>
     </ListPanel>
     <UiDrawer

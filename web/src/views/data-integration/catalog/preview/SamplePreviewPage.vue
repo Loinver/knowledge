@@ -3,7 +3,7 @@ import '../../integration.css'
 
 import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import type {
   Catalog,
@@ -28,6 +28,8 @@ import {
   UiTag,
 } from '@/components/ui'
 import type { DataTableColumns } from '@/components/ui/tableTypes'
+import { useApiError } from '@/composables/useApiError'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
 import { useAuthStore } from '@/stores/auth'
 
@@ -48,6 +50,18 @@ interface PreviewRow {
 
 const { t, locale } = useI18n()
 const route = useRoute()
+const router = useRouter()
+const listPath = route.path
+const { toMessage } = useApiError()
+const {
+  pageSize: limit,
+  pageSizes,
+  resolvePageSize,
+} = useListPageSize('sample-preview', () => route.query.page_size, {
+  sizes: [20, 50, 100],
+  defaultSize: 20,
+  useDefaultPreference: false,
+})
 const auth = useAuthStore()
 const canWrite = computed(() => ['ADMIN', 'EDITOR'].includes(auth.user?.role ?? ''))
 const datasources = ref<DatasourceBrief[]>([])
@@ -55,8 +69,10 @@ const datasourceId = ref<number | null>(null)
 const snapshot = ref<MetadataSnapshot | null>(null)
 const selectedSchema = ref('')
 const selectedTable = ref('')
-const limit = ref(20)
 const offset = ref(0)
+const emptyTail = ref(false)
+let lastBatch: { offset: number; limit: number; result: PreviewResponse } | undefined
+const pendingQueryWrites = new Set<string>()
 const result = ref<PreviewResponse | null>(null)
 const datasourcesLoading = ref(false)
 const metadataLoading = ref(false)
@@ -65,9 +81,7 @@ const datasourcesError = ref('')
 const metadataError = ref('')
 const previewError = ref('')
 const previewErrorMessage = computed(() =>
-  previewError.value
-    ? `${t('dataAccess.preview.previewFailed')} ${t('dataAccess.preview.errorCode', { code: previewError.value })}`
-    : '',
+  previewError.value ? `${t('dataAccess.preview.previewFailed')} ${previewError.value}` : '',
 )
 const noMetadata = ref(false)
 
@@ -127,7 +141,7 @@ const datasourceOptions = computed(() =>
   })),
 )
 const limitOptions = computed(() =>
-  [20, 50, 100].map((value) => ({ label: formatNumber(value), value })),
+  pageSizes.map((value) => ({ label: formatNumber(value), value })),
 )
 const rowData = computed<PreviewRow[]>(() =>
   (result.value?.rows ?? []).map((row, index) => ({
@@ -191,11 +205,6 @@ function formatNumber(value: number) {
   return new Intl.NumberFormat(locale.value).format(value)
 }
 
-function errorCode(error: unknown): string {
-  if (isRecord(error) && typeof error.code === 'string') return error.code
-  return 'NETWORK_ERROR'
-}
-
 function isNoSnapshot(error: unknown): boolean {
   return (
     isRecord(error) &&
@@ -210,6 +219,8 @@ function resetPreview() {
   previewLoading.value = false
   result.value = null
   previewError.value = ''
+  emptyTail.value = false
+  lastBatch = undefined
   offset.value = 0
 }
 
@@ -238,7 +249,7 @@ async function loadLatestMetadata() {
   } catch (error) {
     if (!active || requestId !== metadataRequest) return
     if (isNoSnapshot(error)) noMetadata.value = true
-    else metadataError.value = errorCode(error)
+    else metadataError.value = toMessage(error)
   } finally {
     if (active && requestId === metadataRequest) metadataLoading.value = false
   }
@@ -261,7 +272,7 @@ async function captureMetadata() {
     snapshot.value = current
     chooseInitialTable(queryString('schema'), queryString('table'))
   } catch (error) {
-    if (active && requestId === metadataRequest) metadataError.value = errorCode(error)
+    if (active && requestId === metadataRequest) metadataError.value = toMessage(error)
   } finally {
     if (active && requestId === metadataRequest) metadataLoading.value = false
   }
@@ -290,7 +301,7 @@ async function loadDatasources() {
     if (datasourceId.value !== null) await loadLatestMetadata()
   } catch (error) {
     if (active && !controller.signal.aborted && datasourceController === controller)
-      datasourcesError.value = errorCode(error)
+      datasourcesError.value = toMessage(error)
   } finally {
     if (active && !controller.signal.aborted && datasourceController === controller)
       datasourcesLoading.value = false
@@ -300,9 +311,7 @@ async function loadDatasources() {
 async function runPreview(nextOffset = 0) {
   if (!canPreview.value || datasourceId.value === null || previewLoading.value) return
   if (
-    !Number.isInteger(limit.value) ||
-    limit.value < 1 ||
-    limit.value > 100 ||
+    !pageSizes.includes(limit.value) ||
     !Number.isInteger(nextOffset) ||
     nextOffset < 0 ||
     nextOffset > 10000
@@ -313,8 +322,10 @@ async function runPreview(nextOffset = 0) {
   previewController = controller
   previewLoading.value = true
   previewError.value = ''
+  emptyTail.value = false
   result.value = null
   offset.value = nextOffset
+  syncPreviewQuery()
   try {
     const current = await datasourcesApi.preview(
       {
@@ -326,13 +337,85 @@ async function runPreview(nextOffset = 0) {
       },
       controller.signal,
     )
-    if (active && !controller.signal.aborted) result.value = current
+    if (!active || controller.signal.aborted || previewController !== controller) return
+    if (
+      !current.rows.length &&
+      lastBatch?.offset === nextOffset - limit.value &&
+      lastBatch.limit === limit.value
+    ) {
+      result.value = lastBatch.result
+      offset.value = lastBatch.offset
+      emptyTail.value = true
+      syncPreviewQuery()
+    } else {
+      result.value = current
+      if (current.rows.length)
+        lastBatch = { offset: nextOffset, limit: limit.value, result: current }
+    }
   } catch (error) {
-    if (active && !controller.signal.aborted) previewError.value = errorCode(error)
+    if (active && !controller.signal.aborted && previewController === controller)
+      previewError.value = toMessage(error)
   } finally {
-    if (active && !controller.signal.aborted) previewLoading.value = false
+    if (active && !controller.signal.aborted && previewController === controller)
+      previewLoading.value = false
   }
 }
+function routeOffset() {
+  const value = typeof route.query.offset === 'string' ? Number(route.query.offset) : 0
+  return Number.isSafeInteger(value) && value >= 0 && value <= 10000 ? value : 0
+}
+function syncPreviewQuery() {
+  if (route.path !== listPath) return
+  const signature = JSON.stringify([
+    limit.value,
+    offset.value,
+    datasourceId.value,
+    selectedSchema.value,
+    selectedTable.value,
+  ])
+  pendingQueryWrites.add(signature)
+  void router
+    .replace({
+      query: {
+        ...route.query,
+        datasourceId: datasourceId.value,
+        schema: selectedSchema.value || undefined,
+        table: selectedTable.value || undefined,
+        page_size: limit.value,
+        offset: offset.value || undefined,
+      },
+    })
+    .finally(() => pendingQueryWrites.delete(signature))
+}
+watch(
+  () => route.query,
+  async () => {
+    if (route.path !== listPath) return
+    const size = resolvePageSize(route.query.page_size)
+    const nextOffset = routeOffset()
+    const source =
+      datasources.value.find((item) => item.id === Number(queryString('datasourceId')))?.id ??
+      datasourceId.value
+    const schema = queryString('schema') || selectedSchema.value
+    const table = queryString('table') || selectedTable.value
+    if (pendingQueryWrites.delete(JSON.stringify([size, nextOffset, source, schema, table]))) return
+    if (
+      size === limit.value &&
+      nextOffset === offset.value &&
+      source === datasourceId.value &&
+      schema === selectedSchema.value &&
+      table === selectedTable.value
+    )
+      return
+    limit.value = size
+    if (source !== datasourceId.value) {
+      datasourceId.value = source
+      await loadLatestMetadata()
+    } else if (snapshot.value) chooseInitialTable(schema, table)
+    if (active && canPreview.value && !metadataLoading.value) void runPreview(routeOffset())
+  },
+  { flush: 'sync' },
+)
 
 watch(
   datasourceId,
@@ -363,8 +446,15 @@ watch(
 
 watch(selectedTable, resetPreview, { flush: 'sync' })
 watch(limit, resetPreview, { flush: 'sync' })
+watch(limit, () => {
+  if (route.path === listPath && resolvePageSize(route.query.page_size) !== limit.value)
+    syncPreviewQuery()
+})
 
-onMounted(loadDatasources)
+onMounted(async () => {
+  await loadDatasources()
+  if (active && routeOffset() > 0) void runPreview(routeOffset())
+})
 onBeforeUnmount(() => {
   active = false
   metadataRequest++
@@ -500,11 +590,11 @@ usePageIdentity(() => (!metadataLoading.value && snapshot.value ? selectedTable.
       </UiCard>
       <main class="preview-stage">
         <UiAlert v-if="datasourcesError" type="error" :title="t('dataAccess.preview.loadFailed')">
-          {{ t('dataAccess.preview.errorCode', { code: datasourcesError }) }}
+          {{ datasourcesError }}
           <UiButton @click="loadDatasources">{{ t('ui.retry') }}</UiButton>
         </UiAlert>
         <UiAlert v-if="metadataError" type="error" :title="t('dataAccess.preview.loadFailed')">
-          {{ t('dataAccess.preview.errorCode', { code: metadataError }) }}
+          {{ metadataError }}
           <UiButton @click="loadLatestMetadata">{{ t('ui.retry') }}</UiButton>
         </UiAlert>
         <UiSpin
@@ -540,7 +630,7 @@ usePageIdentity(() => (!metadataLoading.value && snapshot.value ? selectedTable.
                 <h2>{{ t('dataAccess.preview.resultTitle') }}</h2>
                 <span v-if="result" class="result-range">{{ rangeLabel }}</span>
                 <UiTag v-if="result?.truncated" type="warning" size="small">
-                  {{ t('dataAccess.preview.truncated') }}
+                  {{ t('runs.batchHint') }}
                 </UiTag>
               </div>
               <span v-if="result" class="readonly-label">{{
@@ -566,6 +656,9 @@ usePageIdentity(() => (!metadataLoading.value && snapshot.value ? selectedTable.
           >
             <template #toolbar><span /></template>
           </SearchTable>
+          <UiAlert v-if="emptyTail" type="info" role="status">{{
+            t('dataAccess.preview.emptyTail')
+          }}</UiAlert>
           <div v-if="result" class="result-footer">
             <span>{{ rangeLabel }}</span>
             <div class="paging-actions">
@@ -580,7 +673,9 @@ usePageIdentity(() => (!metadataLoading.value && snapshot.value ? selectedTable.
               <UiButton
                 quaternary
                 size="small"
-                :disabled="previewLoading || !result.truncated || offset + limit > 10000"
+                :disabled="
+                  previewLoading || emptyTail || !result.truncated || offset + limit > 10000
+                "
                 @click="runPreview(offset + limit)"
               >
                 {{ t('dataAccess.preview.next') }}

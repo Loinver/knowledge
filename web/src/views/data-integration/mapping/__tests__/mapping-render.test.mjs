@@ -106,6 +106,25 @@ test('real sample table renders 0 false null, a single search form and truncatio
   assert.doesNotMatch(html, /<form[^>]*>(?:(?!<\/form>)[\s\S])*<form/)
 })
 
+test('mapping picker and sample selector expose stable translated names and dynamic notice status', async () => {
+  for (const locale of ['en-US', 'zh-CN']) {
+    const html = await page(
+      `step.value = 2; catalog.value = {schemas: []}; notice.value = 'Operation completed'`,
+      locale,
+    )
+    const names = await translation(locale)
+    const comboboxes = html.match(/<input[^>]*role="combobox"[^>]*>/g) ?? []
+    for (const key of ['dataAccess.mapping.selectMapping', 'dataAccess.mapping.sampleTable']) {
+      assert.ok(
+        comboboxes.some((control) => control.includes(`aria-label="${names.global.t(key)}"`)),
+        key,
+      )
+    }
+    assert.match(html, /role="status"[^>]*>[\s\S]*?Operation completed/)
+    assert.equal((html.match(/Operation completed/g) ?? []).length, 1)
+  }
+})
+
 test('relation details render readable via paths and attributes while preserving complete accessible status', async () => {
   const { default: Canvas } = await load(
     'views/data-integration/components/MappingTypeCanvas.vue',

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { createPinia } from 'pinia'
 import { createRenderer, h, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
@@ -31,6 +32,7 @@ async function mount(t, api) {
   const app = renderer
     .createApp({ render: () => h(component, { runId: run.value, ref: child }) })
     .use(createI18n({ legacy: false, locale: 'en-US', messages: {} }))
+    .use(createPinia())
   app.mount({})
   t.after(() => {
     app.unmount()
@@ -90,6 +92,7 @@ test('quarantine exports only the loaded run records and releases its object URL
   t.mock.method(globalThis, 'setTimeout', (callback) => timers.push(callback))
   const original = globalThis.document
   globalThis.document = {
+    documentElement: { dataset: {} },
     createElement: () => {
       const link = { click: () => links.push({ href: link.href, download: link.download }) }
       return link
