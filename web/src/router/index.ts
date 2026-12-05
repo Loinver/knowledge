@@ -228,6 +228,11 @@ const routes: RouteRecordRaw[] = [
         name: 'account-security',
         component: () => import('@/views/account/SecurityPage.vue'),
       },
+      {
+        path: 'account/preferences',
+        name: 'account-preferences',
+        component: () => import('@/views/account/PreferencesPage.vue'),
+      },
 
       {
         path: 'system/users',

@@ -217,3 +217,49 @@ test('real SearchPanel sends one submit/clear/reset; SearchTable pages the compl
   assert.equal(vm.statusFilter, null)
   assert.equal(rows().length, 20)
 })
+
+test('test_rendered_capacity_picker_updates_local_rows_and_preserves_unsubmitted_search', async (t) => {
+  const view = await mountSources(t, {
+    list: async () => Array.from({ length: 23 }, (_, index) => source(index + 1)),
+  })
+  view.vm.page = 2
+  await settle()
+  view.vm.query = 'unsubmitted draft'
+  const pager = find(
+    view.tree,
+    (n) => n.type === 'nav' && String(n.props.class).includes('ui-pagination'),
+  )[0]
+  const picker = find(pager, (n) => n.type === 'select')[0]
+  assert.ok(picker)
+  assert.deepEqual(
+    find(picker, (n) => n.type === 'option').map((n) => n.props.value),
+    [10, 20, 50, 100],
+  )
+  picker.props.onChange({ target: { value: '50' } })
+  await settle()
+  assert.equal(view.vm.page, 1)
+  assert.equal(view.vm.query, 'unsubmitted draft')
+  assert.equal(
+    view.calls.list.length,
+    1,
+    'the complete catalog does not need another request for a local size change',
+  )
+  assert.equal(
+    find(view.tree, (n) => n.type === 'tbody').flatMap((n) => find(n, (row) => row.type === 'tr'))
+      .length,
+    23,
+  )
+})
+
+test('test_dynamic_connection_result_has_one_status_region', async (t) => {
+  const view = await mountSources(t)
+  view.vm.openCreate()
+  view.vm.form.name = 'Example source'
+  view.vm.form.database = 'example.sqlite'
+  await settle()
+  await view.vm.testConnection()
+  await settle()
+  const regions = find(view.tree, (n) => n.props.role === 'status')
+  assert.equal(regions.length, 1)
+  assert.ok(contents(regions[0]).includes(view.vm.testFeedback))
+})

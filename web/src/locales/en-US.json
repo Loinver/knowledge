@@ -3,7 +3,11 @@
     "actionFailed": "The action failed. Please try again.",
     "pagination": {
       "label": "Table pagination",
-      "pageSize": "Rows per page"
+      "pageSize": "Rows per page",
+      "range": "{start}–{end} of {total}",
+      "position": "Page {page} of {pages}",
+      "jump": "Go to page",
+      "go": "Go"
     },
     "search": {
       "clear": "Clear search",
@@ -701,7 +705,8 @@
     "mappingConfiguration": "View fields, endpoints and transforms",
     "correctMapping": "Correct current mapping",
     "exportFrozenOntology": "Export frozen ontology snapshot",
-    "sourceIdInvalid": "Enter a positive integer connection ID"
+    "sourceIdInvalid": "Enter a positive integer connection ID",
+    "entityAttributeEvidence": "Entity attribute evidence"
   },
   "dashboard": {
     "overview": "Workflow",
@@ -1097,7 +1102,8 @@
     "identityUnavailable": "Identity verification is temporarily unavailable",
     "identityUnavailableHint": "The identity service is temporarily unavailable. Your destination is preserved; retry verification. This does not mean you have been signed out.",
     "permissionsUnchanged": "Permissions refreshed. Your current role still cannot access the requested page.",
-    "signInAgain": "Clear session and sign in again"
+    "signInAgain": "Clear session and sign in again",
+    "preferences": "Interface preferences"
   },
   "system": {
     "usersHint": "Manage account roles and activation status. Self-service registration is off, so new accounts are created here.",
@@ -1259,7 +1265,10 @@
       "PARTIAL": "Partial success",
       "FAILED": "Failed",
       "CANCELLED": "Cancelled"
-    }
+    },
+    "batchHint": "The total is unknown. A full batch does not guarantee more records; try the next batch.",
+    "batchScope": "This batch contains {count} records; {matched} match the current filter.",
+    "emptyTail": "No more records were found. Returned to the previous batch."
   },
   "tasks": {
     "description": "Create cancellable async extraction tasks, inspect stage progress and incremental watermark results. Leave the schedule empty to run immediately.",
@@ -1677,7 +1686,8 @@
       "previous": "Previous",
       "next": "Next",
       "rowRange": "Rows {start}–{end}",
-      "nullValue": "Empty"
+      "nullValue": "Empty",
+      "emptyTail": "No more sample rows were found. Returned to the previous batch."
     },
     "redesign": {
       "pageFilter": "Filter records on this page",
@@ -2685,5 +2695,40 @@
     "copied": "Diagnostics copied",
     "copyFailed": "Copy failed. Copy the correlation ID manually.",
     "audit": "View matching audit"
+  },
+  "workspace": {
+    "tabs": "Open work pages",
+    "actions": "Work page actions",
+    "close": "Close {name}",
+    "refresh": "Refresh current page",
+    "closeOthers": "Close other pages",
+    "closeSaved": "Close saved pages",
+    "unsaved": "Unsaved changes",
+    "dirtyMark": "●",
+    "limit": "Up to 12 work pages can be open. Close a page before opening another.",
+    "changed": "Page contents changed. Review the page before closing it."
+  },
+  "preferences": {
+    "description": "Choose how you work and view content in this browser.",
+    "personal": "Personal settings",
+    "localOnly": "Preferences stay in this browser and do not affect other people’s interfaces.",
+    "workspace": "Workspace and display",
+    "immediate": "Changes apply immediately. Actions that discard edits ask for confirmation.",
+    "multiTabs": "Enable workspace tabs",
+    "multiTabsHint": "Switch between pages. Entity and relation lists and details retain their working state. Other pages keep their existing navigation behavior.",
+    "density": "Table density",
+    "densityHint": "Change data row spacing without changing fields or data.",
+    "comfortable": "Comfortable",
+    "compact": "Compact",
+    "theme": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "language": "Language",
+    "chinese": "简体中文",
+    "english": "English",
+    "retention": "Asset list filters and page numbers stay in the URL. Disabling tabs releases page instances after confirming unsaved changes.",
+    "reload": "Reloading the browser fetches data again and does not restore unsaved forms. Open pages are kept only for this session.",
+    "pageSize": "Default rows per page",
+    "pageSizeHint": "Applies to standard lists without a saved size. URL size takes priority, followed by the saved list size. Graphs and samples retain their own ranges."
   }
 }

@@ -138,6 +138,8 @@ async function model(t, overrides = {}, shared = {}) {
       confirmChange: () => true,
       validateGenerate: shared.validateGenerate,
       validateCandidate: shared.validateCandidate,
+      pageSize: shared.pageSize,
+      onPageSizeChange: shared.onPageSizeChange,
     }),
   )
   t.after(() => scope.stop())
@@ -149,6 +151,113 @@ function authorize(state) {
   state.namespaceIds.value = [1]
   state.authorizeTransfer.value = true
 }
+
+test('proposal page size reaches the API and total clamps in one step without losing the candidate', async (t) => {
+  const calls = []
+  const size = ref(50)
+  const { state } = await model(
+    t,
+    {
+      list: async (_ontology, page, _signal, pageSize) => {
+        calls.push({ page, pageSize })
+        return { items: [], total: 61 }
+      },
+    },
+    { pageSize: () => size.value },
+  )
+  await state.refreshList(99)
+  assert.deepEqual(calls.slice(-2), [
+    { page: 99, pageSize: 50 },
+    { page: 2, pageSize: 50 },
+  ])
+  assert.equal(state.page.value, 2)
+  assert.equal(state.listLoading.value, false)
+  size.value = 100
+  await state.refreshList(1)
+  assert.deepEqual(calls.at(-1), { page: 1, pageSize: 100 })
+})
+
+test('failed proposal capacity change preserves the successful result and recovers atomically', async (t) => {
+  const size = ref(20)
+  const pending = deferred()
+  const calls = []
+  let fail = true
+  const { state } = await model(
+    t,
+    {
+      list: async (_id, page, _signal, pageSize) => {
+        calls.push([page, pageSize])
+        if (pageSize === 50 && fail) return pending.promise
+        return { items: [proposal(`page-${page}-size-${pageSize}`)], total: 61 }
+      },
+    },
+    {
+      pageSize: () => size.value,
+      onPageSizeChange: (value) => {
+        size.value = value
+      },
+    },
+  )
+  await state.refreshList(2)
+  const request = state.refreshList(1, 50)
+  assert.equal(state.listLoading.value, true)
+  assert.equal(state.page.value, 2)
+  assert.equal(state.listPageSize.value, 20)
+  pending.reject({ code: 'KG.TEST_FAILURE' })
+  await request
+  assert.equal(state.page.value, 2)
+  assert.equal(state.listPageSize.value, 20)
+  assert.equal(size.value, 20)
+  assert.equal(state.total.value, 61)
+  assert.equal(state.proposals.value[0].id, 'page-2-size-20')
+  assert.equal(state.initialError.value, 'KG.TEST_FAILURE')
+  assert.equal(state.listLoading.value, false)
+  fail = false
+  await state.refreshList(1, 50)
+  assert.equal(state.page.value, 1)
+  assert.equal(state.listPageSize.value, 50)
+  assert.equal(size.value, 50)
+  assert.equal(state.proposals.value[0].id, 'page-1-size-50')
+  assert.equal(state.initialError.value, '')
+  await state.refreshList(2)
+  assert.deepEqual(calls.at(-1), [2, 50])
+})
+
+test('a stale proposal capacity response cannot replace a newer successful result or preference', async (t) => {
+  const pending = deferred()
+  const size = ref(20)
+  const { state } = await model(
+    t,
+    {
+      list: async (_id, page, _signal, pageSize) =>
+        pageSize === 50 ? pending.promise : { items: [proposal(`size-${pageSize}`)], total: 1 },
+    },
+    {
+      pageSize: () => size.value,
+      onPageSizeChange: (value) => {
+        size.value = value
+      },
+    },
+  )
+  const stale = state.refreshList(1, 50)
+  await state.refreshList(1, 100)
+  pending.resolve({ items: [proposal('stale')], total: 80 })
+  await stale
+  assert.equal(state.listPageSize.value, 100)
+  assert.equal(size.value, 100)
+  assert.equal(state.total.value, 1)
+  assert.equal(state.proposals.value[0].id, 'size-100')
+})
+
+test('successful list recovery does not hide an independent capabilities failure', async (t) => {
+  const { state } = await model(t, {
+    capabilities: async () => {
+      throw { code: 'KG.CAPABILITIES_FAILED' }
+    },
+  })
+  await state.refreshList(1, 50)
+  assert.equal(state.initialError.value, 'KG.CAPABILITIES_FAILED')
+})
 
 test('exit dirty covers raw text, materials, namespace choices and notes without a candidate', async (t) => {
   const { state } = await model(t)

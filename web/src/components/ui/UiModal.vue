@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AppIcon from '@/components/AppIcon.vue'
+import { usePageActive } from '@/composables/pageLifetime'
 
 import { Dialog, DialogTitle } from './primitives/dialog'
 import UiButton from './UiButton.vue'
@@ -34,6 +35,7 @@ const emit = defineEmits<{
   'after-leave': []
 }>()
 const { t } = useI18n()
+const pageActive = usePageActive()
 const id = `dialog-${useId()}`
 const busy = ref(false)
 const failed = ref(false)
@@ -64,7 +66,7 @@ watch(
   { flush: 'sync', immediate: true },
 )
 function dismiss() {
-  if (locked.value) return
+  if (locked.value || !pageActive.value) return
   emit('update:show', false)
   emit('close')
 }
@@ -87,7 +89,7 @@ function focus(event: Event) {
 function returnFocus(event: Event) {
   event.preventDefault()
   const target = props.restoreFocusTo || origin
-  if (!props.show && target?.isConnected) target.focus()
+  if (pageActive.value && !props.show && target?.isConnected) target.focus()
 }
 async function action(positive: boolean, event: MouseEvent) {
   if (locked.value) return
@@ -109,7 +111,7 @@ async function action(positive: boolean, event: MouseEvent) {
 }
 </script>
 <template>
-  <Dialog :open="show" @update:open="!$event && dismiss()">
+  <Dialog :open="show && pageActive" @update:open="!$event && dismiss()">
     <DialogPortal>
       <DialogOverlay class="ui-overlay" />
       <DialogContent

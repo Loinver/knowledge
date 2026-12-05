@@ -302,7 +302,11 @@ test('dictionary reset handler clears query, sort and page in one request and pr
   assert.equal(view.vm.page, 1)
   assert.equal(view.calls.length, 2)
   assert.deepEqual(view.calls.at(-1), { page: 1, page_size: 20, q: '', sort: 'name' })
-  assert.deepEqual(view.router.currentRoute.value.query, { sort: 'name', keep: '1' })
+  assert.deepEqual(view.router.currentRoute.value.query, {
+    sort: 'name',
+    keep: '1',
+    page_size: '20',
+  })
   await settleConfiguration()
   assert.equal(view.calls.length, 2)
 })
@@ -315,7 +319,11 @@ test('dictionary reset handler requests once for sort alone and never reloads un
   await settleConfiguration()
   assert.equal(view.calls.length, 2)
   assert.deepEqual(view.calls.at(-1), { page: 1, page_size: 20, q: '', sort: 'name' })
-  assert.deepEqual(view.router.currentRoute.value.query, { sort: 'name', keep: '1' })
+  assert.deepEqual(view.router.currentRoute.value.query, {
+    sort: 'name',
+    keep: '1',
+    page_size: '20',
+  })
 
   view.vm.resetSearch()
   await settleConfiguration()
@@ -325,7 +333,11 @@ test('dictionary reset handler requests once for sort alone and never reloads un
   await settleConfiguration()
   assert.equal(view.vm.search, '')
   assert.equal(view.calls.length, 2)
-  assert.deepEqual(view.router.currentRoute.value.query, { sort: 'name', keep: '1' })
+  assert.deepEqual(view.router.currentRoute.value.query, {
+    sort: 'name',
+    keep: '1',
+    page_size: '20',
+  })
 })
 
 test('dictionary clear and submit handlers retain the original sort and load once per action', async (t) => {
@@ -339,7 +351,11 @@ test('dictionary clear and submit handlers retain the original sort and load onc
   assert.equal(view.vm.page, 1)
   assert.equal(view.calls.length, 2)
   assert.deepEqual(view.calls.at(-1), { page: 1, page_size: 20, q: '', sort: '-id' })
-  assert.deepEqual(view.router.currentRoute.value.query, { sort: '-id', keep: '1' })
+  assert.deepEqual(view.router.currentRoute.value.query, {
+    sort: '-id',
+    keep: '1',
+    page_size: '20',
+  })
 
   view.vm.search = '  Next  '
   await settleConfiguration()
@@ -348,7 +364,12 @@ test('dictionary clear and submit handlers retain the original sort and load onc
   await settleConfiguration()
   assert.equal(view.calls.length, 3)
   assert.deepEqual(view.calls.at(-1), { page: 1, page_size: 20, q: 'Next', sort: '-id' })
-  assert.deepEqual(view.router.currentRoute.value.query, { q: 'Next', sort: '-id', keep: '1' })
+  assert.deepEqual(view.router.currentRoute.value.query, {
+    q: 'Next',
+    sort: '-id',
+    keep: '1',
+    page_size: '20',
+  })
   view.vm.doSearch()
   await settleConfiguration()
   assert.equal(view.calls.length, 4)

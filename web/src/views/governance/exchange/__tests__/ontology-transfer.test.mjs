@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { deferred, mount, settle } from '../../../../testing/view-harness.mjs'
+import {
+  deferred,
+  mount,
+  settle,
+} from '../../../semantic-assets/relation-types/__tests__/c1-view-harness.mjs'
 
 test('permission loss invalidates import authorization and stale apply cannot clear a newer operation', async (t) => {
   const requests = []
@@ -122,11 +126,17 @@ test('restore applies only the reviewed payload once and requires a new preview 
   await ctx.vm.apply()
   assert.deepEqual(calls, [{ format: 'turtle', content: 'reviewed RDF', preview_digest: 'digest' }])
   assert.equal(ctx.vm.applying, true)
-  request.reject({ code: 'KG.REVISION_CONFLICT' })
+  request.reject({
+    code: 'KG.REVISION_CONFLICT',
+    params: { resource: 'ExampleOntology', expected: 1, actual: 2 },
+  })
   await pending
   assert.equal(ctx.vm.preview, null)
   assert.equal(ctx.vm.restored, null)
-  assert.match(ctx.vm.error, /KG.REVISION_CONFLICT/)
+  assert.match(ctx.vm.error, /ExampleOntology/)
+  assert.match(ctx.vm.error, /1/)
+  assert.match(ctx.vm.error, /2/)
+  assert.doesNotMatch(ctx.vm.error, /KG.REVISION_CONFLICT|\{resource\}/)
   assert.equal(ctx.vm.applying, false)
   await ctx.vm.apply()
   assert.equal(calls.length, 1)
@@ -181,4 +191,117 @@ test('frozen detail requests stay bound to resource and ontology revision', asyn
   await late
   assert.equal(ctx.vm.resource, null)
   assert.equal(ctx.vm.contents.revision, 2)
+})
+
+test('exchange list and download failures preserve API interpolation values and unknown/network fallback', async (t) => {
+  let failure = {
+    code: 'KG.INVALID_NAME',
+    params: { name: 'ExampleOntology', reason: 'RAW_REASON' },
+  }
+  const ctx = await mount(
+    'views/governance/exchange/OntologyExchangePage.vue',
+    {
+      '@/api/ontology': {
+        ontologyApi: {
+          list: async () => {
+            throw failure
+          },
+          export: async () => {
+            throw failure
+          },
+        },
+      },
+    },
+    'load,download,error,ontologies,selectedId,revision,downloading,success',
+  )
+  t.after(ctx.stop)
+  assert.equal(ctx.vm.error, 'Invalid machine name: ExampleOntology')
+  ctx.vm.ontologies = [{ id: 1, name: 'ExampleOntology', current_revision: 2 }]
+  ctx.vm.selectedId = 1
+  for (const [cause, expected] of [
+    [failure, 'Invalid machine name: ExampleOntology'],
+    [
+      { code: 'KG.UNRECOGNIZED_TEST_CODE', params: { reason: 'RAW_REASON' } },
+      'Unknown error: KG.UNRECOGNIZED_TEST_CODE',
+    ],
+    [new Error('RAW_NETWORK_MESSAGE'), 'Network error, please retry later'],
+  ]) {
+    failure = cause
+    ctx.vm.error = ''
+    await ctx.vm.download()
+    assert.equal(ctx.vm.error, expected)
+    assert.equal(ctx.vm.downloading, false)
+    assert.equal(ctx.vm.success, false)
+    assert.doesNotMatch(ctx.vm.error, /RAW_REASON|RAW_NETWORK_MESSAGE|\{name\}/)
+  }
+})
+
+test('restore preview and apply show the same parameterized API explanation in the existing error state', async (t) => {
+  const failure = { code: 'KG.INVALID_NAME', params: { name: 'RestoredOntology' } }
+  const ctx = await mount(
+    'views/governance/exchange/components/OntologyRestore.vue',
+    {
+      '@/api/ontology-restore': {
+        ontologyRestoreApi: {
+          preview: async () => {
+            throw failure
+          },
+          apply: async () => {
+            throw failure
+          },
+        },
+      },
+    },
+    'content,preview,loading,error,applying,restored,inspect,apply',
+  )
+  t.after(ctx.stop)
+  ctx.vm.content = 'reviewed RDF'
+  await ctx.vm.inspect()
+  assert.equal(ctx.vm.error, 'Invalid machine name: RestoredOntology')
+  assert.equal(ctx.vm.loading, false)
+  ctx.vm.preview = { can_apply: true, preview_digest: 'reviewed-digest' }
+  await ctx.vm.apply()
+  assert.equal(ctx.vm.error, 'Invalid machine name: RestoredOntology')
+  assert.equal(ctx.vm.applying, false)
+  assert.equal(ctx.vm.preview, null)
+  assert.equal(ctx.vm.restored, null)
+  assert.equal(ctx.vm.content, 'reviewed RDF')
+})
+
+test('history list, resource and rule failures translate params without raw backend feedback', async (t) => {
+  const failure = {
+    code: 'KG.INVALID_NAME',
+    params: { name: 'FrozenResource' },
+    message: 'RAW_BACKEND_MESSAGE',
+  }
+  const fail = async () => {
+    throw failure
+  }
+  const ctx = await mount(
+    'views/governance/exchange/components/OntologyHistory.vue',
+    {
+      '@/api/ontology-history': {
+        ontologyHistoryApi: { contents: fail, resource: fail, rule: fail },
+      },
+    },
+    'error,loading,detailLoading,contents,resource,rule,open',
+    '/',
+    (source) =>
+      source.replace(
+        'defineProps<{ ontologyId: number; revision: number }>()',
+        'ref({ ontologyId: 1, revision: 2 }).value',
+      ),
+  )
+  t.after(ctx.stop)
+  assert.equal(ctx.vm.error, 'Invalid machine name: FrozenResource')
+  assert.equal(ctx.vm.loading, false)
+  assert.equal(ctx.vm.contents, null)
+  for (const kind of ['resource', 'rule']) {
+    await ctx.vm.open(kind, 3)
+    assert.equal(ctx.vm.error, 'Invalid machine name: FrozenResource')
+    assert.equal(ctx.vm.detailLoading, false)
+    assert.equal(ctx.vm.resource, null)
+    assert.equal(ctx.vm.rule, null)
+    assert.doesNotMatch(ctx.vm.error, /RAW_BACKEND_MESSAGE|\{name\}/)
+  }
 })

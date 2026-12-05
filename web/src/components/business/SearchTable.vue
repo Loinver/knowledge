@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends object">
-import { computed, useSlots } from 'vue'
+import { computed, getCurrentInstance, useSlots } from 'vue'
 
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 
@@ -11,6 +11,7 @@ import type {
   TableFilters,
   TableSort,
 } from '../ui/tableTypes'
+import { hasRowClickListener } from '../ui/tableTypes'
 import SearchPanel from './SearchPanel.vue'
 import TableToolbar from './TableToolbar.vue'
 
@@ -24,7 +25,7 @@ const props = withDefaults(
       searchPlaceholder?: string
     }
   >(),
-  { pagination: undefined, initialized: true, searchable: true },
+  { pagination: undefined, initialized: true, searchable: true, rowInteractive: undefined },
 )
 const emit = defineEmits<{
   'update:query': [value: string]
@@ -41,6 +42,14 @@ const emit = defineEmits<{
   rowClick: [row: T, index: number, event: MouseEvent | KeyboardEvent]
 }>()
 const slots = useSlots()
+const instance = getCurrentInstance()
+// vnode listeners are not reactive; read them during render instead of caching in a computed.
+function rowIsInteractive() {
+  return props.rowInteractive ?? hasRowClickListener(instance?.vnode.props)
+}
+const hasPagination = computed(
+  () => (props.mode ?? 'none') !== 'none' && props.pagination !== false,
+)
 defineSlots<SearchTableSlots<T>>()
 const forwarded = computed(
   () => Object.keys(slots).filter((name) => name.startsWith('cell-')) as `cell-${string}`[],
@@ -119,6 +128,7 @@ function clicked(row: T, index: number, event: MouseEvent | KeyboardEvent) {
     </slot>
     <UiDataTable
       v-bind="tableProps"
+      :row-interactive="rowIsInteractive()"
       @update:page="emit('update:page', $event)"
       @update:page-size="emit('update:pageSize', $event)"
       @update:sort="emit('update:sort', $event)"
@@ -131,14 +141,14 @@ function clicked(row: T, index: number, event: MouseEvent | KeyboardEvent) {
         <slot v-if="$slots.toolbar" name="toolbar" v-bind="context" />
         <TableToolbar
           v-else-if="
-            context.total !== undefined ||
+            (!hasPagination && context.total !== undefined) ||
             context.selection.length ||
             loading ||
             label ||
             $slots['toolbar-actions'] ||
             $slots['toolbar-filters']
           "
-          :total="context.total"
+          :total="hasPagination ? undefined : context.total"
           :selection="context.selection"
           :loading="loading"
           :label="label"

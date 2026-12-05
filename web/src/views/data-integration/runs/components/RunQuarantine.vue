@@ -9,12 +9,15 @@ import type { DataTableColumns } from '@/components/ui'
 import { UiAlert, UiButton } from '@/components/ui'
 import { useApiError } from '@/composables/useApiError'
 import { useAsyncData } from '@/composables/useAsyncData'
+import { useListPageSize } from '@/composables/useListPageSize'
 
 const props = defineProps<{ runId: number }>()
 const { t, locale } = useI18n()
 const { toMessage } = useApiError()
 const exportError = ref('')
 const page = ref(1)
+const { pageSize, pageSizes } = useListPageSize('run-quarantine')
+watch(pageSize, () => (page.value = 1), { flush: 'sync' })
 watch(
   () => props.runId,
   () => {
@@ -70,12 +73,13 @@ function download() {
     <UiAlert v-if="exportError" type="error" role="alert">{{ exportError }}</UiAlert>
     <SearchTable
       v-model:page="page"
+      v-model:page-size="pageSize"
       :rows="data ?? []"
       :columns="columns"
       row-key="id"
       mode="local"
       :searchable="false"
-      :page-size="20"
+      :pagination="{ showSizePicker: true, pageSizes }"
       :loading="loading"
       :error="error"
       :label="t('extractionUi.counts.quarantine_count')"

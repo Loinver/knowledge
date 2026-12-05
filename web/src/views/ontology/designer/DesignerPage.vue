@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { FocusScope } from 'reka-ui'
 import type { ComponentPublicInstance } from 'vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LocationQuery } from 'vue-router'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
@@ -38,6 +38,7 @@ import {
 } from '@/components/ui'
 import type { FormInst, FormRules } from '@/components/ui/formTypes'
 import { registerDraft } from '@/composables/draftRegistry'
+import { pageLifetimeKey } from '@/composables/pageLifetime'
 import { useApiError } from '@/composables/useApiError'
 import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
 import { useAuthStore } from '@/stores/auth'
@@ -1732,8 +1733,10 @@ function beforeUnload(event: BeforeUnloadEvent) {
   event.preventDefault()
   event.returnValue = ''
 }
+const pageLifetime = inject(pageLifetimeKey, null)
 onBeforeRouteLeave(async () => {
   if (draftBusy()) return false
+  if (pageLifetime?.approved()) return true
   return confirmDiscard()
 })
 const draftSession = hasSession() ? getSessionGeneration() : undefined
@@ -1779,6 +1782,8 @@ function objectSwitchBusy() {
   )
 }
 const unregisterDraft = registerDraft({
+  owner: pageLifetime?.owner,
+  version: draftFingerprint,
   dirty: hasUnsavedDraft,
   busy: draftBusy,
   confirm: () => typeof window !== 'undefined' && window.confirm(t('ui.unsaved')),

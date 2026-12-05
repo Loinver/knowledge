@@ -34,6 +34,8 @@ type Options = {
   confirmChange?: () => boolean
   validateGenerate?: () => Promise<void>
   validateCandidate?: () => Promise<void>
+  pageSize?: () => number
+  onPageSizeChange?: (size: number) => void
 }
 // Only receipt identity and the confirmed apply request survive close/reopen, never source text.
 const pendingReceipts = new Map<string, PendingApplication>()
@@ -79,6 +81,8 @@ export function useAiModeling(context: () => Context, options: Options) {
   const proposals = ref<ModelingProposal[]>([])
   const total = ref(0)
   const page = ref(1)
+  const listPageSize = ref(options.pageSize?.() ?? 20)
+  const listLoading = ref(false)
   const validatingForm = ref(false)
   const selected = ref<ModelingProposal | null>(null)
   const candidateJson = ref('')
@@ -87,7 +91,9 @@ export function useAiModeling(context: () => Context, options: Options) {
   const confirmedDigest = ref('')
   const error = ref('')
   const notice = ref('')
-  const initialError = ref('')
+  const setupError = ref('')
+  const listError = ref('')
+  const initialError = computed(() => setupError.value || listError.value)
   const initializing = ref(false)
   const busy = ref<string | null>(null)
   const pendingApplication = ref<PendingApplication | null>(null)
@@ -273,19 +279,36 @@ export function useAiModeling(context: () => Context, options: Options) {
     }
   }
 
-  async function refreshList(nextPage = page.value) {
+  async function refreshList(
+    nextPage = page.value,
+    pageSize = options.pageSize?.() ?? listPageSize.value,
+  ) {
     if (!alive.value) return
     const generation = ++listGeneration
     const active = session
+    listLoading.value = true
     try {
-      const result = await options.api.list(context().ontologyId, nextPage, readController?.signal)
+      const result = await options.api.list(
+        context().ontologyId,
+        nextPage,
+        readController?.signal,
+        pageSize,
+      )
       if (!alive.value || active !== session || generation !== listGeneration) return
+      const last = Math.max(1, Math.ceil(result.total / pageSize))
+      if (nextPage > last) return await refreshList(last, pageSize)
       proposals.value = result.items
       total.value = result.total
       page.value = nextPage
+      listPageSize.value = pageSize
+      options.onPageSizeChange?.(pageSize)
+      listError.value = ''
     } catch (cause) {
       if (alive.value && active === session && generation === listGeneration)
-        initialError.value = options.toMessage(cause)
+        listError.value = options.toMessage(cause)
+    } finally {
+      if (alive.value && active === session && generation === listGeneration)
+        listLoading.value = false
     }
   }
   async function initialize() {
@@ -295,7 +318,8 @@ export function useAiModeling(context: () => Context, options: Options) {
     const controller = new AbortController()
     readController = controller
     initializing.value = true
-    initialError.value = ''
+    setupError.value = ''
+    listError.value = ''
     const results = await Promise.allSettled([
       options.api.capabilities(controller.signal),
       options.namespacesApi.list(controller.signal),
@@ -303,9 +327,9 @@ export function useAiModeling(context: () => Context, options: Options) {
     ])
     if (!alive.value || active !== session || controller.signal.aborted) return
     if (results[0].status === 'fulfilled') capabilities.value = results[0].value
-    else initialError.value = options.toMessage(results[0].reason)
+    else setupError.value = options.toMessage(results[0].reason)
     if (results[1].status === 'fulfilled') namespaces.value = results[1].value
-    else initialError.value = options.toMessage(results[1].reason)
+    else setupError.value = options.toMessage(results[1].reason)
     initializing.value = false
   }
 
@@ -597,6 +621,8 @@ export function useAiModeling(context: () => Context, options: Options) {
       savedGeneration.value = generationSnapshot()
       proposals.value = []
       total.value = 0
+      page.value = 1
+      listPageSize.value = options.pageSize?.() ?? 20
       selected.value = null
       candidateJson.value = ''
       editNote.value = ''
@@ -630,6 +656,8 @@ export function useAiModeling(context: () => Context, options: Options) {
     proposals,
     total,
     page,
+    listPageSize,
+    listLoading,
     selected,
     candidateJson,
     editNote,

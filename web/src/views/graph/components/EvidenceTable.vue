@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import type { EvidenceItem } from '@/api/graph'
 import { SearchTable, UiButton, UiTag } from '@/components/ui'
 import type { DataTableColumns } from '@/components/ui/tableTypes'
+import { useListPageSize } from '@/composables/useListPageSize'
 
 const props = defineProps<{
   items: EvidenceItem[]
@@ -12,7 +13,17 @@ const props = defineProps<{
   selectedId?: number
 }>()
 const page = ref(1)
-const pageSize = ref(20)
+const { pageSize, pageSizes } = useListPageSize('graph-evidence', undefined, {
+  sizes: [20, 50, 100],
+  defaultSize: 20,
+})
+watch(
+  pageSize,
+  () => {
+    page.value = 1
+  },
+  { flush: 'sync' },
+)
 watch(
   () => props.items,
   () => {
@@ -85,7 +96,7 @@ const columns = computed<DataTableColumns<EvidenceItem>>(() => [
     v-model:page-size="pageSize"
     :searchable="false"
     mode="local"
-    :pagination="{ pageSizes: [20, 50, 100], showSizePicker: true }"
+    :pagination="{ pageSizes, showSizePicker: true }"
     :label="t('page.graphEvidence')"
     :columns="columns"
     :rows="items"

@@ -16,12 +16,14 @@ import {
   UiDivider,
   UiEmpty,
   UiInput,
+  UiPagination,
   UiSelect,
   UiSpace,
   UiTag,
 } from '@/components/ui'
 import type { FormInst, FormRules } from '@/components/ui/formTypes'
 import { useApiError } from '@/composables/useApiError'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { useAuthStore } from '@/stores/auth'
 
 import { parseCandidateEditor, pretty, useAiModeling } from './useAiModeling'
@@ -31,6 +33,7 @@ const emit = defineEmits<{ applied: [application: ModelingApplication] }>()
 const { t, locale } = useI18n()
 const { toMessage } = useApiError()
 const auth = useAuthStore()
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize('modeling-proposals')
 const generationForm = ref<FormInst | null>(null)
 const candidateForm = ref<FormInst | null>(null)
 let storage: Storage | null = null
@@ -49,6 +52,8 @@ const {
   proposals,
   total,
   page,
+  listPageSize,
+  listLoading,
   selected,
   candidateJson,
   editNote,
@@ -85,6 +90,8 @@ const {
   dispose,
 } = useAiModeling(() => props, {
   api: ontologyModelingApi,
+  pageSize: () => pageSize.value,
+  onPageSizeChange: (size) => (pageSize.value = size),
   namespacesApi,
   t,
   toMessage,
@@ -101,6 +108,9 @@ const {
   onApplied: (receipt) => emit('applied', receipt),
 })
 onBeforeUnmount(dispose)
+function changePageSize(value: number) {
+  void refreshList(1, resolvePageSize(value))
+}
 const draftBusy = computed(() => !!busy.value || validatingForm.value)
 defineExpose({ dirty: localDirty, busy: draftBusy, draftSnapshot })
 const namespaceOptions = computed(() =>
@@ -263,7 +273,7 @@ const candidateRules = computed<FormRules>(() => ({
       :disabled="!!busy || !!pendingApplication"
       @submit="generate"
     >
-      <FormField path="namespaceIds" :label="t('common.namespace')">
+      <FormField path="namespaceIds" :label="t('common.namespace')" reserve-feedback>
         <UiSelect
           v-model:value="namespaceIds"
           :options="namespaceOptions"
@@ -272,7 +282,7 @@ const candidateRules = computed<FormRules>(() => ({
           filterable
         />
       </FormField>
-      <FormField path="text" :label="t('modeling.requirements')">
+      <FormField path="text" :label="t('modeling.requirements')" reserve-feedback>
         <UiInput
           v-model:value="text"
           type="textarea"
@@ -348,17 +358,19 @@ const candidateRules = computed<FormRules>(() => ({
     <UiDivider />
     <h3>{{ t('modeling.proposals') }}</h3>
     <UiSpace
-      ><UiButton :disabled="!!busy || initializing" @click="refreshList()">{{
+      ><UiButton :disabled="!!busy || initializing || listLoading" @click="refreshList()">{{
         t('graph.refresh')
       }}</UiButton>
-      <UiButton :disabled="page <= 1 || !!busy" @click="refreshList(page - 1)">{{
-        t('modeling.previous')
-      }}</UiButton>
-      <span>{{ t('modeling.page', { page, total }) }}</span>
-      <UiButton :disabled="page * 20 >= total || !!busy" @click="refreshList(page + 1)">{{
-        t('modeling.next')
-      }}</UiButton></UiSpace
-    >
+      <UiPagination
+        :page="page"
+        :page-size="listPageSize"
+        :page-sizes="pageSizes"
+        :total="total"
+        :disabled="!!busy || initializing || listLoading"
+        show-size-picker
+        @update:page="refreshList"
+        @update:page-size="changePageSize"
+    /></UiSpace>
     <UiEmpty v-if="!proposals.length" :description="t('modeling.noProposals')" />
     <UiSpace vertical>
       <UiButton
@@ -469,14 +481,14 @@ const candidateRules = computed<FormRules>(() => ({
         :disabled="!editable && !validatingForm"
         @submit="saveCandidate"
       >
-        <FormField path="candidateJson" :label="t('modeling.jsonEditor')"
+        <FormField path="candidateJson" :label="t('modeling.jsonEditor')" reserve-feedback
           ><UiInput
             v-model:value="candidateJson"
             type="textarea"
             class="json-editor"
             :autosize="{ minRows: 12, maxRows: 30 }"
         /></FormField>
-        <FormField path="editNote" :label="t('modeling.editNote')"
+        <FormField path="editNote" :label="t('modeling.editNote')" reserve-feedback
           ><UiInput v-model:value="editNote" :maxlength="1000"
         /></FormField>
       </FormContainer>

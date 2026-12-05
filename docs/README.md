@@ -10,19 +10,22 @@
 
 草稿保护、冲突恢复、对象返回路径和结果归属的当前修复范围见[2026-12-03 交互审查修复记录](development/usability-recovery-2026-12-03.md)。
 
-| 读者与任务   | 阅读路径                                                                                                                                | 资料范围                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| 产品评估     | [项目介绍与能力边界](../README.md)                                                                                                      | 现有能力摘要与采用边界                       |
-| 安装与运维   | [部署](operations/deployment.md) → [配置](operations/configuration.md) → [故障排查](operations/troubleshooting.md)                      | 账号初始化、环境、迁移、备份与运行限制       |
-| 样例数据     | [样例源库](../samples/README.md)                                                                                                        | 数据结构、只读要求与安全重建                 |
-| 开发与维护   | [架构](development/architecture.md) → [贡献指南](../CONTRIBUTING.md) → [文档同步规范](../.agents/conventions/documentation.md)          | 代码边界、契约与验证入口                     |
-| 本体语义评估 | [GB/T 48000.3 映射](development/ontology-standard-mapping.md) → [本体工作稿校验与 AI 候选协议](adr/0005-ontology-modeling-proposals.md) | 已记录的标准映射与设计决策                   |
-| 界面维护     | [正式前端界面设计](development/frontend-design.md) → [设计令牌](../web/src/styles/tokens.css) → [组件源码](../web/src/components/ui/)   | 蓝色主题、紧凑布局、导航与验证入口           |
-| 闭环修复验收 | [2026-11-29 功能闭环修复记录](development/functional-closure-fixes-2026-11-29.md)                                                       | 已确认问题、行为变化、验证与环境边界         |
-| CI 失败排查  | [2026-11-29 CI 检查修复记录](development/ci-check-fixes-2026-11-29.md)                                                                  | 失败基线、根因、修复与本地及远端验证边界     |
-| 原型评审     | [高保真交互原型](development/knowledge-prototype.md) → [独立运行入口](../web/prototypes/atlas-studio/README.md)                         | 本地模拟页面、设计系统、操作流程与验收范围   |
-| 历史决策     | [ADR 目录](adr/)                                                                                                                        | 后端选型、账户、审计、冻结恢复及本体候选协议 |
-| 抽取任务恢复 | [有限租约与发布归属](adr/0006-extraction-task-ownership.md)                                                                             | 任务截止、崩溃恢复、迁移兼容及部署验证边界   |
+分页、pageSize、表格、表单及详情链路的实施状态见[2026-12-05 前端细节审查与优化记录](development/frontend-detail-audit-2026-12-05.md)及[分页调用台账](development/frontend-pagination-inventory-2026-12-05.md)。记录保留首次审查证据，并分别列出已实施调整、实际验证范围与待验证事项。
+
+| 读者与任务   | 阅读路径                                                                                                                                | 资料范围                                       |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| 产品评估     | [项目介绍与能力边界](../README.md)                                                                                                      | 现有能力摘要与采用边界                         |
+| 安装与运维   | [部署](operations/deployment.md) → [配置](operations/configuration.md) → [故障排查](operations/troubleshooting.md)                      | 账号初始化、环境、迁移、备份与运行限制         |
+| 样例数据     | [样例源库](../samples/README.md)                                                                                                        | 数据结构、只读要求与安全重建                   |
+| 开发与维护   | [架构](development/architecture.md) → [贡献指南](../CONTRIBUTING.md) → [文档同步规范](../.agents/conventions/documentation.md)          | 代码边界、契约与验证入口                       |
+| 本体语义评估 | [GB/T 48000.3 映射](development/ontology-standard-mapping.md) → [本体工作稿校验与 AI 候选协议](adr/0005-ontology-modeling-proposals.md) | 已记录的标准映射与设计决策                     |
+| 界面维护     | [正式前端界面设计](development/frontend-design.md) → [设计令牌](../web/src/styles/tokens.css) → [组件源码](../web/src/components/ui/)   | 蓝色主题、紧凑布局、导航与验证入口             |
+| 工作区设置   | [多标签、状态保留与界面偏好](development/workspace-tabs.md)                                                                             | 工作页面切换、草稿保护、列表返回、个人显示设置 |
+| 闭环修复验收 | [2026-11-29 功能闭环修复记录](development/functional-closure-fixes-2026-11-29.md)                                                       | 已确认问题、行为变化、验证与环境边界           |
+| CI 失败排查  | [2026-11-29 CI 检查修复记录](development/ci-check-fixes-2026-11-29.md)                                                                  | 失败基线、根因、修复与本地及远端验证边界       |
+| 原型评审     | [高保真交互原型](development/knowledge-prototype.md) → [独立运行入口](../web/prototypes/atlas-studio/README.md)                         | 本地模拟页面、设计系统、操作流程与验收范围     |
+| 历史决策     | [ADR 目录](adr/)                                                                                                                        | 后端选型、账户、审计、冻结恢复及本体候选协议   |
+| 抽取任务恢复 | [有限租约与发布归属](adr/0006-extraction-task-ownership.md)                                                                             | 任务截止、崩溃恢复、迁移兼容及部署验证边界     |
 
 当前仓库没有覆盖正式产品的独立台账或完整用户操作指南；闭环修复记录只覆盖该次已确认问题。正式前端界面设计说明覆盖界面落地，原型指南覆盖独立模拟原型。上述入口只指向现存资料；源码和历史 ADR 不等同于完整用户指南或当前验收证据。
 

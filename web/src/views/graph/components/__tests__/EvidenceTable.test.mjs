@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { createPinia } from 'pinia'
 import { createRenderer, h, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
@@ -35,6 +36,7 @@ test('evidence labels are presentation only: tooltip and every chain event prese
       }),
   })
   app.use(createI18n({ legacy: false, locale: 'en-US', missingWarn: false, fallbackWarn: false }))
+  app.use(createPinia())
   app.mount({})
   t.after(() => {
     app.unmount()

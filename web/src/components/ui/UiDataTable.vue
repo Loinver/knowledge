@@ -1,6 +1,18 @@
 <script setup lang="ts" generic="T extends object">
 import { type ColumnDef, FlexRender, tableFeatures, useTable } from '@tanstack/vue-table'
-import { computed, type CSSProperties, watch } from 'vue'
+import {
+  computed,
+  type CSSProperties,
+  getCurrentInstance,
+  nextTick,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  onUpdated,
+  ref,
+  watch,
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './primitives/table'
@@ -13,12 +25,20 @@ import type {
   TableFilters,
   TableSort,
 } from './tableTypes'
-import { boundedPage, columnId, fieldValue, localRows, positiveInteger } from './tableTypes'
+import {
+  boundedPage,
+  columnId,
+  fieldValue,
+  hasRowClickListener,
+  localRows,
+  positiveInteger,
+} from './tableTypes'
 import UiPagination from './UiPagination.vue'
 
 const props = withDefaults(defineProps<DataTableProps<T>>(), {
   pagination: undefined,
   initialized: true,
+  rowInteractive: undefined,
 })
 defineSlots<DataTableSlots<T>>()
 const emit = defineEmits<{
@@ -52,7 +72,7 @@ const resultUnavailable = computed(
 )
 const displayedCount = computed(() => (resultUnavailable.value ? undefined : count.value))
 const page = computed(() =>
-  mode.value === 'local'
+  mode.value === 'local' && !resultUnavailable.value
     ? boundedPage(requestedPage.value, collection.value.length, effectivePageSize.value)
     : requestedPage.value,
 )
@@ -68,6 +88,128 @@ const selected = computed(() => props.selection ?? [])
 const selectableColumn = computed(() => props.columns.find((column) => column.type === 'selection'))
 const hasPagination = computed(() => mode.value !== 'none' && props.pagination !== false)
 const locked = computed(() => !!props.disabled || !!props.loading)
+const instance = getCurrentInstance()
+function rowIsInteractive() {
+  return props.rowInteractive ?? hasRowClickListener(instance?.vnode.props)
+}
+const root = ref<HTMLElement>()
+const footer = ref<HTMLElement>()
+const automaticHeight = ref(600)
+const bodyMaxHeight = computed(() =>
+  cssLength(props.maxHeight ?? (hasPagination.value ? automaticHeight.value : 600)),
+)
+function scrollContainer() {
+  return root.value?.querySelector?.<HTMLElement>('[data-slot="table-container"]')
+}
+function scrollToTop() {
+  const container = scrollContainer()
+  if (container) container.scrollTop = 0
+}
+function measureHeight() {
+  const container = scrollContainer()
+  if (!container || !hasPagination.value || props.maxHeight !== undefined) return
+  const rect = container.getBoundingClientRect()
+  if (!rect.width) return // Hidden cached tabs are measured when they become visible.
+  const viewport = window.visualViewport
+  let bottom = Math.min(
+    window.innerHeight,
+    viewport ? viewport.height + viewport.offsetTop : Infinity,
+  )
+  let spacing = 0
+  for (let element = root.value; element; element = element.parentElement ?? undefined) {
+    const style = window.getComputedStyle(element)
+    spacing += (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.marginBottom) || 0)
+    if (/(auto|scroll|hidden|clip)/.test(style.overflowY)) {
+      bottom = Math.min(bottom, element.getBoundingClientRect().bottom)
+      break
+    }
+  }
+  const footerHeight = footer.value?.getBoundingClientRect().height ?? 0
+  automaticHeight.value = Math.max(240, Math.floor(bottom - rect.top - footerHeight - spacing - 2))
+}
+let frame: number | undefined
+let resizeObserver: ResizeObserver | undefined
+let layoutObserver: MutationObserver | undefined
+let mounted = false
+let active = true
+let subscribed = false
+function scheduleMeasure() {
+  if (!active || !subscribed || frame !== undefined) return
+  frame = window.requestAnimationFrame(() => {
+    frame = undefined
+    measureHeight()
+  })
+}
+function subscribeLayout() {
+  if (
+    !mounted ||
+    !active ||
+    subscribed ||
+    !hasPagination.value ||
+    props.maxHeight !== undefined ||
+    typeof window === 'undefined' ||
+    !scrollContainer()
+  )
+    return
+  subscribed = true
+  window.addEventListener('resize', scheduleMeasure)
+  window.visualViewport?.addEventListener('resize', scheduleMeasure)
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(scheduleMeasure)
+    for (let element = root.value; element; element = element.parentElement ?? undefined)
+      resizeObserver.observe(element)
+  }
+  const layout = root.value?.closest('main') ?? root.value?.parentElement
+  if (layout && typeof MutationObserver !== 'undefined') {
+    layoutObserver = new MutationObserver(scheduleMeasure)
+    layoutObserver.observe(layout, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['class', 'style', 'hidden'],
+    })
+  }
+  scheduleMeasure()
+}
+function unsubscribeLayout() {
+  subscribed = false
+  resizeObserver?.disconnect()
+  layoutObserver?.disconnect()
+  resizeObserver = undefined
+  layoutObserver = undefined
+  if (typeof window === 'undefined') return
+  window.removeEventListener('resize', scheduleMeasure)
+  window.visualViewport?.removeEventListener('resize', scheduleMeasure)
+  if (frame !== undefined) window.cancelAnimationFrame(frame)
+  frame = undefined
+}
+onMounted(() => {
+  mounted = true
+  subscribeLayout()
+})
+onActivated(() => {
+  active = true
+  subscribeLayout()
+})
+onDeactivated(() => {
+  active = false
+  unsubscribeLayout()
+})
+onUpdated(scheduleMeasure)
+onBeforeUnmount(() => {
+  mounted = false
+  active = false
+  unsubscribeLayout()
+})
+watch(
+  () => [hasPagination.value, props.maxHeight],
+  () => {
+    unsubscribeLayout()
+    subscribeLayout()
+  },
+  { flush: 'post' },
+)
+watch(() => [page.value, effectivePageSize.value], scrollToTop, { flush: 'post' })
 const tableMinimum = computed(
   () =>
     props.scrollX ??
@@ -218,13 +360,14 @@ function filterBy(current: DataTableColumn<T>, event: Event) {
 function cssLength(value: number | string | undefined): string | undefined {
   return typeof value === 'number' ? `${value}px` : value
 }
-function cellStyle(current: DataTableColumn<T>): CSSProperties {
+function cellStyle(current: DataTableColumn<T>, header = false): CSSProperties {
   const style: CSSProperties = {
     width: cssLength(current.width ?? (current.fixed ? (current.minWidth ?? 160) : undefined)),
     minWidth: cssLength(current.minWidth),
     maxWidth: cssLength(current.maxWidth),
     textAlign: current.align,
   }
+  if (header) Object.assign(style, { position: 'sticky', top: 0, zIndex: 2 })
   if (current.fixed) {
     const index = props.columns.indexOf(current)
     const adjacent =
@@ -235,42 +378,69 @@ function cellStyle(current: DataTableColumn<T>): CSSProperties {
     Object.assign(style, {
       position: 'sticky',
       [current.fixed]: widths.length ? `calc(${widths.join(' + ')})` : '0px',
-      zIndex: 1,
+      zIndex: header ? 3 : 1,
       boxShadow: `${current.fixed === 'right' ? 'calc(-1 * var(--border-width))' : 'var(--border-width)'} 0 0 var(--border-default)`,
     })
   }
   return style
 }
 function changePage(value: number) {
-  if (locked.value) return
+  if (locked.value || resultUnavailable.value) return
+  scrollToTop()
   emit('update:page', value)
   config.value.onChange?.(value)
   config.value.onUpdatePage?.(value)
 }
-function changeSize(value: number) {
+let sizeChangePending = false
+async function changeSize(value: number) {
   if (locked.value) return
-  emit('update:pageSize', value)
-  config.value.onUpdatePageSize?.(value)
+  const previousPage = requestedPage.value
+  sizeChangePending = true
+  scrollToTop()
+  try {
+    emit('update:pageSize', value)
+    config.value.onUpdatePageSize?.(value)
+    // UiPagination owns the reset after parent updates; suppress an intermediate local clamp.
+    await nextTick()
+    await nextTick()
+    // A local display may already clamp to 1 while its controlled owner still requests the old page.
+    if (previousPage > 1 && requestedPage.value > 1 && mode.value === 'local' && page.value === 1)
+      changePage(1)
+  } finally {
+    sizeChangePending = false
+  }
 }
 watch(
   () => [page.value, requestedPage.value, locked.value] as const,
   ([value]) => {
-    if (mode.value === 'local' && value !== requestedPage.value) changePage(value)
+    if (
+      !sizeChangePending &&
+      !resultUnavailable.value &&
+      mode.value === 'local' &&
+      value !== requestedPage.value
+    )
+      changePage(value)
   },
   { immediate: true },
 )
 function interactive(event: MouseEvent | KeyboardEvent) {
   return (event.target as HTMLElement | null)?.closest?.(
-    'button,a,input,select,textarea,[role="button"],[role="checkbox"]',
+    'button,a,input,select,textarea,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="checkbox"],[role="link"],[role="switch"],[role="textbox"],[role="combobox"]',
   )
 }
 function activate(row: T, index: number, event: MouseEvent | KeyboardEvent) {
-  if (props.disabled || interactive(event)) return
+  if (props.disabled || !rowIsInteractive() || interactive(event)) return
   emit('rowClick', row, index, event)
 }
 function keyboard(row: T, index: number, event: KeyboardEvent) {
   if (event.key !== 'Enter' && event.key !== ' ') return
-  if (interactive(event) || props.disabled) return
+  if (
+    !rowIsInteractive() ||
+    interactive(event) ||
+    props.disabled ||
+    (event.currentTarget && event.target !== event.currentTarget)
+  )
+    return
   event.preventDefault()
   activate(row, index, event)
 }
@@ -278,6 +448,7 @@ function keyboard(row: T, index: number, event: KeyboardEvent) {
 
 <template>
   <section
+    ref="root"
     class="ui-data-table min-w-0 [&_[data-slot=table-container]:focus-visible]:outline-2 [&_[data-slot=table-container]:focus-visible]:outline-ring"
     :aria-busy="loading"
   >
@@ -307,7 +478,7 @@ function keyboard(row: T, index: number, event: KeyboardEvent) {
       class="table-fixed min-w-[var(--ui-table-min-width)]"
       :style="{
         '--ui-table-min-width': cssLength(tableMinimum),
-        maxHeight: cssLength(maxHeight ?? 600),
+        maxHeight: bodyMaxHeight,
         overflow: 'auto',
       }"
       role="region"
@@ -328,7 +499,7 @@ function keyboard(row: T, index: number, event: KeyboardEvent) {
             :key="header.id"
             class="ui-data-table-th bg-muted"
             :class="column(header.column.id).titleClassName"
-            :style="cellStyle(column(header.column.id))"
+            :style="cellStyle(column(header.column.id), true)"
             :aria-sort="ariaSort(column(header.column.id))"
           >
             <input
@@ -418,7 +589,7 @@ function keyboard(row: T, index: number, event: KeyboardEvent) {
           v-bind="rowProps?.(row.original, index)"
           :data-row-key="String(keyOf(row.original))"
           :data-state="selected.includes(keyOf(row.original)) ? 'selected' : undefined"
-          :tabindex="disabled ? undefined : 0"
+          :tabindex="!disabled && rowIsInteractive() ? 0 : undefined"
           class="focus-visible:outline-2 focus-visible:outline-ring"
           @click="activate(row.original, index, $event)"
           @keydown="keyboard(row.original, index, $event)"
@@ -502,19 +673,21 @@ function keyboard(row: T, index: number, event: KeyboardEvent) {
         </TableRow>
       </TableBody>
     </Table>
-    <UiPagination
-      v-if="hasPagination"
-      :page="page"
-      :page-size="effectivePageSize"
-      :total="displayedCount"
-      :page-count="resultUnavailable ? undefined : config.pageCount"
-      :disabled="locked || resultUnavailable || config.disabled"
-      :show-size-picker="config.showSizePicker"
-      :page-sizes="config.pageSizes"
-      @update:page="changePage"
-      @update:page-size="changeSize"
-    />
-    <slot name="footer" :rows="displayed" :total="displayedCount" :page="page" />
+    <div ref="footer" class="ui-data-table-footer">
+      <UiPagination
+        v-if="hasPagination"
+        :page="page"
+        :page-size="effectivePageSize"
+        :total="displayedCount"
+        :page-count="resultUnavailable ? undefined : config.pageCount"
+        :disabled="locked || resultUnavailable || config.disabled"
+        :show-size-picker="config.showSizePicker"
+        :page-sizes="config.pageSizes"
+        @update:page="changePage"
+        @update:page-size="changeSize"
+      />
+      <slot name="footer" :rows="displayed" :total="displayedCount" :page="page" />
+    </div>
   </section>
 </template>
 
@@ -559,7 +732,7 @@ function keyboard(row: T, index: number, event: KeyboardEvent) {
 .ui-data-table :deep(.ui-data-table-td:last-child) {
   padding-inline-end: var(--space-4);
 }
-.ui-data-table > :deep(.ui-pagination),
+.ui-data-table-footer > :deep(.ui-pagination),
 .ui-data-table > [role='status'],
 .ui-data-table > [role='alert'] {
   padding-inline: var(--space-4);

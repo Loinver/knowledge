@@ -6,12 +6,14 @@ import type { RestoreInput, RestorePreview, RestoreResult } from '@/api/ontology
 import { ontologyRestoreApi } from '@/api/ontology-restore'
 import FormActions from '@/components/business/FormActions.vue'
 import { FormField, UiAlert, UiButton, UiCard, UiEmpty, UiInput, UiSelect } from '@/components/ui'
+import { useApiError } from '@/composables/useApiError'
 import { useAssetAccess } from '@/composables/useAssetAccess'
 import { useDraftGuard } from '@/composables/useDraftGuard'
 
 import GovernanceIdentity from '../../components/GovernanceIdentity.vue'
 
 const { t } = useI18n()
+const { toMessage } = useApiError()
 const { canWrite } = useAssetAccess()
 const emit = defineEmits<{ restored: [result: RestoreResult] }>()
 const format = ref<RestoreInput['format']>('turtle')
@@ -86,9 +88,7 @@ async function inspect() {
     if (owner === generation && !request.signal.aborted) preview.value = result
   } catch (err) {
     if (owner === generation) {
-      const code =
-        err && typeof err === 'object' && 'code' in err ? String(err.code) : 'NETWORK_ERROR'
-      error.value = t('rules.requestFailed', { code })
+      error.value = toMessage(err)
     }
   } finally {
     if (owner === generation) loading.value = false
@@ -114,9 +114,7 @@ async function apply() {
     emit('restored', result)
   } catch (err) {
     if (owner === generation) {
-      const code =
-        err && typeof err === 'object' && 'code' in err ? String(err.code) : 'NETWORK_ERROR'
-      error.value = t('ontologyRestore.applyFailed', { code })
+      error.value = toMessage(err)
     }
   } finally {
     if (owner === generation) {

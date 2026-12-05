@@ -29,6 +29,7 @@ export const routeIdentity: Record<string, RouteIdentity> = {
   'ai-assist': { title: 'page.aiAssist', owner: 'mapping-wizard' },
   'account-profile': { title: 'account.profile', owner: 'account-profile' },
   'account-security': { title: 'account.security', owner: 'account-security' },
+  'account-preferences': { title: 'account.preferences', owner: 'account-preferences' },
   login: { title: 'auth.login', owner: 'login' },
   register: { title: 'auth.registerTitle', owner: 'register' },
   'forgot-password': { title: 'auth.forgotTitle', owner: 'forgot-password' },

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 
 import type {
   AiModelCapability,
@@ -36,8 +37,10 @@ import {
   UiSwitch,
   UiTag,
 } from '@/components/ui'
+import { positiveInteger } from '@/components/ui/tableTypes'
 import { useApiError } from '@/composables/useApiError'
 import { useDraftGuard } from '@/composables/useDraftGuard'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { useOwnedMutation } from '@/composables/useOwnedMutation'
 import { useAuthStore } from '@/stores/auth'
 
@@ -54,24 +57,56 @@ type ModelForm = {
 }
 
 const capabilities: AiModelCapability[] = ['CHAT', 'EMBEDDING']
-const pageSize = 20
 const { t } = useI18n()
 const { toMessage } = useApiError()
 const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+const listPath = route.path
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'ai-model-configs',
+  () => route.query.page_size,
+)
+function routeQuery() {
+  return {
+    page: positiveInteger(Number(typeof route.query.page === 'string' ? route.query.page : ''), 1),
+    size: resolvePageSize(route.query.page_size),
+    q: typeof route.query.q === 'string' ? route.query.q : '',
+    capability:
+      typeof route.query.capability === 'string' &&
+      capabilities.includes(route.query.capability as AiModelCapability)
+        ? (route.query.capability as AiModelCapability)
+        : null,
+    enabled: route.query.enabled === 'true' ? true : route.query.enabled === 'false' ? false : null,
+    sort:
+      typeof route.query.sort === 'string' &&
+      ['name', '-name', 'id', '-id', 'created_at', '-created_at'].includes(route.query.sort)
+        ? (route.query.sort as NonNullable<AiModelQuery['sort']>)
+        : 'name',
+  }
+}
+const initialQuery = routeQuery()
+let restoringQuery = false
+const pendingQueryWrites = new Set<string>()
+function replaceQuery(location: Parameters<typeof router.replace>[0]) {
+  const signature = JSON.stringify(currentQuery())
+  pendingQueryWrites.add(signature)
+  void router.replace(location).finally(() => pendingQueryWrites.delete(signature))
+}
 const items = ref<AiModelConfig[]>([])
 const total = ref(0)
-const page = ref(1)
-const search = ref('')
-const query = ref('')
-const capabilityFilter = ref<AiModelCapability | null>(null)
-const enabledFilter = ref<boolean | null>(null)
+const page = ref(initialQuery.page)
+const search = ref(initialQuery.q)
+const query = ref(initialQuery.q)
+const capabilityFilter = ref<AiModelCapability | null>(initialQuery.capability)
+const enabledFilter = ref<boolean | null>(initialQuery.enabled)
 const enabledSelection = computed<string | null>({
   get: () => (enabledFilter.value === null ? null : String(enabledFilter.value)),
   set: (value) => {
     enabledFilter.value = value === null ? null : value === 'true'
   },
 })
-const sort = ref<NonNullable<AiModelQuery['sort']>>('name')
+const sort = ref<NonNullable<AiModelQuery['sort']>>(initialQuery.sort)
 const loading = ref(false)
 const error = ref('')
 const notice = ref('')
@@ -118,7 +153,7 @@ const listQuery = computed(() => ({
   capability: capabilityFilter.value ?? undefined,
   enabled: enabledFilter.value ?? undefined,
   page: page.value,
-  page_size: pageSize,
+  page_size: pageSize.value,
   sort: sort.value,
 }))
 const listKey = computed(() => JSON.stringify([listIdentity.value, listQuery.value]))
@@ -226,8 +261,8 @@ async function load() {
   try {
     const result = await aiModelsApi.page(listQuery.value, controller.signal)
     if (!owns()) return
-    if (page.value > Math.max(1, Math.ceil(result.total / pageSize))) {
-      page.value = Math.max(1, Math.ceil(result.total / pageSize))
+    if (page.value > Math.max(1, Math.ceil(result.total / pageSize.value))) {
+      page.value = Math.max(1, Math.ceil(result.total / pageSize.value))
       return
     }
     items.value = result.items
@@ -542,7 +577,59 @@ function remove(configuration: AiModelConfig) {
   return mutate(() => aiModelsApi.delete(configuration), 'aiModels.deleted')
 }
 
-watch([page, query, capabilityFilter, enabledFilter, sort, listIdentity], load, { immediate: true })
+watch(listKey, load, { immediate: true })
+watch(
+  [pageSize, capabilityFilter, enabledFilter, sort],
+  () => {
+    if (!restoringQuery) page.value = 1
+  },
+  { flush: 'sync' },
+)
+const currentQuery = () => ({
+  page: page.value,
+  size: pageSize.value,
+  q: query.value,
+  capability: capabilityFilter.value,
+  enabled: enabledFilter.value,
+  sort: sort.value,
+})
+watch(
+  () => route.query,
+  () => {
+    if (route.path !== listPath) return
+    const next = routeQuery()
+    if (pendingQueryWrites.delete(JSON.stringify(next))) {
+      syncQuery()
+      return
+    }
+    if (JSON.stringify(next) === JSON.stringify(currentQuery())) return
+    restoringQuery = true
+    page.value = next.page
+    pageSize.value = next.size
+    search.value = query.value = next.q
+    capabilityFilter.value = next.capability
+    enabledFilter.value = next.enabled
+    sort.value = next.sort
+    restoringQuery = false
+  },
+  { flush: 'sync' },
+)
+function syncQuery() {
+  if (route.path !== listPath || JSON.stringify(routeQuery()) === JSON.stringify(currentQuery()))
+    return
+  replaceQuery({
+    query: {
+      ...route.query,
+      page: page.value > 1 ? page.value : undefined,
+      page_size: pageSize.value,
+      q: query.value || undefined,
+      capability: capabilityFilter.value ?? undefined,
+      enabled: enabledFilter.value === null ? undefined : String(enabledFilter.value),
+      sort: sort.value,
+    },
+  })
+}
+watch([page, pageSize, query, capabilityFilter, enabledFilter, sort], syncQuery)
 watch(
   showEditor,
   (visible) => {
@@ -713,7 +800,7 @@ const columns = computed<DataTableColumns<AiModelConfig>>(() => [
     <UiAlert v-if="!auth.isAdmin" type="warning">{{ t('aiModels.adminOnly') }}</UiAlert>
     <template v-else>
       <UiAlert type="info" class="feedback">{{ t('aiModels.writeHint') }}</UiAlert>
-      <UiAlert v-if="notice" type="success" class="feedback">{{ notice }}</UiAlert>
+      <UiAlert v-if="notice" type="success" class="feedback" role="status">{{ notice }}</UiAlert>
       <div class="ai-workspace">
         <aside class="ai-defaults" :aria-label="t('operationsUi.configuration')">
           <UiAlert v-if="defaultsError" type="error" class="feedback">
@@ -775,10 +862,10 @@ const columns = computed<DataTableColumns<AiModelConfig>>(() => [
           <SearchTable
             v-model:page="page"
             v-model:query="search"
+            v-model:page-size="pageSize"
             mode="remote"
             :total="total"
-            :page-size="pageSize"
-            :pagination="true"
+            :pagination="{ showSizePicker: true, pageSizes }"
             :search-placeholder="t('aiModels.search')"
             :error="error"
             :disabled="busy"
@@ -802,7 +889,6 @@ const columns = computed<DataTableColumns<AiModelConfig>>(() => [
                     :aria-label="t('aiModels.capability')"
                     :disabled="busy"
                     clearable
-                    @update:value="page = 1"
                   />
                 </FormField>
                 <FormField :label="t('common.status')" :show-feedback="false">
@@ -812,7 +898,6 @@ const columns = computed<DataTableColumns<AiModelConfig>>(() => [
                     :aria-label="t('common.status')"
                     :disabled="busy"
                     clearable
-                    @update:value="page = 1"
                   />
                 </FormField>
                 <FormField :label="t('aiModels.sort')" :show-feedback="false">
@@ -821,7 +906,6 @@ const columns = computed<DataTableColumns<AiModelConfig>>(() => [
                     :options="sortOptions"
                     :aria-label="t('aiModels.sort')"
                     :disabled="busy"
-                    @update:value="page = 1"
                   />
                 </FormField>
                 <UiSpace class="filter-actions">

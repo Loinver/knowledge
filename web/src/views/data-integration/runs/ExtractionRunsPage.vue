@@ -4,7 +4,7 @@ import '../integration.css'
 import { useIntervalFn, useMediaQuery } from '@vueuse/core'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import type { ExtractionRun } from '@/api/extraction'
 import { extractionApi } from '@/api/extraction'
@@ -19,23 +19,153 @@ import {
   UiAlert,
   UiButton,
   UiDrawer,
+  UiSelect,
   UiSpin,
   UiTag,
 } from '@/components/ui'
+import { positiveInteger } from '@/components/ui/tableTypes'
 import { useApiError } from '@/composables/useApiError'
-import { useAsyncData } from '@/composables/useAsyncData'
+import { useListPageSize } from '@/composables/useListPageSize'
 import FrozenMappingCanvas from '@/views/data-integration/components/FrozenMappingCanvas.vue'
 
 import RunQuarantine from './components/RunQuarantine.vue'
 
 const { t, locale } = useI18n()
 const route = useRoute()
+const router = useRouter()
+const listPath = route.path
 const { toMessage } = useApiError()
-const page = ref(1)
-const statusFilter = ref('ALL')
-const { data, error, loading, reload } = useAsyncData((signal) =>
-  extractionApi.list(page.value, signal),
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'extraction-runs',
+  () => route.query.page_size,
 )
+function routeQuery() {
+  return {
+    page: positiveInteger(Number(typeof route.query.page === 'string' ? route.query.page : ''), 1),
+    size: resolvePageSize(route.query.page_size),
+    status:
+      typeof route.query.status === 'string' &&
+      ['ALL', 'SUCCESS', 'PARTIAL', 'FAILED', 'CANCELLED', 'UNFINISHED'].includes(
+        route.query.status,
+      )
+        ? route.query.status
+        : 'ALL',
+  }
+}
+const initialQuery = routeQuery()
+const page = ref(initialQuery.page)
+const statusFilter = ref(initialQuery.status)
+const data = ref<ExtractionRun[] | null>(null)
+const error = ref('')
+const loading = ref(false)
+const hasNext = ref(false)
+const emptyTail = ref(false)
+let listController: AbortController | undefined
+let alive = true
+let restoringQuery = false
+let acceptedKey = ''
+const pendingQueryWrites = new Set<string>()
+function replaceQuery(location: Parameters<typeof router.replace>[0]) {
+  const signature = JSON.stringify(currentQuery())
+  pendingQueryWrites.add(signature)
+  void router.replace(location).finally(() => pendingQueryWrites.delete(signature))
+}
+let previousBatch: { page: number; size: number; rows: ExtractionRun[] } | undefined
+const batchKey = () => `${page.value}:${pageSize.value}`
+watch(
+  pageSize,
+  () => {
+    if (!restoringQuery) page.value = 1
+    previousBatch = undefined
+  },
+  { flush: 'sync' },
+)
+watch(
+  [page, pageSize],
+  () => {
+    listController?.abort()
+  },
+  { flush: 'sync' },
+)
+async function reload() {
+  listController?.abort()
+  const request = new AbortController()
+  listController = request
+  const requestedPage = page.value
+  const size = pageSize.value
+  const owns = () => alive && !request.signal.aborted && listController === request
+  loading.value = true
+  error.value = ''
+  emptyTail.value = false
+  data.value = null
+  hasNext.value = false
+  try {
+    const rows = await extractionApi.list(requestedPage, request.signal, size)
+    if (!owns()) return
+    if (
+      !rows.length &&
+      previousBatch?.page === requestedPage - 1 &&
+      previousBatch.size === size &&
+      previousBatch.rows.length === size
+    ) {
+      // Reuse the successful batch once. Do not refetch an exact-multiple empty tail in a loop.
+      acceptedKey = `${previousBatch.page}:${size}`
+      data.value = previousBatch.rows
+      emptyTail.value = true
+      loading.value = false
+      page.value = previousBatch.page
+      return
+    }
+    data.value = rows
+    hasNext.value = rows.length === size
+    if (rows.length) previousBatch = { page: requestedPage, size, rows }
+  } catch (cause) {
+    if (owns()) error.value = toMessage(cause)
+  } finally {
+    if (owns()) loading.value = false
+  }
+}
+watch(
+  [page, pageSize],
+  () => {
+    if (batchKey() === acceptedKey) acceptedKey = ''
+    else void reload()
+  },
+  { immediate: true },
+)
+const currentQuery = () => ({ page: page.value, size: pageSize.value, status: statusFilter.value })
+watch(
+  () => route.query,
+  () => {
+    if (route.path !== listPath) return
+    const next = routeQuery()
+    if (pendingQueryWrites.delete(JSON.stringify(next))) {
+      syncQuery()
+      return
+    }
+    if (JSON.stringify(next) === JSON.stringify(currentQuery())) return
+    acceptedKey = ''
+    restoringQuery = true
+    page.value = next.page
+    pageSize.value = next.size
+    statusFilter.value = next.status
+    restoringQuery = false
+  },
+  { flush: 'sync' },
+)
+function syncQuery() {
+  if (route.path !== listPath || JSON.stringify(routeQuery()) === JSON.stringify(currentQuery()))
+    return
+  replaceQuery({
+    query: {
+      ...route.query,
+      page: page.value > 1 ? page.value : undefined,
+      page_size: pageSize.value,
+      status: statusFilter.value === 'ALL' ? undefined : statusFilter.value,
+    },
+  })
+}
+watch([page, pageSize, statusFilter], syncQuery)
 const filteredRuns = computed(() =>
   (data.value ?? []).filter(
     (run) =>
@@ -141,6 +271,8 @@ watch(
 )
 const controller = new AbortController()
 onBeforeUnmount(() => {
+  alive = false
+  listController?.abort()
   controller.abort()
   reportController?.abort()
 })
@@ -172,8 +304,7 @@ async function download(id: number) {
     }
   } catch (err: unknown) {
     if (!controller.signal.aborted) {
-      downloadError.value =
-        typeof err === 'object' && err && 'code' in err ? String(err.code) : 'NETWORK_ERROR'
+      downloadError.value = toMessage(err)
     }
   } finally {
     downloading.value = null
@@ -189,7 +320,7 @@ async function download(id: number) {
       </template>
     </PageHeader>
     <UiAlert v-if="downloadError" type="error">
-      {{ t('runs.downloadFailed', { code: downloadError }) }}
+      {{ downloadError }}
     </UiAlert>
     <div class="runs-workspace" :class="{ 'has-selection': showSummary }">
       <ListPanel class="integration-ledger">
@@ -238,6 +369,15 @@ async function download(id: number) {
               ></template
             >
           </TableToolbar>
+          <p v-if="data && !loading && !error" class="integration-caption" role="status">
+            {{
+              t('runs.batchScope', {
+                count: numberFormat.format(data.length),
+                matched: numberFormat.format(filteredRuns.length),
+              })
+            }}
+          </p>
+          <UiAlert v-if="emptyTail" type="info" role="status">{{ t('runs.emptyTail') }}</UiAlert>
         </template>
         <SearchTable
           :rows="filteredRuns"
@@ -310,16 +450,24 @@ async function download(id: number) {
         </SearchTable>
         <template #footer>
           <nav class="integration-pager" :aria-label="t('page.extractionRuns')">
+            <span>{{ t('ds.pagination.pageSize') }}</span>
+            <UiSelect
+              v-model:value="pageSize"
+              :options="pageSizes.map((value) => ({ label: numberFormat.format(value), value }))"
+              :aria-label="t('ds.pagination.pageSize')"
+              :disabled="loading"
+            />
             <UiButton :disabled="loading || page === 1" @click="page--">
               {{ t('runs.previous') }}
             </UiButton>
             <span aria-live="polite">{{
               t('runs.page', { page: numberFormat.format(page) })
             }}</span>
-            <UiButton :disabled="loading || !!error || !data || data.length < 20" @click="page++">
+            <UiButton :disabled="loading || !!error || !hasNext" @click="page++">
               {{ t('runs.next') }}
             </UiButton>
           </nav>
+          <p class="integration-caption">{{ t('runs.batchHint') }}</p>
           <p class="integration-caption">{{ t('runs.exportNote') }}</p>
         </template>
       </ListPanel>

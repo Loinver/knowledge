@@ -5,11 +5,13 @@ import { RouterLink } from 'vue-router'
 
 import { menuLeaves, type MenuNode } from '@/layout/navigation/menuConfig'
 import { useNavigation } from '@/layout/navigation/useNavigation'
+import { useWorkspace } from '@/layout/workspace/useWorkspace'
 
 const { t, locale } = useI18n()
 const props = defineProps<{ nodes?: MenuNode[] }>()
 const emit = defineEmits<{ navigate: [] }>()
 const { trail, activeKey } = useNavigation()
+const workspace = useWorkspace()
 const sections = computed(() => props.nodes ?? trail.value[0]?.children ?? [])
 const navigation = ref<HTMLElement | null>(null)
 function reveal(target?: HTMLElement | null) {
@@ -52,7 +54,7 @@ watch(
       <RouterLink
         v-for="leaf in menuLeaves([section])"
         :key="leaf.key"
-        :to="{ name: leaf.key }"
+        :to="workspace?.destination(leaf.key) ?? { name: leaf.key }"
         class="module-link"
         :class="{ 'is-active': activeKey === leaf.key }"
         :aria-current="activeKey === leaf.key ? 'page' : undefined"

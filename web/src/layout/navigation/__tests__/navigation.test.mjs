@@ -44,9 +44,9 @@ test('all business URLs resolve to a navigation identity and identity recovery s
   const routes = router
     .getRoutes()
     .filter((route) => route.name && route.name !== 'identity-unavailable')
-  assert.equal(routes.length, 41)
+  assert.equal(routes.length, 42)
   assert.deepEqual(routes.map((r) => r.name).sort(), Object.keys(routeIdentity).sort())
-  assert.equal(pageSources.size, 42)
+  assert.equal(pageSources.size, 43)
   for (const route of routes) {
     const pageSource = pageSources.get(route.name)
     assert.ok(pageSource, `page source for ${String(route.name)}`)
@@ -150,7 +150,13 @@ test('menu and search permissions include tools and account without indexing ass
       menuLeaves(visibleMenu(isAdmin)).filter((item) => item.key.startsWith('system-')).length,
       isAdmin ? 4 : 0,
     )
-    for (const key of ['sample-preview', 'ai-assist', 'account-profile', 'account-security'])
+    for (const key of [
+      'sample-preview',
+      'ai-assist',
+      'account-profile',
+      'account-security',
+      'account-preferences',
+    ])
       assert.ok(entries.some((item) => item.key === key))
     for (const entry of entries) assert.ok(router.hasRoute(entry.routeName))
   }

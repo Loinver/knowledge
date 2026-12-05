@@ -37,9 +37,11 @@ import {
   UiTabPane,
   UiTabs,
 } from '@/components/ui'
+import { boundedPage, positiveInteger } from '@/components/ui/tableTypes'
 import { useApiError } from '@/composables/useApiError'
 import { useAssetAccess } from '@/composables/useAssetAccess'
 import { useDraftGuard } from '@/composables/useDraftGuard'
+import { useListPageSize } from '@/composables/useListPageSize'
 
 import AssetIdentity from '../../components/AssetIdentity.vue'
 
@@ -48,16 +50,33 @@ const { toMessage } = useApiError()
 const { canWrite } = useAssetAccess()
 const router = useRouter()
 const route = useRoute()
+const listPath = route.path
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'enum-dictionaries',
+  () => route.query.page_size,
+)
+let restoringQuery = false
+function routeQuery() {
+  return {
+    page: positiveInteger(Number(typeof route.query.page === 'string' ? route.query.page : ''), 1),
+    pageSize: resolvePageSize(route.query.page_size),
+    q: typeof route.query.q === 'string' ? route.query.q : '',
+    sort:
+      typeof route.query.sort === 'string' &&
+      ['name', '-name', 'id', '-id'].includes(route.query.sort)
+        ? (route.query.sort as EnumSort)
+        : ('name' as EnumSort),
+  }
+}
+const initialQuery = routeQuery()
+// Keep the effective route snapshot stable while local preferences are being persisted.
+let syncedQuery = initialQuery
 const items = ref<EnumDictionary[]>([])
 const total = ref(0)
-const page = ref(Math.max(1, Number(route.query.page) || 1))
-const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const page = ref(initialQuery.page)
+const query = ref(initialQuery.q)
 const search = ref(query.value)
-const sort = ref<EnumSort>(
-  ['name', '-name', 'id', '-id'].includes(String(route.query.sort))
-    ? (route.query.sort as EnumSort)
-    : 'name',
-)
+const sort = ref<EnumSort>(initialQuery.sort)
 const loading = ref(false)
 const busy = ref(false)
 const validating = ref(false)
@@ -124,6 +143,24 @@ let listController: AbortController | undefined
 let editorController: AbortController | undefined
 let editorGeneration = 0
 let alive = true
+const listQuery = computed(() => ({
+  page: page.value,
+  page_size: pageSize.value,
+  q: query.value,
+  sort: sort.value,
+}))
+const listKey = computed(() => JSON.stringify(listQuery.value))
+watch(
+  listKey,
+  () => {
+    listController?.abort()
+    items.value = []
+    total.value = 0
+    error.value = ''
+    loading.value = false
+  },
+  { flush: 'sync' },
+)
 
 function emptyDictionary(): EnumDictionaryInput {
   return {
@@ -156,28 +193,29 @@ function failure(err: unknown) {
 }
 
 async function load() {
+  if (!alive) return
   listController?.abort()
   const controller = new AbortController()
   listController = controller
+  const key = listKey.value
+  const owns = () => alive && !controller.signal.aborted && key === listKey.value
   loading.value = true
   error.value = ''
   items.value = []
   try {
-    const result = await enumDictionariesApi.list(
-      { page: page.value, page_size: 20, q: query.value, sort: sort.value },
-      controller.signal,
-    )
-    if (controller.signal.aborted || !alive) return
-    if (page.value > 1 && result.items.length === 0) {
-      page.value = Math.max(1, Math.ceil(result.total / 20))
+    const result = await enumDictionariesApi.list(listQuery.value, controller.signal)
+    if (!owns()) return
+    const nextPage = boundedPage(page.value, result.total, listQuery.value.page_size)
+    if (page.value !== nextPage) {
+      page.value = nextPage
       return
     }
     items.value = result.items
     total.value = result.total
   } catch (err) {
-    if (!controller.signal.aborted && alive) error.value = failure(err)
+    if (owns()) error.value = failure(err)
   } finally {
-    if (!controller.signal.aborted && alive) loading.value = false
+    if (owns()) loading.value = false
   }
 }
 
@@ -375,14 +413,58 @@ async function remove(item: EnumDictionary) {
   }
 }
 
-watch([page, query, sort], load, { immediate: true })
-watch([page, query, sort], () => {
+watch([page, pageSize, query, sort], load, { immediate: true })
+watch(
+  pageSize,
+  () => {
+    if (!restoringQuery) page.value = 1
+  },
+  { flush: 'sync' },
+)
+function changePageSize(value: number) {
+  pageSize.value = resolvePageSize(value)
+}
+// Route updates restore the submitted query; our own replace must not overwrite input drafts.
+watch(
+  () => route.query,
+  () => {
+    if (route.path !== listPath) return
+    const next = routeQuery()
+    syncedQuery = next
+    if (
+      page.value === next.page &&
+      pageSize.value === next.pageSize &&
+      query.value === next.q &&
+      sort.value === next.sort
+    )
+      return
+    restoringQuery = true
+    pageSize.value = next.pageSize
+    page.value = next.page
+    query.value = next.q
+    search.value = next.q
+    sort.value = next.sort
+    restoringQuery = false
+  },
+  { flush: 'sync' },
+)
+watch([page, pageSize, query, sort], () => {
+  if (route.path !== listPath) return
+  const current = syncedQuery
+  if (
+    page.value === current.page &&
+    pageSize.value === current.pageSize &&
+    query.value === current.q &&
+    sort.value === current.sort
+  )
+    return
   void router.replace({
     query: {
       ...route.query,
       q: query.value || undefined,
       sort: sort.value,
       page: page.value > 1 ? page.value : undefined,
+      page_size: pageSize.value,
     },
   })
 })
@@ -547,12 +629,13 @@ const referenceColumns = computed<DataTableColumns<EnumReference>>(() => [
         mode="remote"
         :total="total"
         :page="page"
-        :page-size="20"
-        :pagination="!loading && !error && total > 0"
+        :page-size="pageSize"
+        :pagination="!loading && !error && total > 0 ? { showSizePicker: true, pageSizes } : false"
         size="small"
         :max-height="600"
         :scroll-x="760"
         @update:page="page = $event"
+        @update:page-size="changePageSize"
         @retry="load"
       >
         <template #toolbar>

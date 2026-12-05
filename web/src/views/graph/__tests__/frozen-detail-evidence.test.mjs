@@ -97,6 +97,15 @@ async function setup(t, page = 'GraphEntityDetail', api = {}, fields, start) {
 
 const kbSearch = '/knowledge-bases/12/search?q=graph%20labels&source=7'
 
+test('system entity attribute evidence has a friendly label without changing unknown predicate fallback', async (t) => {
+  const ctx = await setup(t)
+  assert.equal(ctx.vm.frozenLabels.name('_entity_attrs'), 'Entity attribute evidence')
+  assert.equal(
+    ctx.vm.frozenLabels.name('_unknown_system_predicate'),
+    '_unknown_system_predicate · Not translated',
+  )
+})
+
 for (const page of ['GraphEntityDetail', 'GraphEvidence']) {
   test(`${page} only accepts local KB search return paths and preserves the encoded query`, async (t) => {
     const ctx = await setup(t, page)

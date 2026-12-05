@@ -5,9 +5,11 @@ import { useRouter } from 'vue-router'
 
 import { UiButton, UiEmpty, UiInput, UiModal } from '@/components/ui'
 import { useNavigation } from '@/layout/navigation/useNavigation'
+import { useWorkspace } from '@/layout/workspace/useWorkspace'
 
 const { t } = useI18n()
 const router = useRouter()
+const workspace = useWorkspace()
 const { searchPages } = useNavigation()
 const show = ref(false)
 const query = ref('')
@@ -36,7 +38,8 @@ function select(index: number) {
   const option = options.value[index]
   if (!option) return
   show.value = false
-  void router.push({ name: option.routeName, query: option.query })
+  if (workspace && !option.query) workspace.visit(option.routeName)
+  else void router.push({ name: option.routeName, query: option.query })
 }
 function keyboard(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {

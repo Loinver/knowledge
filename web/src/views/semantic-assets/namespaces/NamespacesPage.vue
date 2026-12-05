@@ -76,7 +76,7 @@ function deleteBlocker(ns: Namespace): string {
 }
 
 async function remove(ns: Namespace) {
-  if (deleteBlocker(ns) || deletingId.value !== null) return
+  if (deleteBlocker(ns) || deletingId.value !== null) return false
   actionError.value = ''
   notice.value = ''
   deletingId.value = ns.id
@@ -85,13 +85,15 @@ async function remove(ns: Namespace) {
     if (!alive) return
     notice.value = t('namespace.deleted', { prefix: ns.prefix })
     await load()
+    return true
   } catch (err) {
-    if (!alive) return
+    if (!alive) return false
     const body = err as { code?: string; params?: { count?: number } } | undefined
     actionError.value =
       body?.code === 'KG.RESOURCE_IN_USE'
         ? t('namespace.inUseHint', { count: body.params?.count ?? 0 })
         : toMessage(err)
+    return false
   } finally {
     if (alive) deletingId.value = null
   }
@@ -149,7 +151,7 @@ const columns = computed<DataTableColumns<Namespace>>(() => [
         }
         return h(
           UiPopconfirm,
-          { onPositiveClick: () => void remove(row) },
+          { onPositiveClick: () => remove(row) },
           {
             trigger: () =>
               h(
@@ -193,9 +195,15 @@ onBeforeUnmount(() => {
     <UiAlert v-if="actionError" type="error" class="alert" closable @close="actionError = ''">{{
       actionError
     }}</UiAlert>
-    <UiAlert v-if="notice" type="success" class="alert" closable @close="notice = ''">{{
-      notice
-    }}</UiAlert>
+    <UiAlert
+      v-if="notice"
+      type="success"
+      role="status"
+      class="alert"
+      closable
+      @close="notice = ''"
+      >{{ notice }}</UiAlert
+    >
 
     <div class="ledger-workspace">
       <div class="ledger-main">

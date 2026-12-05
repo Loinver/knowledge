@@ -19,6 +19,7 @@ import {
   SearchTable,
 } from '@/components/ui'
 import { UiAlert, UiButton, UiEmpty, UiPopconfirm, UiSelect, UiSpin, UiTag } from '@/components/ui'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
 import { useAuthStore } from '@/stores/auth'
 
@@ -45,8 +46,19 @@ const baseReturn = computed(() =>
     : { name: 'knowledge-bases' },
 )
 const canWrite = computed(() => ['ADMIN', 'EDITOR'].includes(auth.user?.role ?? ''))
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'knowledge-documents',
+  () => route.query.page_size,
+)
+watch(
+  () => route.query.page_size,
+  (value) => {
+    pageSize.value = resolvePageSize(value)
+  },
+  { flush: 'sync' },
+)
 const filters = computed<ReturnType<typeof pageQuery>>((previous) => {
-  const next = pageQuery(route.query)
+  const next = pageQuery(route.query, pageSize.value)
   return previous && JSON.stringify(previous) === JSON.stringify(next) ? previous : next
 })
 const q = ref('')
@@ -57,26 +69,32 @@ watch(
   },
   { immediate: true },
 )
+const readKey = computed(() => JSON.stringify([id.value, filters.value]))
 const { data, error, loading, paused, reload } = useKnowledgeRead(
   (signal) => {
     const current = id.value
     const params = filters.value
+    const key = JSON.stringify([current, params])
     return Promise.all([
       knowledgeApi.get(current, signal),
       knowledgeApi.documents(current, params, signal),
-    ]).then(([base, documents]) => ({ base, documents }))
+    ]).then(([base, documents]) => ({ key, base, documents }))
   },
   (value) => value.base.processing_count > 0 || value.documents.items.some(activeTask),
 )
 const capabilities = useKnowledgeRead(knowledgeApi.capabilities)
-const readKey = computed(() => JSON.stringify([id.value, filters.value]))
-const snapshot = shallowRef<{ key: string; value: NonNullable<typeof data.value> } | null>(null)
+const snapshot = shallowRef<NonNullable<typeof data.value> | null>(null)
 watch(data, (value) => {
-  if (value) snapshot.value = { key: readKey.value, value }
+  if (!value || loading.value || error.value || value.key !== readKey.value) return
+  snapshot.value = value
+  const lastPage = Math.max(1, Math.ceil(value.documents.total / pageSize.value))
+  if ((filters.value.page ?? 1) > lastPage)
+    void router.replace({ query: { ...route.query, page: lastPage } })
 })
-const current = computed(
-  () => data.value ?? (snapshot.value?.key === readKey.value ? snapshot.value.value : null),
-)
+const current = computed(() => {
+  const value = data.value ?? snapshot.value
+  return value?.key === readKey.value ? value : null
+})
 usePageIdentity(() => (data.value?.base.id === id.value ? data.value.base.name : ''))
 const { busy, error: actionError, run } = useKnowledgeAction(() => `${id.value}:${auth.user?.role}`)
 const notice = ref('')
@@ -117,11 +135,22 @@ const uploadHint = computed(() =>
       })
     : '',
 )
+let changingPageSize = false
 function filter(key: string, value: unknown) {
+  if (key === 'page' && changingPageSize) return
   const next = typeof value === 'string' || typeof value === 'number' ? value : ''
   void router.push({
     query: { ...route.query, [key]: next, ...(key === 'page' ? {} : { page: 1 }) },
   })
+}
+async function changePageSize(value: number) {
+  if (changingPageSize) return
+  changingPageSize = true
+  try {
+    await router.push({ query: { ...route.query, page_size: resolvePageSize(value), page: 1 } })
+  } finally {
+    changingPageSize = false
+  }
 }
 function resetFilters() {
   q.value = ''
@@ -274,7 +303,13 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
         >
         <UiButton
           type="primary"
-          @click="router.push({ name: 'knowledge-base-search', params: { id } })"
+          @click="
+            router.push({
+              name: 'knowledge-base-search',
+              params: { id },
+              query: { baseReturn: typeof baseReturn === 'string' ? baseReturn : undefined },
+            })
+          "
           >{{ t('kb.search') }}</UiButton
         >
       </template>
@@ -353,7 +388,8 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
               :columns="columns"
               :total="current.documents.total"
               :page="filters.page"
-              :page-size="20"
+              :page-size="pageSize"
+              :pagination="{ showSizePicker: true, pageSizes }"
               :row-key="(doc: KnowledgeDocument) => doc.id"
               mode="remote"
               :searchable="false"
@@ -362,6 +398,7 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
               :error="error"
               :scroll-x="720"
               @update:page="filter('page', $event)"
+              @update:page-size="changePageSize"
               @retry="reload"
             >
               <template #empty

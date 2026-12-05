@@ -741,6 +741,7 @@ watch(filteredItems, (visible) => {
               filterable
               clearable
               :placeholder="t('domain.addMember')"
+              :aria-label="t('domain.memberResource')"
               :disabled="!canEdit"
               class="member-select"
             />
@@ -829,12 +830,15 @@ watch(filteredItems, (visible) => {
       >
         <UiAlert v-if="basicError" type="error" role="alert">{{ basicError }}</UiAlert>
         <FormContainer
+          id="domain-basic-form"
           ref="basicFormRef"
           :model="basicForm"
           :rules="basicRules"
           :disabled="working || basicSaving || !canWrite"
           :submitting="working || basicSaving"
           label-placement="top"
+          @submit="saveBasic"
+          @keydown.enter="($event.isComposing || $event.keyCode === 229) && $event.preventDefault()"
         >
           <FormSection :title="t('common.name')">
             <FormField :label="t('common.name')">
@@ -845,15 +849,13 @@ watch(filteredItems, (visible) => {
               <UiInput :value="detail?.iri ?? ''" disabled />
             </FormField>
           </FormSection>
-          <FormSection :title="t('common.definition')">
-            <FormSection :title="t('common.definition')">
-              <FormField :label="t('common.labelZh')" path="labelZh">
-                <UiInput v-model:value="basicForm.labelZh" />
-              </FormField>
-              <FormField :label="t('common.labelEn')" path="labelEn">
-                <UiInput v-model:value="basicForm.labelEn" />
-              </FormField>
-            </FormSection>
+          <FormSection :title="t('common.label')">
+            <FormField :label="t('common.labelZh')" path="labelZh">
+              <UiInput v-model:value="basicForm.labelZh" />
+            </FormField>
+            <FormField :label="t('common.labelEn')" path="labelEn">
+              <UiInput v-model:value="basicForm.labelEn" />
+            </FormField>
             <FormField :label="t('domain.parent')" path="parentId">
               <UiSelect
                 v-model:value="basicForm.parentId"
@@ -862,6 +864,8 @@ watch(filteredItems, (visible) => {
                 :placeholder="t('domain.noParent')"
               />
             </FormField>
+          </FormSection>
+          <FormSection :title="t('common.definition')">
             <FormField :label="t('common.definitionZh')" path="definitionZh">
               <UiInput
                 v-model:value="basicForm.definitionZh"
@@ -881,7 +885,13 @@ watch(filteredItems, (visible) => {
             <UiButton :disabled="working || basicSaving" @click="basicVisible = false">
               {{ t('common.cancel') }}
             </UiButton>
-            <UiButton type="primary" :loading="working || basicSaving" @click="saveBasic">
+            <UiButton
+              type="primary"
+              attr-type="submit"
+              form="domain-basic-form"
+              :loading="working || basicSaving"
+              :disabled="!canWrite"
+            >
               {{ t('common.save') }}
             </UiButton>
           </FormActions>
@@ -897,12 +907,15 @@ watch(filteredItems, (visible) => {
     >
       <UiDrawerContent class="asset-editor" :title="t('domain.create')" :closable="!creating">
         <FormContainer
+          id="domain-create-form"
           ref="createFormRef"
           :model="formData"
           :rules="createRules"
           label-placement="top"
           :disabled="creating || !canWrite"
           :submitting="creating"
+          @submit="handleCreate"
+          @keydown.enter="($event.isComposing || $event.keyCode === 229) && $event.preventDefault()"
         >
           <FormSection :title="t('common.name')">
             <FormField :label="t('common.name')" path="name">
@@ -934,7 +947,13 @@ watch(filteredItems, (visible) => {
             <UiButton :disabled="creating" @click="createVisible = false">
               {{ t('common.cancel') }}
             </UiButton>
-            <UiButton type="primary" :loading="creating" @click="handleCreate">
+            <UiButton
+              type="primary"
+              attr-type="submit"
+              form="domain-create-form"
+              :loading="creating"
+              :disabled="!canWrite"
+            >
               {{ t('common.save') }}
             </UiButton>
           </FormActions>

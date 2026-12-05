@@ -14,7 +14,7 @@ import { load as loadReal } from '../../relation-types/__tests__/c1-render-harne
 
 const entry = 'views/semantic-assets/entity-types/EntityTypesPage.vue'
 const expose =
-  'items,total,page,searchQuery,appliedQuery,statusFilter,violationOnly,domainFilter,view,loading,loadError,removeError,stats,notice,removingId,submitSearch,clearSearch,clearFilters,selectStatus,toggleViolationOnly,loadList,loadStats,remove,selected'
+  'items,total,page,pageSize,searchQuery,appliedQuery,statusFilter,violationOnly,domainFilter,view,loading,loadError,removeError,stats,notice,removingId,submitSearch,clearSearch,clearFilters,selectStatus,toggleViolationOnly,loadList,loadStats,remove,selected'
 const entity = (id = 1) => ({
   id,
   name: `Entity${id}`,
@@ -54,6 +54,32 @@ async function setup(overrides = {}, start = '/list') {
   )
 }
 
+test('entity page size uses safe URL values, resets once, and restores with browser navigation', async (t) => {
+  const calls = []
+  const ctx = await setup(
+    {
+      page: async (params) => {
+        calls.push({ ...params })
+        return result(params, [entity()], 201)
+      },
+    },
+    '/list?page=3&page_size=50',
+  )
+  t.after(ctx.stop)
+  assert.equal(ctx.vm.pageSize, 50)
+  assert.equal(calls.at(-1).page, 3)
+  ctx.vm.pageSize = 100
+  await settle()
+  assert.equal(ctx.vm.page, 1)
+  assert.equal(calls.at(-1).page_size, 100)
+  assert.equal(ctx.router.currentRoute.value.query.page_size, '100')
+  await ctx.router.push('/list?page=2&page_size=20')
+  await settle()
+  assert.equal(ctx.vm.page, 2)
+  assert.equal(calls.at(-1).page_size, 20)
+  assert.equal(calls.at(-1).page, 2)
+})
+
 test('late deletion failure cannot hide a newer list, including returning to the original query', async (t) => {
   for (const returnToOriginal of [false, true]) {
     const deletion = deferred()
@@ -90,7 +116,7 @@ test('current deletion failure remains visible without hiding successfully loade
     },
   })
   t.after(ctx.stop)
-  await ctx.vm.remove(ctx.vm.items[0])
+  assert.equal(await ctx.vm.remove(ctx.vm.items[0]), false)
   assert.ok(ctx.vm.removeError)
   assert.equal(ctx.vm.loadError, '')
   assert.equal(ctx.vm.total, 81)
@@ -423,7 +449,7 @@ test('real page table and cards each render twenty server rows on page two and o
         .use(createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': messages } })),
     )
     assert.equal((html.match(/class="ui-pagination\b/g) ?? []).length, 1)
-    assert.match(html, /data-testid="pagination-total"[^>]*>\s*61/)
+    assert.match(html, /data-testid="pagination-total"[^>]*>\s*21–40 of 61/)
     assert.match(html, /Page 2/)
     assert.match(html, /Entity 21/)
     assert.match(html, /Entity 40/)

@@ -56,6 +56,23 @@ test('long labels and feedback retain their full text and native control associa
   assert.ok(failed.includes(`id="${errorId}"`))
 })
 
+test('reserved feedback is opt-in and silent until real help or an error is available', async () => {
+  const ordinary = await fieldHtml({ label: 'Name' })
+  assert.doesNotMatch(ordinary, /ui-field-feedback-space/)
+  const reserved = await fieldHtml({ label: 'Name', reserveFeedback: true })
+  assert.match(reserved, /class="ui-field-feedback-space" aria-hidden="true"/)
+  assert.doesNotMatch(reserved, /aria-describedby|role="alert"/)
+  const error = await fieldHtml({ label: 'Name', reserveFeedback: true, error: 'Required' })
+  assert.doesNotMatch(error, /ui-field-feedback-space/)
+  assert.match(error, /role="alert"/)
+  assert.match(error, /aria-describedby="error-/)
+  const help = await fieldHtml({ label: 'Name', reserveFeedback: true, help: 'Guidance' })
+  assert.doesNotMatch(help, /ui-field-feedback-space/)
+  assert.match(help, /Guidance/)
+  const hidden = await fieldHtml({ label: 'Name', reserveFeedback: true, showFeedback: false })
+  assert.doesNotMatch(hidden, /ui-field-feedback-space/)
+})
+
 test('form actions preserve slot order, disabled buttons and external form submission', async () => {
   const { default: Actions } = await load('components/business/FormActions.vue')
   const html = await renderToString(

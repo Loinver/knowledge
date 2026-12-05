@@ -16,6 +16,7 @@ const props = withDefaults(
     disabled?: boolean
     readonly?: boolean
     showFeedback?: boolean
+    reserveFeedback?: boolean
     labelFor?: string
     labelProps?: Record<string, unknown>
     validationStatus?: string
@@ -122,6 +123,11 @@ provide(fieldContextKey, {
           ><slot name="feedback">{{ help || feedback }}</slot></slot
         >
       </FieldDescription>
+      <div
+        v-else-if="reserveFeedback && showFeedback"
+        class="ui-field-feedback-space"
+        aria-hidden="true"
+      />
     </Field>
   </div>
 </template>
@@ -157,5 +163,10 @@ provide(fieldContextKey, {
   font-size: var(--font-caption);
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.ui-field-feedback-space {
+  min-height: calc(var(--font-caption) * 1.5);
+  margin-top: var(--space-1);
 }
 </style>

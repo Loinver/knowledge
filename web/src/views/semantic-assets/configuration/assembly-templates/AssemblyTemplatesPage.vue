@@ -31,8 +31,10 @@ import {
   UiTable,
   UiTag,
 } from '@/components/ui'
+import { positiveInteger } from '@/components/ui/tableTypes'
 import { useAssetAccess } from '@/composables/useAssetAccess'
 import { useDraftGuard } from '@/composables/useDraftGuard'
+import { useListPageSize } from '@/composables/useListPageSize'
 import TemplateCoreCheck from '@/views/semantic-assets/configuration/assembly-templates/components/TemplateCoreCheck.vue'
 
 import AssetIdentity from '../../components/AssetIdentity.vue'
@@ -51,14 +53,32 @@ const { t, locale } = useI18n()
 const { canWrite } = useAssetAccess()
 const route = useRoute()
 const router = useRouter()
+const listPath = route.path
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'assembly-templates',
+  () => route.query.page_size,
+)
+let restoringQuery = false
+function routeQuery() {
+  return {
+    page: positiveInteger(Number(typeof route.query.page === 'string' ? route.query.page : ''), 1),
+    pageSize: resolvePageSize(route.query.page_size),
+    q: typeof route.query.q === 'string' ? route.query.q : '',
+    kind:
+      typeof route.query.kind === 'string' && ['builtin', 'custom'].includes(route.query.kind)
+        ? route.query.kind
+        : null,
+  }
+}
+const initialQuery = routeQuery()
+// Keep the effective route snapshot stable while local preferences are being persisted.
+let syncedQuery = initialQuery
 const items = ref<Template[]>([])
 const total = ref(0)
-const page = ref(Math.max(1, Number(route.query.page) || 1))
-const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const page = ref(initialQuery.page)
+const query = ref(initialQuery.q)
 const search = ref(query.value)
-const filter = ref<string | null>(
-  ['builtin', 'custom'].includes(String(route.query.kind)) ? String(route.query.kind) : null,
-)
+const filter = ref<string | null>(initialQuery.kind)
 const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
@@ -119,6 +139,24 @@ let editorValidationGeneration = 0
 let instanceValidationGeneration = 0
 let editorInputGeneration = 0
 let instanceInputGeneration = 0
+const listQuery = computed(() => ({
+  q: search.value,
+  page: page.value,
+  page_size: pageSize.value,
+  builtin: filter.value === null ? undefined : filter.value === 'builtin',
+}))
+const listKey = computed(() => JSON.stringify(listQuery.value))
+watch(
+  listKey,
+  () => {
+    listController?.abort()
+    items.value = []
+    total.value = 0
+    listError.value = ''
+    loading.value = false
+  },
+  { flush: 'sync' },
+)
 
 function empty(): TemplateInput {
   return {
@@ -302,30 +340,26 @@ async function run(action: (isCurrent: () => boolean) => Promise<void>) {
   }
 }
 async function load() {
+  if (controller.signal.aborted) return
   listController?.abort()
   const request = new AbortController()
   listController = request
+  const key = listKey.value
+  const owns = () => !controller.signal.aborted && !request.signal.aborted && key === listKey.value
   loading.value = true
   listError.value = ''
   items.value = []
   try {
-    const result = await api.list(
-      {
-        q: search.value,
-        page: page.value,
-        builtin: filter.value === null ? undefined : filter.value === 'builtin',
-      },
-      request.signal,
-    )
-    if (request.signal.aborted) return
+    const result = await api.list(listQuery.value, request.signal)
+    if (!owns()) return
     items.value = result.items
     total.value = result.total
-    const lastPage = Math.max(1, Math.ceil(result.total / 20))
+    const lastPage = Math.max(1, Math.ceil(result.total / pageSize.value))
     if (page.value > lastPage) page.value = lastPage
   } catch (err) {
-    if (!request.signal.aborted) listError.value = message(err)
+    if (owns()) listError.value = message(err)
   } finally {
-    if (!request.signal.aborted) {
+    if (owns()) {
       loading.value = false
       initialized.value = true
     }
@@ -663,14 +697,58 @@ watch(
   },
   { flush: 'sync' },
 )
-watch([page, search, filter], load, { immediate: true })
-watch([page, search, filter], () => {
+watch([page, pageSize, search, filter], load, { immediate: true })
+watch(
+  pageSize,
+  () => {
+    if (!restoringQuery) page.value = 1
+  },
+  { flush: 'sync' },
+)
+function changePageSize(value: number) {
+  pageSize.value = resolvePageSize(value)
+}
+// Route updates restore the submitted query; our own replace must not overwrite input drafts.
+watch(
+  () => route.query,
+  () => {
+    if (route.path !== listPath) return
+    const next = routeQuery()
+    syncedQuery = next
+    if (
+      page.value === next.page &&
+      pageSize.value === next.pageSize &&
+      search.value === next.q &&
+      filter.value === next.kind
+    )
+      return
+    restoringQuery = true
+    pageSize.value = next.pageSize
+    page.value = next.page
+    search.value = next.q
+    query.value = next.q
+    filter.value = next.kind
+    restoringQuery = false
+  },
+  { flush: 'sync' },
+)
+watch([page, pageSize, search, filter], () => {
+  if (route.path !== listPath) return
+  const current = syncedQuery
+  if (
+    page.value === current.page &&
+    pageSize.value === current.pageSize &&
+    search.value === current.q &&
+    filter.value === current.kind
+  )
+    return
   void router.replace({
     query: {
       ...route.query,
       q: search.value || undefined,
       kind: filter.value || undefined,
       page: page.value > 1 ? page.value : undefined,
+      page_size: pageSize.value,
     },
   })
 })
@@ -784,7 +862,8 @@ onBeforeUnmount(() => {
         mode="remote"
         :total="total"
         :page="page"
-        :page-size="20"
+        :page-size="pageSize"
+        :pagination="{ showSizePicker: true, pageSizes }"
         :initialized="initialized"
         :error="listError"
         :row-key="(row: Template) => row.id"
@@ -794,6 +873,7 @@ onBeforeUnmount(() => {
         :loading="loading"
         :scroll-x="1000"
         @update:page="page = $event"
+        @update:page-size="changePageSize"
         @retry="load"
         ><template #toolbar><span /></template
         ><template #empty

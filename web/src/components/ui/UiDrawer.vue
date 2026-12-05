@@ -3,6 +3,8 @@ import { DialogContent, DialogOverlay, DialogPortal } from 'reka-ui'
 import { computed, nextTick, provide, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { usePageActive } from '@/composables/pageLifetime'
+
 import { sheetContextKey } from './overlayTypes'
 import { Sheet, SheetTitle } from './primitives/sheet'
 
@@ -31,6 +33,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ 'update:show': [show: boolean]; 'after-enter': []; 'after-leave': [] }>()
 const { t } = useI18n()
+const pageActive = usePageActive()
 const title = ref('')
 const id = `sheet-${useId()}`
 let origin: HTMLElement | null = null
@@ -50,7 +53,9 @@ watch(
   },
   { flush: 'sync', immediate: true },
 )
-const close = () => emit('update:show', false)
+const close = () => {
+  if (pageActive.value) emit('update:show', false)
+}
 provide(sheetContextKey, {
   close,
   setTitle: (value) => (title.value = value),
@@ -75,12 +80,12 @@ function focus(event: Event) {
 }
 function returnFocus(event: Event) {
   event.preventDefault()
-  if (!props.show && origin?.isConnected) origin.focus()
+  if (pageActive.value && !props.show && origin?.isConnected) origin.focus()
 }
 const dimension = (value?: string | number) => (typeof value === 'number' ? `${value}px` : value)
 </script>
 <template>
-  <Sheet :open="show" :modal="modal" @update:open="!$event && close()">
+  <Sheet :open="show && pageActive" :modal="modal" @update:open="!$event && close()">
     <DialogPortal>
       <DialogOverlay v-if="showMask" class="ui-overlay" />
       <DialogContent

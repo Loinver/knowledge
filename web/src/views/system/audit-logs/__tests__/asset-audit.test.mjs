@@ -35,7 +35,7 @@ const messages = JSON.parse(
 
 const entry = 'views/system/audit-logs/components/AssetAuditLogs.vue'
 const expose =
-  'data,error,loading,page,query,action,objectType,result,timeRange,search,reset,reload'
+  'data,error,loading,page,pageSize,query,action,objectType,result,timeRange,search,reset,reload'
 
 test('audit filters use server pagination, UTC ranges and reset to the first page', async (t) => {
   const calls = []
@@ -83,6 +83,61 @@ test('audit filters use server pagination, UTC ranges and reset to the first pag
   assert.equal(calls.at(-1).q, undefined)
   assert.equal(calls.at(-1).since, undefined)
   assert.equal(calls.at(-1).object_type, undefined)
+})
+
+test('test_asset_capacity_uses_independent_url_parameters_and_clamps_after_remote_success', async (t) => {
+  const requests = []
+  const ctx = await mount(
+    entry,
+    {
+      '@/api/asset-audit': {
+        assetAuditApi: {
+          page: (params, signal) => {
+            const request = { ...deferred(), params, signal }
+            requests.push(request)
+            return request.promise
+          },
+        },
+      },
+    },
+    expose,
+    '/system/audit-logs?page=3&page_size=10&q=account&asset_page=2&asset_page_size=50&asset_q=asset&asset_action=PUBLISH&keep=yes',
+  )
+  t.after(ctx.stop)
+  assert.equal(requests[0].params.page, 2)
+  assert.equal(requests[0].params.page_size, 50)
+  assert.equal(requests[0].params.q, 'asset')
+  const old = requests[0]
+  ctx.vm.query = 'unsubmitted draft'
+  ctx.vm.pageSize = 20
+  await settle()
+  assert.equal(requests.at(-1).params.page, 1)
+  assert.equal(requests.at(-1).params.page_size, 20)
+  assert.equal(requests.at(-1).params.action, 'PUBLISH')
+  assert.equal(ctx.vm.query, 'unsubmitted draft')
+  assert.equal(ctx.router.currentRoute.value.query.page_size, '10')
+  assert.equal(ctx.router.currentRoute.value.query.q, 'account')
+  assert.equal(old.signal.aborted, true)
+  old.resolve({ items: [{ id: 'old' }], total: 0 })
+  await settle()
+  assert.equal(ctx.vm.data, null)
+  await ctx.router.push(
+    '/system/audit-logs?asset_page=8&asset_page_size=100&asset_q=current&asset_result=FAILED&keep=yes',
+  )
+  await settle()
+  assert.equal(requests.at(-1).params.page, 8)
+  assert.equal(requests.at(-1).params.page_size, 100)
+  assert.equal(requests.at(-1).params.result, 'FAILED')
+  requests.at(-1).resolve({ items: [], total: 101 })
+  await settle()
+  assert.equal(ctx.vm.page, 2)
+  assert.equal(requests.at(-1).params.page, 2)
+  requests.at(-1).resolve({ items: [{ id: 'current' }], total: 101 })
+  await settle()
+  assert.equal(ctx.vm.data.items[0].id, 'current')
+  assert.equal(ctx.vm.loading, false)
+  assert.equal(ctx.router.currentRoute.value.query.asset_page, '2')
+  assert.equal(ctx.router.currentRoute.value.query.keep, 'yes')
 })
 
 test('late audit responses cannot replace current filters or survive unmount', async (t) => {
