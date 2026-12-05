@@ -59,3 +59,5 @@ API 字段和参数以运行服务的 `/openapi.json`、`/docs` 及[生成契约
 架构整改的显式检查入口见[前端体积预算与图布局容量基准](development/performance-budget.md)。浏览器会话的同源 HTTPS 配置、兼容窗口和验收范围见[ADR 0007](adr/0007-browser-session-storage-proposal.md)。
 
 API 变更的 CI 基线、严格阻断及精确指纹复核流程见[API兼容性门禁](development/api-compatibility.md)。
+
+PR #3 的前端单测、API 门禁及三个主 E2E 分片失败修复见[2026-12-05 CI 检查修复记录](development/ci-check-fixes-2026-12-05.md)。

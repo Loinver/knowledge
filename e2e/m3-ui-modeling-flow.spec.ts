@@ -165,11 +165,13 @@ async function createRelationType(
   await rangeOption.click()
   await expect(rangeField.getByRole('combobox')).toHaveValue(range)
   await saveOverlay(page)
+  await page.getByRole('searchbox', { name: '搜索', exact: true }).fill(name)
+  await page.getByRole('button', { name: '搜索', exact: true }).click()
   await expect(page.getByText(name, { exact: true }).first()).toBeVisible()
 }
 
 async function deleteRelationTypeThroughUI(page: Page, name: string, label: string): Promise<void> {
-  await page.goto('/ontology/relation-types')
+  await page.goto(`/ontology/relation-types?q=${name}`)
   const row = page.locator('tr').filter({ hasText: name }).first()
   await row.getByRole('button', { name: '删除', exact: true }).click()
   await page.getByRole('button', { name: '确认', exact: true }).click()
@@ -193,8 +195,8 @@ async function publishEntityType(page: Page, name: string): Promise<void> {
 }
 
 /** 发布关系类型：列表页行内发布按钮。 */
-async function publishRelationType(page: Page, label: string): Promise<void> {
-  await page.goto('/ontology/relation-types')
+async function publishRelationType(page: Page, name: string, label: string): Promise<void> {
+  await page.goto(`/ontology/relation-types?q=${name}`)
   // 行内发布按钮的父行包含关系类型名。
   const row = page.locator('tr').filter({ hasText: label }).first()
   await row.getByRole('button', { name: '发布', exact: true }).click()
@@ -309,7 +311,7 @@ test('建模链全程走界面：命名空间 → 实体类型 → 关系类型 
     `界面部门${stamp}`,
   )
   await deleteRelationTypeThroughUI(page, `UiDeleteWorksIn${stamp}`, `界面删除关系${stamp}`)
-  await publishRelationType(page, `界面就职于${stamp}`)
+  await publishRelationType(page, `UiWorksIn${stamp}`, `界面就职于${stamp}`)
 
   await createDomain(
     page,

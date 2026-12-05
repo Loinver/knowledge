@@ -44,6 +44,7 @@ const workspace = useWorkspace()
           <UiSwitch
             id="multi-tabs"
             :value="ui.multiTabs"
+            :aria-label="t('preferences.multiTabs')"
             :disabled="workspace?.pending.value"
             aria-describedby="multi-tabs-help"
             @update:value="workspace?.setEnabled($event)"

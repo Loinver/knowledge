@@ -385,7 +385,7 @@ test('entity creation and ontology creation/editing do not fabricate English lab
   assert.equal(ontoCtx.vm.displayLabel(onto), 'Not translated')
 })
 
-test('relation detail renders missing English as untranslated', async (t) => {
+test('relation detail marks untranslated definitions and keeps missing endpoint labels identifiable', async (t) => {
   const ctx = await mount(
     'views/semantic-assets/relation-types/RelationTypeDetailPage.vue',
     {
@@ -399,7 +399,8 @@ test('relation detail renders missing English as untranslated', async (t) => {
   )
   t.after(ctx.stop)
   assert.equal(ctx.vm.localized(ctx.vm.data.definition_i18n), 'Not translated')
-  assert.equal(ctx.vm.endpointName(1), 'Not translated')
+  assert.equal(ctx.vm.endpointName(1), '#1')
+  assert.equal(ctx.vm.endpointName(99), '#99')
 })
 
 test('generated API aliases retain validation counts, binding and four states at runtime', async () => {

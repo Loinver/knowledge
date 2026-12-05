@@ -90,3 +90,29 @@ KG_KNOWLEDGE_WORKERS_ENABLED=false \
   tests/test_m3_extraction.py::test_evidence_traceability \
   tests/test_m3_extraction.py::test_three_relation_modes
 ```
+
+## 2026-12-05 PR #3 契约复核
+
+核验范围为 `main@5d5b731a30793e7878c662d1555d78a599a06060` 到 PR #3 的 `b3e153a4b0c8c6d555a5e32cfb8ed06e3039a9e4`，以及本次复核记录和文档。PR 在 `server/`、`scripts/` 与 `.github/` 下没有差异。失败的 [GitHub Actions 运行 47523197292](https://github.com/Loinver/knowledge/actions/runs/47523197292/job/145683848277) 已完成契约导出，门禁以 `manual-review`、退出码 2 阻断；已有 PR #2 记录绑定的是另一组基础与候选契约，不能复用。
+
+下载该运行的 `api-compatibility` 产物 `15933524427`，校验 ZIP 的 SHA-256 为 `6cb35a613deaeb5b76f388e0bb6650497c07e75bb0e3cfb88d26bee5f8b42ad6`。其中 `base.json` 与 `head.json` 各 851246 字节，逐字节相同；本地 Python 3.13 按现有导出脚本生成的契约也与之相同。三者 SHA-256 均为 `ee09a3edb476e58e27be3871a58d9acb88da9c2c80ef7196a07ee6fdb9c9335d`。本地使用原有复核文件重现了完整 CI 报告及四项指纹：229 个操作全部保留，210 条人工项，破坏项和错误项均为 0。
+
+主会话将 210 条人工项配成 105 对，逐项核对提示代码、位置、实际值、展开模型和引用链，共解析 99 个不同的本地引用。每侧分类如下：
+
+| 人工项                    |    数量 | 直接核验结果                                             |
+| ------------------------- | ------: | -------------------------------------------------------- |
+| `format`                  |      41 | 格式值逐项相同                                           |
+| `pattern`                 |      28 | 正则约束逐项相同                                         |
+| `oneOf` / `discriminator` | 16 / 16 | 分支、鉴别字段及引用映射相同，引用均可解析               |
+| `anyOf`                   |       1 | 422 错误位置继续接受字符串和整数                         |
+| `$schema` / `$id`         |   1 / 1 | 声明逐项相同                                             |
+| `maximum`                 |       1 | 使用 Python 整数读取，精确上限均为 `9223372036854775807` |
+
+新增的主会话复核记录仅绑定本次原始契约、完整报告和检查器四项指纹。比较器、门禁与工作流保持原有规则。原始产物运行门禁得到 `reviewed`、退出码 0；保留全部 210 条人工项。改动契约原始字节仍需重新复核，删除既有操作仍被判为破坏性变更。门禁和比较器现有 75 项定向测试通过，命令如下：
+
+```sh
+node --test scripts/__tests__/api-compatibility-gate.test.mjs \
+  scripts/__tests__/openapi-compatibility.test.mjs
+```
+
+独立 Quality 执行者 Erdos 因服务限流 `429 Too Many Requests` 未能启动，独立复核为 `NOT_RUN`；本条记录署名主会话，不代表独立审查已通过。本条记录只证明本地契约门禁结果，远端 CI 尚未复跑；前端和浏览器检查的后续结果见 [PR #3 CI 检查修复记录](ci-check-fixes-2026-12-05.md)。

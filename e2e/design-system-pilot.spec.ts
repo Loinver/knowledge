@@ -120,7 +120,7 @@ test('knowledge table uses actual remote totals and resets server pagination aft
     const url = new URL(res.url())
     return url.pathname === '/api/v1/knowledge-bases' && url.searchParams.get('sort') === 'name'
   })
-  await page.getByRole('combobox').last().click()
+  await page.getByRole('combobox', { name: '排序', exact: true }).click()
   await page.getByRole('option').filter({ hasText: '名称' }).click()
   const sorted = await responseData<{
     items: Array<{ name: string }>

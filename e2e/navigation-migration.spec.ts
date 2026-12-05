@@ -210,7 +210,11 @@ test('test_object_breadcrumbs_use_loaded_identity_and_link_to_owner @navigation 
       }),
     ).toBeVisible()
     await expect(page.locator('.page-header .asset-identity')).toContainText(detail.object.name)
-    await expect(crumbs(page)).toHaveText(['标准语义资产', detail.parent, detail.object.name])
+    await expect(crumbs(page)).toHaveText([
+      '标准语义资产',
+      detail.parent,
+      detail.object.label_i18n['zh-CN'],
+    ])
     await expect(selectedMenu(page)).toHaveText(detail.parent)
     await expect(page.getByText(detail.object.iri, { exact: true }).first()).toBeVisible()
     await page

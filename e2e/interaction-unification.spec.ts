@@ -103,7 +103,9 @@ test('inspector close returns focus to the most recently selected asset', async 
   const published = (await revealAssetRow(page, entityCatalog.published.id)).locator('.name-link')
   await published.focus()
   await published.press('Enter')
-  await expect(page.locator('.asset-inspector h2')).toHaveText('UI 验收已发布类型')
+  await expect(page.locator('.asset-inspector h2')).toHaveText(
+    entityCatalog.published.label_i18n['zh-CN'],
+  )
   await page.locator('.asset-inspector').getByRole('button', { name: '关闭', exact: true }).click()
   await expect(page.locator('.asset-inspector')).toHaveCount(0)
   await expect(published).toBeFocused()
@@ -115,7 +117,7 @@ test('relation cards expose detail failures and retry without fabricating endpoi
   network,
 }) => {
   await network.failOnce({ path: `/relations/${routeCatalog.relation.id}` })
-  await page.goto('/ontology/relation-types?view=card')
+  await page.goto(`/ontology/relation-types?q=${routeCatalog.relation.name}&view=card`)
   const card = page.locator('.rel-card').filter({ hasText: routeCatalog.relation.name })
   await expect(card.getByRole('alert')).toBeVisible()
   await expect(card.locator('.rel-graph')).toHaveCount(0)

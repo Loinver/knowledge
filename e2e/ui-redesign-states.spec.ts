@@ -517,7 +517,7 @@ test('preview: loading, duplicate prevention, error and retry to real rows', asy
   }
   await expectError(page)
   await expect(page.getByRole('alert').filter({ hasText: '预览失败，请重试。' })).toContainText(
-    'KG.INTERNAL_ERROR',
+    '服务端内部错误，请稍后重试或联系管理员',
   )
   await capture(page, info, evidence, 'preview-error', 'preview 503, selection retained')
   const next = waitForApi(page, target)

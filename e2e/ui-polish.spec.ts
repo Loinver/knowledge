@@ -395,7 +395,7 @@ test('narrow mapping scroll keeps step navigation above its content', async ({
   await page.locator('.step-content').hover()
   await page.mouse.wheel(0, 450)
   await expect
-    .poll(() => page.locator('#main-content').evaluate((el) => el.scrollTop))
+    .poll(() => page.locator('.workspace-viewport:visible').evaluate((el) => el.scrollTop))
     .toBeGreaterThan(0)
   const heading = page.locator('.wizard-heading')
   await expect(heading).toBeVisible()
@@ -487,7 +487,7 @@ test('long relation details retain all fields in a narrow desktop', async ({
     },
   )
   await page.goto('/ontology/relation-types/' + data.relation.id)
-  await expect(page.locator('.page-header h1').first()).toHaveText('关系类型详情')
+  await expect(page.locator('.page-header h1').first()).toHaveText(longName)
   const relationIdentity = page.locator('dd').filter({ hasText: longName }).first()
   await expect(relationIdentity).toContainText(longName)
   const dimensions = await relationIdentity.evaluate((el) => ({

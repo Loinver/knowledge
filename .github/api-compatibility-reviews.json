@@ -55,6 +55,17 @@
       "reviewer": "Codex 独立代码质量复核（Zeno，2026-12-04）",
       "reason": "逐值、逐引用核对全部210条人工项。227个旧操作保留，新增两个读取操作，三个旧路径追加可选参数，两个响应模型追加可选字段。核对旧调用兼容、发布并发令牌、冻结图上下文及完整结果统计，定向回归通过。",
       "evidence": "docs/development/api-compatibility.md 的2026-12-04 PR #2契约复核，43项定向pytest及主应用入口10次HTTP核验。"
+    },
+    {
+      "fingerprint": {
+        "baseSha256": "ee09a3edb476e58e27be3871a58d9acb88da9c2c80ef7196a07ee6fdb9c9335d",
+        "headSha256": "ee09a3edb476e58e27be3871a58d9acb88da9c2c80ef7196a07ee6fdb9c9335d",
+        "reportSha256": "513cb2b8405d3b6abf28a8e420b45e9d41352ffe16c0803002f52bc1d28ed488",
+        "checkerSha256": "e397983af0cb845402af7afffb6a8b156b38fb61030debcc7b1811418bdf9df5"
+      },
+      "reviewer": "Codex 主会话（本地契约复核，2026-12-05）",
+      "reason": "PR #3 的基础与候选契约逐字节相同，229个操作全部保留。210条人工项逐项配对并核对实际值、展开模型及99个本地引用，大整数上限精确一致。仅复核本次四项指纹，保留严格阻断规则。",
+      "evidence": "docs/development/api-compatibility.md 的2026-12-05 PR #3契约复核，GitHub Actions 47523197292 原始产物、本地门禁复现与75项定向测试；独立质量复核因429未能启动。"
     }
   ]
 }

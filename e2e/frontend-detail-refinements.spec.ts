@@ -275,7 +275,7 @@ test('corrects pages, retains return context and loads the current relation card
   await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('UiDetail')
   expect(new URL(page.url()).searchParams.get('baseReturn')).toBe(origin)
 
-  await page.goto('/ontology/relation-types?view=card&page_size=20')
+  await page.goto(`/ontology/relation-types?q=UiDetailRelation${suffix}&view=card&page_size=20`)
   await expect(page.locator('.rel-card')).toHaveCount(20)
   await page.locator('.ui-pagination').getByRole('button', { name: '下一页', exact: true }).click()
   await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('2')
@@ -299,7 +299,7 @@ test('corrects pages, retains return context and loads the current relation card
 test('table viewport, sticky headings, keyboard behavior and display preferences', async ({
   page,
 }, testInfo) => {
-  await page.goto('/system/users')
+  await page.goto(`/system/users?q=ui_detail_${suffix}_`)
   await expect(page.locator('tr[data-row-key]')).toHaveCount(20)
   const measurements = []
   for (const viewport of [
@@ -337,7 +337,7 @@ test('table viewport, sticky headings, keyboard behavior and display preferences
   await page.locator('.ui-pagination').getByRole('button', { name: '下一页', exact: true }).click()
   await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('2')
   await page.locator('.ui-pagination select').selectOption('50')
-  await expect(page.locator('tr[data-row-key]')).toHaveCount(29)
+  await expect(page.locator('tr[data-row-key]')).toHaveCount(28)
   await expect.poll(() => new URL(page.url()).searchParams.get('page')).not.toBe('2')
   await page.goto('/account/preferences')
   await page.getByLabel('默认每页条数').selectOption('10')
@@ -345,7 +345,7 @@ test('table viewport, sticky headings, keyboard behavior and display preferences
   await expect(page.locator('.ui-pagination select')).toHaveValue('50')
   await page.goto('/system/users?page_size=20')
   await expect(page.locator('.ui-pagination select')).toHaveValue('20')
-  await page.goto('/ontology/entity-types')
+  await page.goto(`/ontology/entity-types?q=${entityName}`)
   await expect(page.locator(`tr[data-row-key="${entity.id}"]`)).toHaveAttribute('tabindex', '0')
   await page.locator(`tr[data-row-key="${entity.id}"]`).focus()
   await page.keyboard.press('Enter')
@@ -390,7 +390,8 @@ test('delete waits and retains failures; form Enter submits and labels can retry
   await form.getByLabel(/^中文标签/).fill('键盘创建测试')
   await form.getByLabel(/^中文标签/).press('Enter')
   await expect(form).toBeHidden()
-  await expect(page.locator('tr[data-row-key]')).toContainText('键盘创建测试')
+  await expect(page).toHaveURL(/\/ontology\/designer\?ontology=\d+/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('键盘创建测试')
 
   await page.route('**/api/v1/entity-types?*', (route) =>
     route.fulfill({
