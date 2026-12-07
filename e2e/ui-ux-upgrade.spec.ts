@@ -86,7 +86,7 @@ test('UI/UX workspace, search, details and graph at supported desktop sizes @rea
         expect(queryPanel!.height).toBeLessThan(210)
       }
       await expectNoPageOverflow(page)
-      for (const select of await page.locator('.search-panel .ui-select').all()) {
+      for (const select of await page.locator('.search-panel .ui-select:visible').all()) {
         const outer = await select.boundingBox()
         const input = await select.locator('input').boundingBox()
         expect(Math.abs(outer!.x - input!.x)).toBeLessThanOrEqual(1)

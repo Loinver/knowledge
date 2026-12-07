@@ -474,28 +474,32 @@ watch(evidenceOpen, async (open, previous) => {
               @evidence="openEvidence(citation.source.chunk_id, $event)"
             />
           </section>
-          <div class="kb-meta" role="status">
-            <span>{{
-              t('kb.searchSummary', {
-                matches: current.retrieval.total_matches,
-                shown: current.retrieval.items.length,
-                documents: current.retrieval.coverage.searchable_documents,
-                total: current.retrieval.coverage.total_documents,
-              })
-            }}</span>
+          <div class="kb-results-toolbar">
+            <div class="kb-results-summary">
+              <div class="kb-meta" role="status">
+                <span>{{
+                  t('kb.searchSummary', {
+                    matches: current.retrieval.total_matches,
+                    shown: current.retrieval.items.length,
+                    documents: current.retrieval.coverage.searchable_documents,
+                    total: current.retrieval.coverage.total_documents,
+                  })
+                }}</span>
+              </div>
+              <p class="kb-muted">
+                {{ t('kb.retrieval.limitSummary', { k: current.retrieval.top_k, size: pageSize }) }}
+              </p>
+            </div>
+            <UiSelect
+              :value="groupByDocument ? 'document' : 'rank'"
+              :options="[
+                { value: 'rank', label: t('kb.retrieval.rankOrder') },
+                { value: 'document', label: t('kb.retrieval.groupDocuments') },
+              ]"
+              :aria-label="t('kb.retrieval.presentation')"
+              @update:value="changeGrouping"
+            />
           </div>
-          <p class="kb-muted">
-            {{ t('kb.retrieval.limitSummary', { k: current.retrieval.top_k, size: pageSize }) }}
-          </p>
-          <UiSelect
-            :value="groupByDocument ? 'document' : 'rank'"
-            :options="[
-              { value: 'rank', label: t('kb.retrieval.rankOrder') },
-              { value: 'document', label: t('kb.retrieval.groupDocuments') },
-            ]"
-            :aria-label="t('kb.retrieval.presentation')"
-            @update:value="changeGrouping"
-          />
           <p v-if="groupByDocument" class="kb-muted">{{ t('kb.retrieval.groupHelp') }}</p>
           <UiAlert
             v-if="
@@ -611,6 +615,27 @@ watch(evidenceOpen, async (open, previous) => {
 </template>
 
 <style scoped>
+.kb-results-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+.kb-results-summary {
+  display: grid;
+  gap: var(--space-1);
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.kb-results-summary p {
+  margin: 0;
+}
+.kb-results-toolbar > .ui-select {
+  flex: 0 1 240px;
+  min-width: 0;
+  max-width: 100%;
+}
 .kb-quote {
   margin: 0;
   border-left: 3px solid var(--action-primary);

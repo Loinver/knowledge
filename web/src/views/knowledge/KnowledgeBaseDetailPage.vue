@@ -337,9 +337,6 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
     </PageHeader>
     <UiAlert v-if="!canWrite" type="info">{{ t('ui.readonly') }}</UiAlert>
     <UiAlert v-if="current?.base.archived" type="warning">{{ t('kb.archivedNotice') }}</UiAlert>
-    <UiAlert v-if="error" type="error" role="alert"
-      >{{ error }} <UiButton @click="reload">{{ t('kb.retry') }}</UiButton></UiAlert
-    >
     <UiAlert v-if="actionError" type="error" role="alert"
       >{{ actionError }} <UiButton @click="reload">{{ t('kb.refresh') }}</UiButton></UiAlert
     >
