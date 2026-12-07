@@ -47,7 +47,12 @@ async function setup(t, overrides = {}, role = 'EDITOR') {
   const originalDocument = globalThis.document
   const timers = new Map()
   const cleared = []
-  const environment = { hidden: false, accept: true, confirmations: 0 }
+  const environment = {
+    hidden: false,
+    accept: true,
+    confirmations: 0,
+    documentElement: { dataset: {} },
+  }
   globalThis.window = {
     setInterval(callback, ms) {
       assert.equal(ms, 2000)
@@ -572,9 +577,10 @@ test('task prev and next load real pages once for 21 rows and allow returning fr
   assert.equal(view.vm.canNext, false)
   view.vm.page = 2
   await settle()
-  assert.deepEqual(calls, [1, 2, 1, 2])
-  assert.deepEqual(view.vm.tasks, [])
-  assert.equal(view.vm.canPrevious, true)
+  assert.deepEqual(calls, [1, 2, 1, 2, 1])
+  assert.equal(view.vm.page, 1)
+  assert.equal(view.vm.tasks.length, 20)
+  assert.equal(view.vm.canPrevious, false)
   view.vm.previousPage()
   await settle()
   assert.deepEqual(calls, [1, 2, 1, 2, 1])
@@ -589,23 +595,29 @@ test('task page consumes the real paginated API and JSON envelope without slicin
     assert.equal(config.params.page_size, 20)
     assert.ok(config.signal instanceof AbortSignal)
     calls.push(config.params.page)
-    const items = config.params.page === 1 ? [task(3), task(2)] : [task(1)]
+    const items =
+      config.params.page === 1
+        ? Array.from({ length: 20 }, (_, index) => task(21 - index))
+        : [task(1)]
     return {
       config,
       status: 200,
       statusText: 'OK',
       headers: {},
-      // A smaller server page size proves navigation uses response metadata.
-      data: { code: 'KG.OK', message: 'OK', data: taskPage(items, 3, config.params.page, 2) },
+      data: {
+        code: 'KG.OK',
+        message: 'OK',
+        data: taskPage(items, 21, config.params.page, config.params.page_size),
+      },
     }
   }
   const view = await setup(t, { extraction: { tasksPage: built.mod.extractionApi.tasksPage } })
   assert.deepEqual(
     view.vm.tasks.map((item) => item.id),
-    [3, 2],
+    Array.from({ length: 20 }, (_, index) => 21 - index),
   )
-  assert.equal(view.vm.total, 3)
-  assert.equal(view.vm.pageSize, 2)
+  assert.equal(view.vm.total, 21)
+  assert.equal(view.vm.pageSize, 20)
   assert.equal(view.vm.canNext, true)
   view.vm.nextPage()
   await settle()
@@ -613,7 +625,7 @@ test('task page consumes the real paginated API and JSON envelope without slicin
     view.vm.tasks.map((item) => item.id),
     [1],
   )
-  assert.equal(view.vm.total, 3)
+  assert.equal(view.vm.total, 21)
   assert.equal(view.vm.canNext, false)
   assert.deepEqual(calls, [1, 2])
 })
@@ -627,6 +639,38 @@ test('task pagination blocks a next page when the final page is exactly full', a
   view.vm.nextPage()
   await settle()
   assert.equal(view.vm.page, 1)
+})
+
+test('test_capacity_resets_task_page_and_cancels_prior_reads_without_accepting_server_size_drift', async (t) => {
+  const requests = []
+  const view = await setup(t, {
+    extraction: {
+      tasksPage: (page, signal, size) => {
+        const request = { ...deferred(), page, signal, size }
+        requests.push(request)
+        return request.promise
+      },
+    },
+  })
+  view.vm.page = 3
+  await settle()
+  const stale = requests.at(-1)
+  view.vm.pageSize = 50
+  await settle()
+  assert.equal(view.vm.page, 1)
+  assert.equal(stale.signal.aborted, true)
+  assert.equal(requests.at(-1).size, 50)
+  assert.equal(requests.at(-1).page, 1)
+  stale.resolve(taskPage([task(99)], 999, 3, 20))
+  await settle()
+  assert.deepEqual(view.vm.tasks, [])
+  assert.equal(view.vm.loading, true)
+  requests.at(-1).resolve(taskPage([task(1)], 101, 1, 20))
+  await settle()
+  assert.equal(view.vm.pageSize, 50)
+  assert.equal(view.vm.tasks[0].id, 1)
+  assert.equal(view.vm.total, 101)
+  assert.equal(view.vm.loading, false)
 })
 
 test('empty task pages retain a zero total and disable both directions', async (t) => {
@@ -668,8 +712,8 @@ test('late task pages cannot replace current loading, rows or errors; failures r
   await settle()
   requests[2].resolve(taskPage([task(99)], 999, 2, 1))
   await old
-  assert.equal(view.vm.tasks[0].id, 21)
-  assert.equal(view.vm.total, 41)
+  assert.deepEqual(view.vm.tasks, [])
+  assert.equal(view.vm.total, 0)
   assert.equal(view.vm.pageSize, 20)
   assert.ok(view.vm.taskError)
   assert.equal(view.vm.canNext, false)
@@ -770,7 +814,7 @@ test('real task SearchTable renders every current-page row, server total and one
   const rows = Array.from({ length: 20 }, (_, i) => task(i + 21))
   const built = await loadReal(
     entry,
-    `tasks.value = ${JSON.stringify(rows)}; total.value = 40; page.value = 2; initialized.value = true`,
+    `page.value = 2; tasks.value = ${JSON.stringify(rows)}; total.value = 40; initialized.value = true`,
   )
   const en = JSON.parse(await readFile(path.join(root, 'web/src/locales/en-US.json'), 'utf8'))
   const i18n = createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': en } })
@@ -795,7 +839,9 @@ test('real task SearchTable renders every current-page row, server total and one
   )?.[0]
   assert.ok(nextButton)
   assert.ok(/\bdisabled(?:[\s=>])/.test(nextButton))
-  assert.doesNotMatch(html, /type="search"|ui-pagination|20 results|class="n-data-table/)
+  assert.doesNotMatch(html, /type="search"|20 results|class="n-data-table/)
+  assert.equal((html.match(/class="[^"]*\bui-pagination\b[^"]*"/g) ?? []).length, 1)
+  assert.match(html, /<select/)
   const failed = await loadReal(entry, "initialized.value = true; taskError.value = 'Read failed'")
   const errorHtml = await renderToString(
     createSSRApp(failed.default).use(i18n).use(pinia).use(router),

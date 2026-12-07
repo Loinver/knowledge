@@ -18,6 +18,29 @@ async function i18n(locale) {
   return createI18n({ legacy: false, locale, messages: { [locale]: messages } })
 }
 
+test('relation initial table render preserves the URL page until its first result is available', async (t) => {
+  const key = '__relationInitialPageProbe'
+  const { default: Page } = await load(
+    'views/semantic-assets/relation-types/RelationTypesPage.vue',
+    `globalThis.${key} = { page, loading }`,
+  )
+  t.after(() => delete globalThis[key])
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', component: Page }],
+  })
+  await router.push('/?page=3')
+  await renderToString(
+    createSSRApp(Page)
+      .use(await i18n('en-US'))
+      .use(createPinia())
+      .use(router),
+  )
+  assert.equal(globalThis[key].loading.value, true)
+  assert.equal(globalThis[key].page.value, 3)
+  assert.equal(router.currentRoute.value.query.page, '3')
+})
+
 test('relation semantic controls render both endpoints, OWL and translated definitions with inherited disabled state', async () => {
   const { default: Fields, FormContainer } = await load(
     'views/semantic-assets/relation-types/components/RelationSemanticFields.vue',

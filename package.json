@@ -24,6 +24,7 @@
     "test:server": "cd server && .venv/bin/pytest",
     "test:e2e": "playwright test",
     "test:e2e:ai": "playwright test --config=e2e/knowledge-ai.config.ts",
+    "test:e2e:knowledge": "playwright test --config=e2e/knowledge-improvements.config.ts",
     "test:e2e:modeling": "playwright test --config=e2e/ontology-modeling.config.ts",
     "test:e2e:governance": "playwright test --config=e2e/governance-redesign.config.ts",
     "check:api": "pnpm -C web check:api",

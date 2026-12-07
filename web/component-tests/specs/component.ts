@@ -31,7 +31,11 @@ export const test = base.extend<{ component: Component }>({
     try {
       await use({
         mount: async (kind) => {
-          await page.goto(`/?component=${kind}`)
+          // The fixture loads the selected component with a dynamic import. Its
+          // cold Vite compilation can continue after the page load event. This
+          // isolated surface has no API, polling or HMR; wait for those modules
+          // to finish before applying the unchanged readiness assertion.
+          await page.goto(`/?component=${kind}`, { waitUntil: 'networkidle' })
           await page.waitForFunction(() => Boolean(window.qaComponent))
         },
         update: (props) => page.evaluate((props) => window.qaComponent.update(props), props),

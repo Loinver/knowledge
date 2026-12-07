@@ -92,8 +92,8 @@ test('rejected property editor actions preserve the existing dirty draft', async
     ctx.vm.propertyVisible = false
     assert.equal(ctx.vm.showEditor, true, blocker)
     assert.equal(ctx.vm.form.name, 'UnsavedProperty', blocker)
+    assert.equal(dialog.messages.length, blocker === 'busy' ? 0 : blocker === 'published' ? 1 : 2)
   }
-  assert.equal(dialog.messages.length, 3)
 })
 
 test('rule editor retains cancelled changes, preserves failed saves and closes cleanly after a successful save', async (t) => {

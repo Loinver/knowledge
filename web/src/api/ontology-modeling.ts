@@ -18,10 +18,10 @@ const revisionHeaders = (revision: number) => ({ 'If-Match': String(revision) })
 export const ontologyModelingApi = {
   capabilities: (signal?: AbortSignal) =>
     http.get<ModelingCapabilities>(`${root}/capabilities`, { signal }).then((r) => r.data),
-  list: (ontologyId: number, page = 1, signal?: AbortSignal) =>
+  list: (ontologyId: number, page = 1, signal?: AbortSignal, pageSize = 20) =>
     http
       .get<ModelingProposalPage>(`${root}/proposals`, {
-        params: { ontology_id: ontologyId, page, page_size: 20 },
+        params: { ontology_id: ontologyId, page, page_size: pageSize },
         signal,
       })
       .then((r) => r.data),

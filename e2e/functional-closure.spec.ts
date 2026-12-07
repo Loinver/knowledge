@@ -101,12 +101,14 @@ test('F04 an empty domain reports the missing prerequisite and can publish after
 })
 
 for (const editor of ['basic', 'property', 'rename'] as const) {
-  test(`F07 ${editor} draft survives declined ID navigation and browser back/forward`, async ({
+  test(`F07 ${editor} draft survives declined ID navigation and browser back/forward in single-page mode`, async ({
     signedIn: page,
     identity,
     entityCatalog: c,
     evidence,
   }) => {
+    // Retained workspace pages preserve drafts on navigation; this suite tests destructive navigation.
+    await page.evaluate(() => localStorage.setItem('kg-workspace-tabs', '0'))
     const entities = []
     for (let index = 0; index < 2; index++) {
       const name = uniqueName('GuardEntity')
@@ -187,7 +189,7 @@ test('F08 entity attribute evidence opens the exact frozen source chain', async 
   await page.goto(`/graph/entities/${encodeURIComponent(c.entityIri)}?graph=${c.graphId}`)
   await settleApi(page, evidence)
   await page.getByRole('tab', { name: '证据追溯', exact: true }).click()
-  const row = page.locator('tr').filter({ hasText: '_entity_attrs' }).first()
+  const row = page.getByRole('row', { name: /_entity_attrs/ }).first()
   await expect(row).toBeVisible()
   await row.getByRole('button', { name: '查看链', exact: true }).click()
   await expect(page).toHaveURL(/\/graph\/evidence\?/)

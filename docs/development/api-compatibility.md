@@ -90,3 +90,41 @@ KG_KNOWLEDGE_WORKERS_ENABLED=false \
   tests/test_m3_extraction.py::test_evidence_traceability \
   tests/test_m3_extraction.py::test_three_relation_modes
 ```
+
+## 2026-12-05 PR #3 契约复核
+
+核验范围为 `main@5d5b731a30793e7878c662d1555d78a599a06060` 到 PR #3 的 `b3e153a4b0c8c6d555a5e32cfb8ed06e3039a9e4`，以及本次复核记录和文档。PR 在 `server/`、`scripts/` 与 `.github/` 下没有差异。失败的 [GitHub Actions 运行 47523197292](https://github.com/Loinver/knowledge/actions/runs/47523197292/job/145683848277) 已完成契约导出，门禁以 `manual-review`、退出码 2 阻断；已有 PR #2 记录绑定的是另一组基础与候选契约，不能复用。
+
+下载该运行的 `api-compatibility` 产物 `15933524427`，校验 ZIP 的 SHA-256 为 `6cb35a613deaeb5b76f388e0bb6650497c07e75bb0e3cfb88d26bee5f8b42ad6`。其中 `base.json` 与 `head.json` 各 851246 字节，逐字节相同；本地 Python 3.13 按现有导出脚本生成的契约也与之相同。三者 SHA-256 均为 `ee09a3edb476e58e27be3871a58d9acb88da9c2c80ef7196a07ee6fdb9c9335d`。本地使用原有复核文件重现了完整 CI 报告及四项指纹：229 个操作全部保留，210 条人工项，破坏项和错误项均为 0。
+
+主会话将 210 条人工项配成 105 对，逐项核对提示代码、位置、实际值、展开模型和引用链，共解析 99 个不同的本地引用。每侧分类如下：
+
+| 人工项                    |    数量 | 直接核验结果                                             |
+| ------------------------- | ------: | -------------------------------------------------------- |
+| `format`                  |      41 | 格式值逐项相同                                           |
+| `pattern`                 |      28 | 正则约束逐项相同                                         |
+| `oneOf` / `discriminator` | 16 / 16 | 分支、鉴别字段及引用映射相同，引用均可解析               |
+| `anyOf`                   |       1 | 422 错误位置继续接受字符串和整数                         |
+| `$schema` / `$id`         |   1 / 1 | 声明逐项相同                                             |
+| `maximum`                 |       1 | 使用 Python 整数读取，精确上限均为 `9223372036854775807` |
+
+新增的主会话复核记录仅绑定本次原始契约、完整报告和检查器四项指纹。比较器、门禁与工作流保持原有规则。原始产物运行门禁得到 `reviewed`、退出码 0；保留全部 210 条人工项。改动契约原始字节仍需重新复核，删除既有操作仍被判为破坏性变更。门禁和比较器现有 75 项定向测试通过，命令如下：
+
+```sh
+node --test scripts/__tests__/api-compatibility-gate.test.mjs \
+  scripts/__tests__/openapi-compatibility.test.mjs
+```
+
+独立 Quality 执行者 Erdos 因服务限流 `429 Too Many Requests` 未能启动，独立复核为 `NOT_RUN`；本条记录署名主会话，不代表独立审查已通过。本条记录只证明本地契约门禁结果，远端 CI 尚未复跑；前端和浏览器检查的后续结果见 [PR #3 CI 检查修复记录](ci-check-fixes-2026-12-05.md)。
+
+## 2026-12-07 PR #3 知识库契约复核
+
+基线为 `main@5d5b731a30793e7878c662d1555d78a599a06060`，候选为 `a628a3bf06ab8bcf4576c1040be6d1148a1e1000`。下载 [运行 47766966674](https://github.com/Loinver/knowledge/actions/runs/47766966674) 的 `api-compatibility` 原始产物（ID `16037081608`），使用当前检查器和原复核文件重现完整报告与四项指纹。检查器、门禁和工作流均未修改。结构比较没有破坏项或错误项，人工项为 214 条。
+
+主会话使用 Python 原始整数解析，逐项解析 105 对既有提示、99 个本地引用以及组合模型，实际约束值和展开内容一致。审计查询上限仍精确为 `9223372036854775807`。既有 229 个操作声明逐值一致，旧模型仅 `KnowledgeSearchRequest` 增加 `document_ids` 和 `formats`，原字段、必填项及默认值不变。新增两个固定索引内容/分块 GET 和五个响应模型，没有持久化格式或迁移变化。
+
+另四条人工项是搜索和回答两个入口各增加两个可选属性。省略或使用空数组时保留旧默认范围；文档与格式取交集，在排名前过滤，覆盖统计和回答取证沿用同一范围。`document_ids` 最多 100 项，`formats` 限定 `txt/md/csv`。过去被忽略的额外字段现在受到校验，例如 `document_ids: null`、字符串、超过 100 项，或 `formats: ["pdf"]` 会返回 422。仓库调用方使用合法字段，未知外部调用方的额外属性用法未经验证；新前端需要配套新后端，不能将结构报告解释为所有未知输入均兼容。详见[知识库功能说明](document-knowledge-improvements.md#实现与契约)。
+
+重新执行 `cd server && PYTHONDONTWRITEBYTECODE=1 .venv/bin/pytest -p no:cacheprovider tests/test_knowledge_scope_content.py -q`，33 项通过。覆盖旧请求和空范围、筛选交集、越界及外库文档拒绝、回答来源预算，以及新读取接口的 401、VIEWER 读取、归属、代次冲突、归档、分页、Unicode 偏移、读取前后数据库不变。沿用已记录的知识库实现独立复核 PASS，限定范围见该功能说明；本次新增独立契约执行者 Bernoulli 返回 429，未形成独立结论。新增精确记录署名主会话，不声称独立契约复核通过。
+
+本次四项 SHA-256 依次为基础 `ee09a3edb476e58e27be3871a58d9acb88da9c2c80ef7196a07ee6fdb9c9335d`、候选 `a369a5dbc06360af6c2b9205c5aa4dc2e3c7fa7abf3e8627098a535eb6f3c54f`、报告 `56dcf65fa84e241576cd102a76a5ccdf08b2ea7c9d2cd2e719b56111b842852e`、检查器 `e397983af0cb845402af7afffb6a8b156b38fb61030debcc7b1811418bdf9df5`。原始报告和全部人工项继续保留，任何指纹变化都需重审。此处是契约复核记录，合并前的远端检查以 PR 最新运行结果为准；生产 PostgreSQL、真实模型质量和未知外部客户端为 `NOT_RUN`。

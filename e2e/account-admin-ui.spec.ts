@@ -41,7 +41,7 @@ test('account profile, admin user lifecycle, reset link and password change', as
   const displayName = `E2E管理员${stamp}`
   await page.goto('/account/profile')
   await formItem(page, '展示名称').locator('input').fill(displayName)
-  await page.getByRole('button', { name: '保存' }).click()
+  await page.getByRole('button', { name: '保存', exact: true }).click()
   await expect(
     page
       .getByRole('region', { name: '通知', exact: true })

@@ -3,7 +3,11 @@
     "actionFailed": "操作失败，请重试。",
     "pagination": {
       "label": "表格分页",
-      "pageSize": "每页条数"
+      "pageSize": "每页条数",
+      "range": "显示 {start}–{end} 条，共 {total} 条",
+      "position": "第 {page} 页，共 {pages} 页",
+      "jump": "跳至页",
+      "go": "跳转"
     },
     "search": {
       "clear": "清空搜索",
@@ -701,7 +705,8 @@
     "mappingConfiguration": "查看字段、端点与转换配置",
     "correctMapping": "修正当前映射",
     "exportFrozenOntology": "导出冻结本体快照",
-    "sourceIdInvalid": "请输入大于 0 的整数连接 ID"
+    "sourceIdInvalid": "请输入大于 0 的整数连接 ID",
+    "entityAttributeEvidence": "实体属性证据"
   },
   "dashboard": {
     "overview": "主流程入口",
@@ -1097,7 +1102,8 @@
     "identityUnavailable": "暂时无法核验身份",
     "identityUnavailableHint": "身份服务暂时不可用。原访问目标已保留，请重试核验；不会因此判定你已退出登录。",
     "permissionsUnchanged": "权限已刷新，当前角色仍无权访问原目标。",
-    "signInAgain": "清理会话并重新登录"
+    "signInAgain": "清理会话并重新登录",
+    "preferences": "界面偏好"
   },
   "system": {
     "usersHint": "管理账号的角色与启用状态。平台不开放自助注册，新账号在这里创建。",
@@ -1259,7 +1265,10 @@
       "PARTIAL": "部分成功",
       "FAILED": "失败",
       "CANCELLED": "已取消"
-    }
+    },
+    "batchHint": "总数未知，取满本批不代表还有记录；可尝试下一批。",
+    "batchScope": "本批 {count} 条，当前筛选匹配 {matched} 条。",
+    "emptyTail": "未发现更多记录，已返回上一批。"
   },
   "tasks": {
     "description": "创建可取消的异步抽取任务，查看阶段进度与增量水位结果；调度时间留空则立即执行。",
@@ -1677,7 +1686,8 @@
       "previous": "上一页",
       "next": "下一页",
       "rowRange": "第 {start}–{end} 行",
-      "nullValue": "空"
+      "nullValue": "空",
+      "emptyTail": "未发现更多样例，已返回上一批。"
     },
     "redesign": {
       "pageFilter": "筛选当前页记录",
@@ -2439,7 +2449,8 @@
       "content_not_text": "模型服务未返回文本内容。",
       "knowledge_upload_requires_octet_stream": "上传请求必须使用原始文件字节。",
       "knowledge_invalid_content_length": "上传文件长度无效。",
-      "request_cancelled": "请求已取消。"
+      "request_cancelled": "请求已取消。",
+      "knowledge_index_changed": "活动索引已变化，请明确加载新的活动索引。"
     },
     "backToSearch": "返回知识库检索",
     "noGraphReferences": "暂无人工关联的文档引用",
@@ -2458,7 +2469,112 @@
     "reviewReference": "已读取最新文档修订 r{revision} 和证据。所选图谱、实体与事实已保留；请核对后确认，再保存关联。",
     "searchRetainedLoading": "正在重新检索，暂时显示上次成功结果。",
     "searchCancelledRetained": "本次已取消，显示上次成功结果；本次结果未更新。",
-    "searchFailedRetained": "本次检索失败，显示上次成功结果；本次结果未更新。"
+    "searchFailedRetained": "本次检索失败，显示上次成功结果；本次结果未更新。",
+    "retrieval": {
+      "documentScope": "文档范围",
+      "scopeHelp": "留空检索全部活动文档；与格式筛选取交集，排名与覆盖统计使用同一范围。",
+      "formats": "文件格式",
+      "topK": "检索数量 Top K",
+      "topKHelp": "最多返回的相关片段数量，与下方每页展示数量分别设置。",
+      "limitSummary": "本次最多检索 {k} 条 · 每页展示 {size} 条",
+      "rankOrder": "按相关性排序",
+      "groupDocuments": "本次结果按文档分组",
+      "presentation": "结果展示方式",
+      "groupHelp": "仅分组本次返回的片段，不代表文档的全部命中。文档按首次命中排序，组内保留相关性顺序。",
+      "advanced": "高级信息",
+      "indexPending": "所选范围尚无可检索索引",
+      "noMatchHelp": "尝试修改查询文字或扩大文档与格式范围。",
+      "indexHelp": "返回文档列表查看处理状态；活动索引可用后重试。"
+    },
+    "reading": {
+      "copy": "复制摘录与来源",
+      "copied": "已复制摘录与固定证据链接",
+      "copyFailed": "复制失败，请检查浏览器剪贴板权限后重试。",
+      "historical": "历史处理代次",
+      "checking": "正在核对引用状态…",
+      "sourceMismatch": "引用与固定证据不一致，请重新检索。"
+    },
+    "content": {
+      "tab": {
+        "content": "内容与分块",
+        "tasks": "任务历史",
+        "info": "基本信息"
+      },
+      "noActive": "暂无活动索引。文档处理成功后可查看内容与分块。",
+      "newIndex": "已产生第 {n} 代活动索引。当前仍查看打开时固定的索引，请显式切换。",
+      "unavailableIndex": "活动索引已不可用，当前保留已加载的内容快照。",
+      "switch": "切换到新索引",
+      "switched": "已切换到第 {n} 代索引，旧内容与选择已清除。",
+      "conflict": "固定的索引已不是活动索引，停止获取其他分块。已加载内容仍可查看；刷新索引状态后显式切换。",
+      "reload": "刷新索引状态",
+      "readonly": "此处只读展示规范化原文及其索引分块。行号可定位对应分块，下载原文件可获取上传内容。",
+      "warningLocation": "定位警告原文",
+      "lineLocation": "定位第 {n} 行对应分块",
+      "chunksTitle": "分块（{n}）",
+      "noChunks": "此索引暂无分块。",
+      "chunkOrdinal": "分块 {n}",
+      "chunkNavigation": "分块导航",
+      "previousChunk": "上一分块",
+      "nextChunk": "下一分块",
+      "pageNavigation": "分块分页",
+      "previousPage": "上一页",
+      "nextPage": "下一页",
+      "page": "第 {page} / {pages} 页",
+      "name": "文件名",
+      "mediaType": "文件类型",
+      "size": "原文件大小",
+      "bytes": "{n} 字节",
+      "updated": "更新时间",
+      "sourceTitle": "标准化原文",
+      "sourcePagination": "原文分页（每页最多 200 行）",
+      "sourcePreviousPage": "上一页原文",
+      "sourceNextPage": "下一页原文"
+    },
+    "batch": {
+      "title": "批量上传",
+      "select": "选择多个文件",
+      "drop": "也可拖入多个文件；选择后检查队列，再开始上传。",
+      "start": "开始上传",
+      "stop": "停止后续上传",
+      "clear": "清空队列",
+      "queue": "上传队列",
+      "empty": "尚未选择文件。队列仅保留在当前页面。",
+      "summary": "共 {count} 个文件 · {bytes} 字节 · 待上传 {ready} · 无效 {invalid}",
+      "dedupHint": "相同内容由服务端优先判重，容量限制以服务端结果为准。",
+      "uploadingHint": "正在传输当前文件；接收成功后由服务端在后台处理。",
+      "stoppedHint": "已停止后续传输。当前上传仍可完成；已接收的后台任务不会取消。未发送文件可逐行重试。",
+      "contextStopped": "权限或知识库状态已变化，上传已停止。请核对当前访问状态。",
+      "unknownHint": "未收到可靠的上传结果，服务端可能已接收。不会自动重发；手动重试会用原文件内容判重。",
+      "duplicateHint": "相同内容已存在：{name}。保留原文档名称与归档状态，不重新处理或恢复。",
+      "acceptedHint": "文件已接收。上传成功不代表后台处理完成或已可检索。",
+      "processingAndIndex": "后台处理与当前可检索索引",
+      "pollPaused": "状态轮询已暂停，以下为最后已知状态；可手动刷新。",
+      "open": "打开文档",
+      "retry": "重试此文件",
+      "retryUnknown": "用原文件重试并判重",
+      "retryFile": "重试文件 {name}",
+      "remove": "移除",
+      "removeFile": "移除文件 {name}",
+      "invalid": {
+        "empty": "文件为空，不能上传。",
+        "size": "文件超过允许的大小。",
+        "format": "不支持此文件格式。",
+        "capabilities": "上传限制尚未加载，请刷新后重新选择文件。"
+      },
+      "state": {
+        "READY": "待上传",
+        "INVALID": "文件无效",
+        "UPLOADING": "正在上传",
+        "UPLOADED": "已接收",
+        "DUPLICATE": "内容重复",
+        "FAILED": "上传被拒绝",
+        "UNKNOWN": "结果未知",
+        "STOPPED": "未发送 · 已停止"
+      },
+      "parsingFailure": "解析失败",
+      "embeddingFailure": "向量化失败",
+      "currentIndexFailure": "当前索引 · {stage}"
+    }
   },
   "navigation": {
     "validationReport": "校验报告",
@@ -2685,5 +2801,40 @@
     "copied": "诊断信息已复制",
     "copyFailed": "复制失败，请手动复制关联号。",
     "audit": "查看对应审计"
+  },
+  "workspace": {
+    "tabs": "打开的工作页面",
+    "actions": "工作页面操作",
+    "close": "关闭 {name}",
+    "refresh": "刷新当前页面",
+    "closeOthers": "关闭其他页面",
+    "closeSaved": "关闭已保存页面",
+    "unsaved": "有未保存修改",
+    "dirtyMark": "●",
+    "limit": "最多同时打开 12 个工作页面，请先关闭不再使用的页面。",
+    "changed": "页面内容已发生变化，请检查后再关闭。"
+  },
+  "preferences": {
+    "description": "调整当前浏览器的工作方式与显示偏好。",
+    "personal": "个人设置",
+    "localOnly": "偏好保存在当前浏览器，不影响其他人的工作界面。",
+    "workspace": "工作区与显示",
+    "immediate": "设置即时生效；影响未保存内容时会先提示。",
+    "multiTabs": "启用多标签工作区",
+    "multiTabsHint": "在多个页面间切换。实体与关系列表、详情支持保留工作状态，其他页面切换时按原有规则处理。",
+    "density": "表格密度",
+    "densityHint": "调整业务数据表的行间距，不改变字段或数据。",
+    "comfortable": "舒适",
+    "compact": "紧凑",
+    "theme": "界面主题",
+    "light": "浅色",
+    "dark": "深色",
+    "language": "界面语言",
+    "chinese": "简体中文",
+    "english": "English",
+    "retention": "筛选和页码随资产列表地址保留。多标签关闭后释放页面实例；未保存内容需要先确认。",
+    "reload": "刷新浏览器后重新读取数据，不恢复未保存表单。工作页面列表仅在本次会话保留。",
+    "pageSize": "默认每页条数",
+    "pageSizeHint": "适用于尚未设置容量的普通列表。URL 中的容量优先，其次是该列表记住的容量；图谱和样例保留专用范围。"
   }
 }

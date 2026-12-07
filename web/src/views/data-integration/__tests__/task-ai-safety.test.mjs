@@ -102,11 +102,17 @@ async function mount(t, file, exposed, api, props = {}, role = 'EDITOR') {
   const pinia = createPinia()
   pinia.state.value.auth = { user: { id: 1, role } }
   const en = JSON.parse(await readFile(path.join(web, 'src/locales/en-US.json'), 'utf8'))
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/extraction/tasks', component: { render: () => null } }],
+  })
+  await router.push('/extraction/tasks')
+  await router.isReady()
   const app = renderer
     .createApp({ ...component, render: () => null }, props)
     .use(pinia)
     .use(createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': en } }))
-    .use(createRouter({ history: createMemoryHistory(), routes: [] }))
+    .use(router)
   const vm = app.mount({})
   let stopped = false
   const stop = () => {
@@ -118,7 +124,7 @@ async function mount(t, file, exposed, api, props = {}, role = 'EDITOR') {
     delete globalThis[key]
   })
   await settle()
-  return { vm, stop }
+  return { vm, stop, router }
 }
 
 async function taskView(t, extraction, role = 'EDITOR') {
@@ -166,7 +172,7 @@ test('running task cancellation remains requested until the worker confirms canc
 
 test('task pagination immediately loads the new page and rejects a late prior page', async (t) => {
   const requests = []
-  const { vm } = await taskView(t, {
+  const { vm, router } = await taskView(t, {
     tasksPage: (page, signal) => {
       const request = { page, signal, ...deferred() }
       requests.push(request)
@@ -182,6 +188,8 @@ test('task pagination immediately loads the new page and rejects a late prior pa
   requests[0].resolve({ items: [{ id: 1, status: 'SUCCESS' }], total: 21, page: 1, page_size: 20 })
   await settle()
   assert.equal(vm.tasks[0].id, 2)
+  assert.equal(router.currentRoute.value.query.page, '2')
+  assert.equal(router.currentRoute.value.query.page_size, '20')
 })
 
 test('viewer cannot create or cancel a task through handlers', async (t) => {

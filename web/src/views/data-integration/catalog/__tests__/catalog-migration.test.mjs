@@ -44,7 +44,7 @@ const failure = { code: 'KG.SOURCE_UNREACHABLE' }
 const catalogExpose =
   'auth,datasources,datasourceId,snapshots,snapshotId,snapshot,catalog,diff,schemas,visibleColumns,selectedSchema,selectedTable,selectedColumn,expandedSchemas,references,loadingDatasources,loadingCatalog,capturing,loadingReferences,datasourceError,catalogError,referencesError,hasSnapshot,canWrite,datasourceOptions,snapshotOptions,loadDatasources,loadDatasourceCatalog,loadSnapshot,selectSnapshot,chooseTable,loadReferences,captureMetadata,openPreview,formatNumber'
 const previewExpose =
-  'auth,datasources,datasourceId,snapshot,selectedSchema,selectedTable,limit,offset,result,datasourcesLoading,metadataLoading,previewLoading,datasourcesError,metadataError,previewError,noMetadata,rowData,tableColumns,rangeLabel,canPreview,loadDatasources,loadLatestMetadata,captureMetadata,runPreview,renderCell'
+  'auth,datasources,datasourceId,snapshot,selectedSchema,selectedTable,limit,offset,result,emptyTail,datasourcesLoading,metadataLoading,previewLoading,datasourcesError,metadataError,previewError,noMetadata,rowData,tableColumns,rangeLabel,canPreview,loadDatasources,loadLatestMetadata,captureMetadata,runPreview,renderCell'
 
 async function setup(t, entry = 'DataCatalogPage.vue', overrides = {}, role = 'EDITOR', start) {
   const api = {
@@ -491,9 +491,16 @@ test('preview pagination uses offsets and truncated batches, including empty las
   await vm.runPreview()
   assert.equal(vm.result.truncated, true)
   await vm.runPreview(20)
-  assert.equal(vm.result.truncated, false)
-  assert.equal(vm.result.rows.length, 0)
-  assert.equal(vm.offset, 20)
+  assert.equal(vm.result.truncated, true)
+  assert.equal(vm.result.rows.length, 20)
+  assert.equal(vm.offset, 0)
+  assert.equal(vm.emptyTail, true)
+  await settle()
+  assert.equal(
+    payloads.length,
+    2,
+    'empty tail restores the prior batch without automatically requesting again',
+  )
   await vm.runPreview(0)
   assert.deepEqual(
     payloads.map((x) => x.offset),
@@ -517,7 +524,7 @@ test('preview missing metadata and empty results remain distinct from errors', a
   })
   await vm.runPreview()
   assert.equal(vm.result, null)
-  assert.equal(vm.previewError, failure.code)
+  assert.equal(vm.previewError, 'The data source is unavailable')
   assert.equal(vm.previewLoading, false)
 })
 
@@ -615,7 +622,7 @@ test('real preview UI preserves numeric precision and raw values in both locales
     assert.ok(html.includes('title="false">false</span>'))
     assert.ok(html.includes(t('dataAccess.preview.nullValue')))
     assert.ok(html.includes(t('extractionUi.notRecorded')))
-    assert.ok(html.includes(t('dataAccess.preview.truncated')))
+    assert.ok(html.includes(t('runs.batchHint')))
     assert.doesNotMatch(html, /n-data-table|n-select|ui-pagination/)
   }
 })
@@ -628,7 +635,6 @@ test('real preview error renders retry without a success-empty result', async ()
   )
   assert.match(html, /SOURCE_TEST_ERROR/)
   assert.ok(html.includes(t('dataAccess.preview.previewFailed')))
-  assert.ok(html.includes(t('dataAccess.preview.errorCode', { code: 'SOURCE_TEST_ERROR' })))
   assert.ok(html.includes(t('ui.retry')) || html.includes(t('ds.retry')))
   assert.ok(!html.includes(t('dataAccess.preview.emptyResult')))
 })

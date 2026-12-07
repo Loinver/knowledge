@@ -3,7 +3,7 @@ import '../integration.css'
 
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import type { DatasourceBrief, TestConnectionResponse } from '@/api/datasources'
 import { datasourcesApi } from '@/api/datasources'
@@ -28,8 +28,10 @@ import {
   UiTag,
   useMessage,
 } from '@/components/ui'
+import { boundedPage, positiveInteger } from '@/components/ui/tableTypes'
 import { useApiError } from '@/composables/useApiError'
 import { useDraftGuard } from '@/composables/useDraftGuard'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { useOwnedMutation } from '@/composables/useOwnedMutation'
 import { useAuthStore } from '@/stores/auth'
 
@@ -39,13 +41,45 @@ const { t, locale } = useI18n()
 const { toMessage } = useApiError()
 const message = useMessage()
 const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+const listPath = route.path
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'datasources',
+  () => route.query.page_size,
+)
+function routeQuery() {
+  return {
+    page: positiveInteger(Number(typeof route.query.page === 'string' ? route.query.page : ''), 1),
+    size: resolvePageSize(route.query.page_size),
+    q: typeof route.query.q === 'string' ? route.query.q : '',
+    kind:
+      typeof route.query.kind === 'string' &&
+      ['sqlite', 'mysql', 'postgresql'].includes(route.query.kind)
+        ? route.query.kind
+        : null,
+    status:
+      typeof route.query.status === 'string' &&
+      ['CONNECTED', 'DISCONNECTED'].includes(route.query.status)
+        ? route.query.status
+        : null,
+  }
+}
+const initialQuery = routeQuery()
+let restoringQuery = false
+const pendingQueryWrites = new Set<string>()
+function replaceQuery(location: Parameters<typeof router.replace>[0]) {
+  const signature = JSON.stringify(currentQuery())
+  pendingQueryWrites.add(signature)
+  void router.replace(location).finally(() => pendingQueryWrites.delete(signature))
+}
 const canWrite = computed(() => ['ADMIN', 'EDITOR'].includes(auth.user?.role ?? ''))
 const items = ref<DatasourceBrief[]>([])
-const query = ref('')
-const appliedQuery = ref('')
-const kindFilter = ref<string | null>(null)
-const statusFilter = ref<string | null>(null)
-const page = ref(1)
+const query = ref(initialQuery.q)
+const appliedQuery = ref(initialQuery.q)
+const kindFilter = ref<string | null>(initialQuery.kind)
+const statusFilter = ref<string | null>(initialQuery.status)
+const page = ref(initialQuery.page)
 const loading = ref(true)
 const listError = ref('')
 let controller: AbortController | undefined
@@ -101,6 +135,7 @@ const rowMutation = useOwnedMutation(
     kindFilter.value,
     statusFilter.value,
     page.value,
+    pageSize.value,
     canWrite.value,
   ],
   toMessage,
@@ -148,7 +183,61 @@ const visible = computed(() =>
       (!statusFilter.value || item.status === statusFilter.value),
   ),
 )
-watch([kindFilter, statusFilter], () => (page.value = 1), { flush: 'sync' })
+watch(
+  [kindFilter, statusFilter, pageSize],
+  () => {
+    if (!restoringQuery) page.value = 1
+  },
+  { flush: 'sync' },
+)
+watch([visible, pageSize, loading], () => {
+  if (!loading.value && !listError.value)
+    page.value = boundedPage(page.value, visible.value.length, pageSize.value)
+})
+const currentQuery = () => ({
+  page: page.value,
+  size: pageSize.value,
+  q: appliedQuery.value,
+  kind: kindFilter.value,
+  status: statusFilter.value,
+})
+watch(
+  () => route.query,
+  () => {
+    if (route.path !== listPath) return
+    const next = routeQuery()
+    if (pendingQueryWrites.delete(JSON.stringify(next))) {
+      syncQuery()
+      return
+    }
+    if (JSON.stringify(next) === JSON.stringify(currentQuery())) return
+    const changedSearch = appliedQuery.value !== next.q
+    restoringQuery = true
+    page.value = next.page
+    pageSize.value = next.size
+    query.value = appliedQuery.value = next.q
+    kindFilter.value = next.kind
+    statusFilter.value = next.status
+    restoringQuery = false
+    if (changedSearch) void load()
+  },
+  { flush: 'sync' },
+)
+function syncQuery() {
+  if (route.path !== listPath || JSON.stringify(routeQuery()) === JSON.stringify(currentQuery()))
+    return
+  replaceQuery({
+    query: {
+      ...route.query,
+      page: page.value > 1 ? page.value : undefined,
+      page_size: pageSize.value,
+      q: appliedQuery.value || undefined,
+      kind: kindFilter.value || undefined,
+      status: statusFilter.value || undefined,
+    },
+  })
+}
+watch([page, pageSize, appliedQuery, kindFilter, statusFilter], syncQuery)
 const connectedCount = computed(
   () => items.value.filter((item) => item.status === 'CONNECTED').length,
 )
@@ -464,11 +553,12 @@ const editVisible = useDraftGuard(
       </template>
       <SearchTable
         v-model:page="page"
+        v-model:page-size="pageSize"
         :rows="visible"
         :columns="columns"
         row-key="id"
         mode="local"
-        :page-size="20"
+        :pagination="{ showSizePicker: true, pageSizes }"
         :searchable="false"
         :loading="loading"
         :error="error"
@@ -679,7 +769,7 @@ const editVisible = useDraftGuard(
           </FormField>
         </FormSection>
         <UiAlert v-if="formError" type="error">{{ formError }}</UiAlert>
-        <UiAlert v-if="testResult" :type="testResult.ok ? 'success' : 'warning'">
+        <UiAlert v-if="testResult" :type="testResult.ok ? 'success' : 'warning'" role="status">
           {{ testFeedback }}
         </UiAlert>
         <FormActions :submitting="createBusy || testing">

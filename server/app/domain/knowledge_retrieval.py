@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.error_codes import ErrorCode
 from app.core.errors import KGError
@@ -16,13 +17,14 @@ from app.domain.knowledge_ranking import (
     ordered,
     reciprocal_rank_fusion,
 )
-from app.domain.knowledge_service import EmbeddingState, embedding_state
+from app.domain.knowledge_service import LIVE_STATUSES, EmbeddingState, embedding_state
 from app.models.extraction import EntityIdentity, GraphTriple
 from app.models.knowledge import (
     KnowledgeBase,
     KnowledgeChunk,
     KnowledgeDocument,
     KnowledgeIndex,
+    KnowledgeTask,
 )
 from app.models.knowledge_links import KnowledgeGraphLink
 from app.schemas.knowledge import (
@@ -56,8 +58,100 @@ class _Candidate:
     dimensions: int | None
 
 
+def validate_search_scope(
+    session: Session, kb_id: int, payload: KnowledgeSearchRequest
+) -> None:
+    # Validate ownership even for archived IDs and before calling a remote model.
+    requested = set(payload.document_ids)
+    if requested:
+        owned = set(
+            session.scalars(
+                select(KnowledgeDocument.id).where(
+                    KnowledgeDocument.kb_id == kb_id,
+                    KnowledgeDocument.id.in_(requested),
+                )
+            )
+        )
+        if requested != owned:
+            raise KGError(ErrorCode.RESOURCE_NOT_FOUND)
+
+
+def _scope_filters(
+    kb_id: int, payload: KnowledgeSearchRequest
+) -> list[ColumnElement[bool]]:
+    filters = [
+        KnowledgeDocument.kb_id == kb_id,
+        KnowledgeDocument.archived.is_(False),
+    ]
+    if payload.document_ids:
+        filters.append(KnowledgeDocument.id.in_(payload.document_ids))
+    if payload.formats:
+        # Upload parsing stores these canonical MIME types, independent of name.
+        media_types = {"txt": "text/plain", "md": "text/markdown", "csv": "text/csv"}
+        filters.append(
+            KnowledgeDocument.media_type.in_([media_types[f] for f in payload.formats])
+        )
+    return filters
+
+
+def _coverage(
+    session: Session,
+    kb_id: int,
+    payload: KnowledgeSearchRequest,
+    embedding: EmbeddingState,
+) -> KnowledgeCoverage:
+    searchable = KnowledgeIndex.id.is_not(None)
+    semantic = (
+        searchable
+        & (KnowledgeIndex.semantic_status == "READY")
+        & (KnowledgeIndex.embedding_version == embedding.version)
+        & embedding.configured
+    )
+    row = session.execute(
+        select(
+            func.count(KnowledgeDocument.id),
+            func.sum(case((searchable, 1), else_=0)),
+            func.sum(case((semantic, 1), else_=0)),
+            func.sum(
+                case((KnowledgeTask.status.in_(("FAILED", "INTERRUPTED")), 1), else_=0)
+            ),
+            func.sum(case((KnowledgeTask.status.in_(LIVE_STATUSES), 1), else_=0)),
+            func.sum(case((KnowledgeTask.status == "PARTIAL", 1), else_=0)),
+        )
+        .select_from(KnowledgeDocument)
+        .outerjoin(
+            KnowledgeIndex,
+            (KnowledgeIndex.document_id == KnowledgeDocument.id)
+            & (KnowledgeIndex.generation == KnowledgeDocument.active_generation),
+        )
+        .outerjoin(
+            KnowledgeTask,
+            (KnowledgeTask.document_id == KnowledgeDocument.id)
+            & (KnowledgeTask.generation == KnowledgeDocument.generation),
+        )
+        .where(*_scope_filters(kb_id, payload))
+    ).one()
+    total, searchable_count, semantic_count, failed, processing, partial = (
+        value or 0 for value in row
+    )
+    # Counts intentionally overlap: a failed/reprocessing document can retain an
+    # active searchable index. Match the existing base summary's task semantics.
+    return KnowledgeCoverage(
+        total_documents=total,
+        searchable_documents=searchable_count,
+        semantic_documents=semantic_count,
+        failed_documents=failed,
+        processing_documents=processing,
+        partial_documents=partial,
+        searched_chunks=0,
+    )
+
+
 def _candidates(
-    session: Session, base: KnowledgeBase, version: str | None
+    session: Session,
+    base: KnowledgeBase,
+    version: str | None,
+    payload: KnowledgeSearchRequest,
 ) -> list[_Candidate]:
     rows = session.execute(
         select(
@@ -76,8 +170,7 @@ def _candidates(
         .join(KnowledgeIndex, KnowledgeIndex.id == KnowledgeChunk.index_id)
         .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeIndex.document_id)
         .where(
-            KnowledgeDocument.kb_id == base.id,
-            KnowledgeDocument.archived.is_(False),
+            *_scope_filters(base.id, payload),
             KnowledgeDocument.active_generation == KnowledgeIndex.generation,
         )
         .order_by(KnowledgeChunk.id)
@@ -146,22 +239,11 @@ def search_knowledge(
     *,
     embedding: EmbeddingState | None = None,
 ) -> KnowledgeSearchOut:
-    from app.domain.knowledge_service import base_out
-
     base = readable_base(session, kb_id)
+    validate_search_scope(session, kb_id, payload)
     current_embedding = embedding or embedding_state(session)
-    summary = base_out(session, base, embedding=current_embedding)
-    active_documents = (
-        session.scalar(
-            select(func.count())
-            .select_from(KnowledgeDocument)
-            .where(
-                KnowledgeDocument.kb_id == kb_id, KnowledgeDocument.archived.is_(False)
-            )
-        )
-        or 0
-    )
-    candidates = _candidates(session, base, current_embedding.version)
+    coverage = _coverage(session, kb_id, payload, current_embedding)
+    candidates = _candidates(session, base, current_embedding.version, payload)
     by_id = {item.hit.chunk_id: item for item in candidates}
     semantic_ids = {key for key, item in by_id.items() if item.semantic_ready}
     semantic: dict[str, float] = {}
@@ -171,7 +253,7 @@ def search_knowledge(
             payload.q, {key: item.hit.text for key, item in by_id.items()}
         )
     if payload.mode != "KEYWORD":
-        if not semantic_ids and active_documents:
+        if not semantic_ids and coverage.total_documents:
             raise KGError(
                 ErrorCode.INVALID_REQUEST,
                 {"reason": "knowledge_semantic_index_not_ready"},
@@ -230,6 +312,12 @@ def search_knowledge(
         )
         for key in keys
     ]
+    coverage.searched_chunks = (
+        len(semantic_ids) if payload.mode == "SEMANTIC" else len(candidates)
+    )
+    coverage.excluded_semantic_chunks = (
+        len(candidates) - len(semantic_ids) if payload.mode != "KEYWORD" else 0
+    )
     return KnowledgeSearchOut(
         query=payload.q,
         mode=payload.mode,
@@ -241,20 +329,7 @@ def search_knowledge(
         embedding_version=current_embedding.version
         if payload.mode != "KEYWORD"
         else None,
-        coverage=KnowledgeCoverage(
-            total_documents=active_documents,
-            searchable_documents=summary.searchable_count,
-            semantic_documents=summary.semantic_count,
-            failed_documents=summary.failed_count,
-            processing_documents=summary.processing_count,
-            partial_documents=summary.partial_count,
-            searched_chunks=len(semantic_ids)
-            if payload.mode == "SEMANTIC"
-            else len(candidates),
-            excluded_semantic_chunks=(len(candidates) - len(semantic_ids))
-            if payload.mode != "KEYWORD"
-            else 0,
-        ),
+        coverage=coverage,
     )
 
 

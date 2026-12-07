@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, h, onActivated, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 
@@ -44,8 +44,10 @@ import {
   UiTabs,
   UiTag,
 } from '@/components/ui'
+import { usePageActive } from '@/composables/pageLifetime'
 import { useApiError } from '@/composables/useApiError'
 import { useDraftGuard } from '@/composables/useDraftGuard'
+import { usePageBusy } from '@/composables/usePageBusy'
 import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
 import { useAuthStore } from '@/stores/auth'
 
@@ -56,6 +58,8 @@ import { propertyErrors, propertyPayload, propertyRules } from './propertyValida
 const { t, locale } = useI18n()
 const { toMessage } = useApiError()
 const route = useRoute()
+const pageActive = usePageActive()
+const listReturn = computed(() => ({ name: 'entity-types', query: route.query }))
 const auth = useAuthStore()
 const canWrite = computed(() => auth.user?.role === 'ADMIN' || auth.user?.role === 'EDITOR')
 const loading = ref(false)
@@ -103,6 +107,8 @@ let alive = true
  * `EntityTypeUpdate` 一致：标签、定义与父类，不碰 data_props。
  */
 const showBasicEditor = ref(false)
+const basicValidating = ref(false)
+usePageBusy(() => busy.value || basicValidating.value || propertyValidating.value)
 const basicError = ref('')
 const basicFormRef = ref<FormInst | null>(null)
 const basicForm = ref({
@@ -334,6 +340,7 @@ async function saveBasic() {
     !entity ||
     entity.status !== 'DRAFT' ||
     busy.value ||
+    basicValidating.value ||
     !showBasicEditor.value
   )
     return
@@ -347,10 +354,13 @@ async function saveBasic() {
     basicError.value = t('entityType.basicOrParentsInvalid')
     return
   }
+  basicValidating.value = true
   try {
     await basicFormRef.value?.validate()
   } catch {
     return
+  } finally {
+    if (alive && editor === basicEditorGeneration) basicValidating.value = false
   }
   if (
     !canWrite.value ||
@@ -599,7 +609,8 @@ function removeProperty(prop: DataTypeProp) {
   void saveProperties(props)
 }
 
-usePageIdentity(() => data.value?.name)
+const pageLabel = computed(() => (data.value ? localized(data.value.label_i18n) : undefined))
+usePageIdentity(() => pageLabel.value)
 
 const isDraft = computed(() => canWrite.value && data.value?.status === 'DRAFT')
 const selectedVersion = computed(() =>
@@ -832,6 +843,25 @@ watch(
   },
   { immediate: true },
 )
+let activatedOnce = false
+onActivated(() => {
+  if (!activatedOnce) {
+    activatedOnce = true
+    return
+  }
+  if (
+    !pageActive.value ||
+    busy.value ||
+    basicValidating.value ||
+    propertyValidating.value ||
+    showBasicEditor.value ||
+    showEditor.value ||
+    showRename.value
+  )
+    return
+  void loadDetail()
+  void loadTypeLabels()
+})
 watch(
   form,
   () => {
@@ -862,11 +892,15 @@ const basicVisible = useDraftGuard(
   () => basicForm.value,
   () => true,
   () => basicSession.value,
+  { busy: () => busy.value || basicValidating.value },
 )
 watch(
   showBasicEditor,
   (show) => {
-    if (!show) basicEditorGeneration++
+    if (!show) {
+      basicEditorGeneration++
+      basicValidating.value = false
+    }
   },
   { flush: 'sync' },
 )
@@ -875,12 +909,14 @@ const propertyVisible = useDraftGuard(
   () => form.value,
   () => true,
   () => propertySession.value,
+  { busy: () => busy.value || propertyValidating.value },
 )
 const renameVisible = useDraftGuard(
   showRename,
   () => renameValue.value,
   () => true,
   () => renameSession.value,
+  { busy: () => busy.value },
 )
 </script>
 
@@ -907,9 +943,7 @@ const renameVisible = useDraftGuard(
         </p>
       </template>
       <template #actions>
-        <RouterLink :to="{ name: 'entity-types', query: route.query }">{{
-          t('ui.backList')
-        }}</RouterLink>
+        <RouterLink :to="listReturn">{{ t('ui.backList') }}</RouterLink>
         <UiPopconfirm v-if="data?.status === 'PUBLISHED'" @positive-click="startRevision">
           <template #trigger
             ><UiButton :disabled="busy || !canWrite">{{
@@ -954,6 +988,7 @@ const renameVisible = useDraftGuard(
         <UiInput
           v-model:value="renameValue"
           :placeholder="t('entityType.renamePlaceholder')"
+          :aria-label="t('entityType.renameTitle')"
           @keyup.enter="submitRename"
         />
       </UiSpace>
@@ -964,7 +999,7 @@ const renameVisible = useDraftGuard(
         t('enumDictionaries.retry')
       }}</UiButton></UiAlert
     >
-    <UiAlert v-if="notice" type="success" class="feedback">{{ notice }}</UiAlert>
+    <UiAlert v-if="notice" type="success" role="status" class="feedback">{{ notice }}</UiAlert>
     <UiSpin :show="loading">
       <div v-if="data" class="inspection-workspace">
         <aside class="inspection-rail">
@@ -1188,17 +1223,25 @@ const renameVisible = useDraftGuard(
     <UiDrawer
       v-model:show="basicVisible"
       width="min(520px, 100vw)"
-      :mask-closable="!busy"
-      :close-on-esc="!busy"
+      :mask-closable="!busy && !basicValidating"
+      :close-on-esc="!busy && !basicValidating"
     >
-      <UiDrawerContent class="asset-editor" :title="t('entityType.edit')" :closable="!busy">
+      <UiDrawerContent
+        class="asset-editor"
+        :title="t('entityType.edit')"
+        :closable="!busy && !basicValidating"
+      >
         <UiAlert v-if="basicError" type="error" class="feedback">{{ basicError }}</UiAlert>
         <FormContainer
+          id="entity-basic-form"
           ref="basicFormRef"
           :model="basicForm"
           :rules="basicRules"
-          :disabled="busy"
+          :disabled="busy || basicValidating"
+          :submitting="busy || basicValidating"
           label-placement="top"
+          @submit="saveBasic"
+          @keydown.enter="($event.isComposing || $event.keyCode === 229) && $event.preventDefault()"
         >
           <FormSection :title="t('common.name')">
             <FormField :label="t('common.name')">
@@ -1247,11 +1290,16 @@ const renameVisible = useDraftGuard(
           </FormField>
         </FormContainer>
         <template #footer>
-          <FormActions :submitting="busy">
-            <UiButton :disabled="busy" @click="basicVisible = false">
+          <FormActions :submitting="busy || basicValidating">
+            <UiButton :disabled="busy || basicValidating" @click="basicVisible = false">
               {{ t('common.cancel') }}
             </UiButton>
-            <UiButton type="primary" :loading="busy" @click="saveBasic">
+            <UiButton
+              type="primary"
+              attr-type="submit"
+              form="entity-basic-form"
+              :loading="busy || basicValidating"
+            >
               {{ t('common.save') }}
             </UiButton>
           </FormActions>

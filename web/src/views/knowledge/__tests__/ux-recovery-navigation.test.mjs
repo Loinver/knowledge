@@ -42,6 +42,8 @@ const evidence = (extra = {}) => ({
     document_id: 'd1',
     document_name: 'Example.txt',
     chunk_id: 'c1',
+    index_id: 'index-1',
+    text: 'text',
     generation: 1,
     section: 'Example',
     graph_links: [],
@@ -502,6 +504,7 @@ for (const kind of ['search', 'answer']) {
         knowledge: {
           get: async () => base(),
           capabilities: async () => ({ chat_configured: true, embedding_configured: true }),
+          documents: async () => ({ items: [], total: 0 }),
           search: read,
           answer: read,
         },

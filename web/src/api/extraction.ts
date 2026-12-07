@@ -13,9 +13,9 @@ export const extractionApi = {
     http
       .get<RunTypeStatistics>(`/extraction/runs/${id}/type-statistics`, { signal })
       .then((r) => r.data),
-  list: (page: number, signal: AbortSignal) =>
+  list: (page: number, signal: AbortSignal, pageSize = 20) =>
     http
-      .get<ExtractionRun[]>('/extraction/runs', { params: { page, page_size: 20 }, signal })
+      .get<ExtractionRun[]>('/extraction/runs', { params: { page, page_size: pageSize }, signal })
       .then((r) => r.data),
   exportRun: (id: number, signal: AbortSignal) =>
     http
@@ -33,10 +33,10 @@ export const extractionApi = {
         signal,
       })
       .then((r) => r.data),
-  tasksPage: (page: number, signal?: AbortSignal) =>
+  tasksPage: (page: number, signal?: AbortSignal, pageSize = 20) =>
     http
       .get<ExtractionTaskPage>('/extraction/tasks/page', {
-        params: { page, page_size: 20 },
+        params: { page, page_size: pageSize },
         signal,
       })
       .then((r) => r.data),

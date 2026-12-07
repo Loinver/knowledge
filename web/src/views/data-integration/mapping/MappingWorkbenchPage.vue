@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import '../integration.css'
 
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LocationQuery } from 'vue-router'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
@@ -38,6 +38,7 @@ import {
 } from '@/components/ui'
 import type { FormInst, FormRules } from '@/components/ui/formTypes'
 import { confirmDraftNavigation, registerDraft } from '@/composables/draftRegistry'
+import { pageLifetimeKey } from '@/composables/pageLifetime'
 import { useApiError } from '@/composables/useApiError'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
@@ -326,7 +327,10 @@ function confirmDiscard(): boolean {
     window.confirm(t('ui.unsaved'))
   )
 }
+const pageLifetime = inject(pageLifetimeKey, null)
 const unregisterDraft = registerDraft({
+  owner: pageLifetime?.owner,
+  version: navigationSignature,
   dirty: () => ownsDraftSession() && navigationDirty.value,
   busy: () => ownsDraftSession() && (mutationWorking.value || validating.value),
   confirm: () => typeof window !== 'undefined' && window.confirm(t('ui.unsaved')),
@@ -343,7 +347,9 @@ function beforeUnload(event: BeforeUnloadEvent) {
   event.preventDefault()
   event.returnValue = ''
 }
-onBeforeRouteLeave((to) => confirmDraftNavigation(to))
+onBeforeRouteLeave(
+  (to) => pageLifetime?.approved() || confirmDraftNavigation(to, pageLifetime?.owner),
+)
 onBeforeRouteUpdate((to) => {
   const requested = routeId(to.query.mapping)
   if (
@@ -351,7 +357,7 @@ onBeforeRouteUpdate((to) => {
     (to.query.mapping !== undefined && !requested) ||
     routeId(to.query.datasource) !== selectedDatasourceId.value
   )
-    return confirmDraftNavigation(to)
+    return pageLifetime?.approved() || confirmDraftNavigation(to, pageLifetime?.owner)
   return true
 })
 let restoringLocation = false
@@ -1772,6 +1778,7 @@ usePageIdentity(() =>
             { label: t('dataAccess.mapping.newMapping'), value: 0 },
           ]"
           :placeholder="t('dataAccess.mapping.selectMapping')"
+          :aria-label="t('dataAccess.mapping.selectMapping')"
           clearable
           class="mapping-picker"
           @update:value="(value) => selectMapping(value)"
@@ -1815,7 +1822,7 @@ usePageIdentity(() =>
         t('extractionUi.retry')
       }}</UiButton></UiAlert
     >
-    <UiAlert v-if="notice" type="info" :show-icon="true">{{ notice }}</UiAlert>
+    <UiAlert v-if="notice" type="info" role="status" :show-icon="true">{{ notice }}</UiAlert>
 
     <UiSpin :show="loading || selectionLoading" :aria-busy="loading || selectionLoading">
       <div class="wizard-shell">
@@ -1990,6 +1997,7 @@ usePageIdentity(() =>
                     v-model:value="selectedSampleTable"
                     :options="tableOptions"
                     :placeholder="t('dataAccess.mapping.chooseTable')"
+                    :aria-label="t('dataAccess.mapping.sampleTable')"
                     filterable
                   /><UiButton
                     :disabled="!selectedSampleTable || working"

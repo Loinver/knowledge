@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { compileScript, parse, registerTS } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import { build } from 'esbuild'
+import { createPinia } from 'pinia'
 import { createRenderer, createSSRApp, nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -34,6 +35,7 @@ const renderer = createRenderer({
 const settle = async () => {
   await new Promise((resolve) => setImmediate(resolve))
   await nextTick()
+  await new Promise((resolve) => setImmediate(resolve))
 }
 function deferred() {
   let resolve
@@ -111,17 +113,22 @@ async function i18n(locale = 'en-US') {
 
 async function mount(t, api) {
   const view = await compileView(api)
-  const router = createRouter({ history: createMemoryHistory(), routes: [] })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', component: { render: () => null } }],
+  })
+  await router.push('/')
   const app = renderer
     .createApp({ ...view.component, render: () => null })
     .use(await i18n())
     .use(router)
+    .use(createPinia())
   const vm = app.mount({})
   t.after(() => {
     app.unmount()
     view.cleanup()
   })
-  return { app, vm }
+  return { app, vm, router }
 }
 
 test('refreshing an unfinished run preserves the open view and exposes completion', async (t) => {
@@ -197,7 +204,7 @@ test('list errors are visible and refresh can recover', async (t) => {
 
 test('status filters keep unfinished runs distinct and operate on the current API page', async (t) => {
   const calls = []
-  const { vm } = await mount(t, {
+  const { vm, router } = await mount(t, {
     list: async (page) => {
       calls.push(page)
       return page === 1
@@ -228,7 +235,11 @@ test('status filters keep unfinished runs distinct and operate on the current AP
   assert.deepEqual(calls, [1])
   vm.page = 2
   await settle()
-  assert.deepEqual(vm.filteredRuns, [])
+  assert.deepEqual(
+    vm.filteredRuns,
+    [],
+    JSON.stringify({ page: vm.page, calls, route: router.currentRoute.value.fullPath }),
+  )
   vm.statusFilter = 'ALL'
   assert.deepEqual(
     vm.filteredRuns.map((run) => run.id),
@@ -290,6 +301,7 @@ test('download uses captured run id, suppresses duplicate clicks and releases ob
   t.mock.method(globalThis, 'setTimeout', (callback) => timers.push(callback))
   const originalDocument = globalThis.document
   globalThis.document = {
+    documentElement: { dataset: {} },
     createElement: () => {
       const link = { click: () => links.push({ href: link.href, download: link.download }) }
       return link
@@ -332,7 +344,7 @@ test('download errors recover and navigation cancels a pending download', async 
     },
   })
   await vm.download(7)
-  assert.equal(vm.downloadError, 'KG.RESOURCE_NOT_FOUND')
+  assert.equal(vm.downloadError, messages.common.resourceNotFound)
   assert.equal(vm.downloading, null)
   fails = false
   const downloading = vm.download(7)
@@ -351,6 +363,7 @@ test('real template renders bilingual report explanation and page controls', asy
     for (const locale of ['zh-CN', 'en-US']) {
       const translator = await i18n(locale)
       const app = createSSRApp(view.component)
+        .use(createPinia())
         .use(translator)
         .use(createRouter({ history: createMemoryHistory(), routes: [] }))
       const html = await renderToString(app)

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, h, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, h, onActivated, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { entityTypesApi } from '@/api/entity-types'
 import type { RelationTypeDetail, RelationTypeUsages, TypeRuleUsage } from '@/api/relations'
 import { relationsApi } from '@/api/relations'
+import { getSessionGeneration, subscribeTokens } from '@/api/tokens'
 import PageHeader from '@/components/PageHeader.vue'
 import type { DataTableColumns } from '@/components/ui'
 import {
@@ -22,8 +23,10 @@ import {
   UiTabs,
   UiTag,
 } from '@/components/ui'
+import { usePageActive } from '@/composables/pageLifetime'
 import { useApiError } from '@/composables/useApiError'
 import { useOwnedMutation } from '@/composables/useOwnedMutation'
+import { usePageBusy } from '@/composables/usePageBusy'
 import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
 import { useAuthStore } from '@/stores/auth'
 
@@ -34,11 +37,17 @@ const canWrite = computed(() => ['ADMIN', 'EDITOR'].includes(auth.user?.role ?? 
 const { t, locale } = useI18n()
 const { toMessage } = useApiError()
 const route = useRoute()
+const pageActive = usePageActive()
 const router = useRouter()
+const listReturn = computed(() => ({
+  name: 'relation-types',
+  query: { ...route.query, edit: undefined },
+}))
 
 const loading = ref(false)
 const mutation = useOwnedMutation(() => route.params.id, failure)
 const busy = mutation.busy
+usePageBusy(() => busy.value)
 const error = ref('')
 const notice = ref('')
 const data = ref<RelationTypeDetail | null>(null)
@@ -47,11 +56,17 @@ const usages = ref<RelationTypeUsages | null>(null)
 const usagesLoading = ref(false)
 const usagesError = ref('')
 /** 端点 type_id → 类型标签，把端点显示成名字而不是裸 id。 */
-const typeLabels = ref<Record<number, string>>({})
+const typeLabels = ref<Record<number, Record<string, string>>>({})
+const typeLabelsLoading = ref(false)
+const typeLabelsError = ref('')
+let typeLabelsGeneration = 0
+let typeLabelsController: AbortController | undefined
+let typeLabelsSession = getSessionGeneration()
 let loadGeneration = 0
 let alive = true
 
-usePageIdentity(() => data.value?.name)
+const pageLabel = computed(() => (data.value ? localized(data.value.label_i18n) : undefined))
+usePageIdentity(() => pageLabel.value)
 
 const isDraft = computed(() => data.value?.status === 'DRAFT' && canWrite.value)
 
@@ -62,7 +77,7 @@ function localized(labels: Record<string, string> | null | undefined) {
 /** 端点显示：优先类型标签，其次裸 id，避免空字符串看起来像没配。 */
 function endpointName(typeId: number) {
   if (!typeId) return t('relationDetail.endpointMissing')
-  return typeLabels.value[typeId] ?? `#${typeId}`
+  return typeLabels.value[typeId]?.[locale.value]?.trim() || `#${typeId}`
 }
 
 /** 基数 max = -1 表示无上限，不能直接显示成 "-1"。 */
@@ -88,16 +103,54 @@ function failure(err: unknown) {
   return toMessage(err)
 }
 
+function invalidateTypeLabels() {
+  typeLabelsGeneration++
+  typeLabelsController?.abort()
+  typeLabels.value = {}
+  typeLabelsLoading.value = false
+  typeLabelsError.value = ''
+}
+
+const unsubscribeLabels = subscribeTokens(() => {
+  const session = getSessionGeneration()
+  if (session === typeLabelsSession) return
+  typeLabelsSession = session
+  invalidateTypeLabels()
+})
+watch(pageActive, (active) => {
+  if (!active) invalidateTypeLabels()
+})
+
 async function loadTypeLabels() {
+  invalidateTypeLabels()
+  const id = Number(route.params.id)
+  if (!alive || !pageActive.value || !Number.isSafeInteger(id) || id <= 0) return
+  const generation = typeLabelsGeneration
+  const detailGeneration = loadGeneration
+  const session = getSessionGeneration()
+  const request = new AbortController()
+  typeLabelsController = request
+  const current = () =>
+    alive &&
+    pageActive.value &&
+    generation === typeLabelsGeneration &&
+    detailGeneration === loadGeneration &&
+    Number(route.params.id) === id &&
+    session === getSessionGeneration() &&
+    !request.signal.aborted
+  typeLabelsLoading.value = true
   try {
-    const list = await entityTypesApi.list({ page_size: 200 })
-    const map: Record<number, string> = {}
+    const list = await entityTypesApi.list({ page_size: 200 }, request.signal)
+    if (!current()) return
+    const map: Record<number, Record<string, string>> = {}
     for (const item of list) {
-      map[item.id] = localized(item.label_i18n)
+      map[item.id] = item.label_i18n ?? {}
     }
     typeLabels.value = map
-  } catch {
-    typeLabels.value = {}
+  } catch (err) {
+    if (current()) typeLabelsError.value = toMessage(err)
+  } finally {
+    if (current()) typeLabelsLoading.value = false
   }
 }
 
@@ -119,6 +172,7 @@ async function loadUsages(id: number, generation: number) {
 
 async function loadDetail() {
   const generation = ++loadGeneration
+  invalidateTypeLabels()
   data.value = null
   usages.value = null
   error.value = ''
@@ -130,6 +184,7 @@ async function loadDetail() {
     return
   }
   loading.value = true
+  void loadTypeLabels()
   try {
     const result = await relationsApi.get(id)
     if (alive && generation === loadGeneration) data.value = result
@@ -202,14 +257,24 @@ watch(
   () => route.params.id,
   () => {
     void loadDetail()
-    void loadTypeLabels()
   },
-  { immediate: true },
+  { immediate: true, flush: 'sync' },
 )
+let activatedOnce = false
+onActivated(() => {
+  if (!activatedOnce) {
+    activatedOnce = true
+    return
+  }
+  if (!pageActive.value || busy.value) return
+  void loadDetail()
+})
 
 onBeforeUnmount(() => {
   alive = false
   loadGeneration++
+  invalidateTypeLabels()
+  unsubscribeLabels()
 })
 </script>
 
@@ -240,9 +305,7 @@ onBeforeUnmount(() => {
         </p>
       </template>
       <template #actions>
-        <RouterLink :to="{ name: 'relation-types', query: route.query }">{{
-          t('ui.backList')
-        }}</RouterLink>
+        <RouterLink :to="listReturn">{{ t('ui.backList') }}</RouterLink>
         <UiPopconfirm v-if="data?.status === 'PUBLISHED'" @positive-click="startRevision">
           <template #trigger
             ><UiButton :disabled="busy || !canWrite">{{
@@ -283,6 +346,13 @@ onBeforeUnmount(() => {
         <div class="inspection-workspace">
           <aside class="inspection-rail">
             <h2>{{ t('relationDetail.endpoints') }}</h2>
+            <p v-if="typeLabelsLoading" role="status">{{ t('common.loading') }}</p>
+            <UiAlert v-if="typeLabelsError" type="warning" role="alert">
+              {{ typeLabelsError }}
+              <UiButton :loading="typeLabelsLoading" @click="loadTypeLabels">
+                {{ t('ui.retry') }}
+              </UiButton>
+            </UiAlert>
             <div class="endpoint-path">
               <div>
                 <small>{{ t('relation.domain') }}</small

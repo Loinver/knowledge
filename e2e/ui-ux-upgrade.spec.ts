@@ -86,7 +86,7 @@ test('UI/UX workspace, search, details and graph at supported desktop sizes @rea
         expect(queryPanel!.height).toBeLessThan(210)
       }
       await expectNoPageOverflow(page)
-      for (const select of await page.locator('.search-panel .ui-select').all()) {
+      for (const select of await page.locator('.search-panel .ui-select:visible').all()) {
         const outer = await select.boundingBox()
         const input = await select.locator('input').boundingBox()
         expect(Math.abs(outer!.x - input!.x)).toBeLessThanOrEqual(1)
@@ -139,7 +139,10 @@ test('UI/UX workspace, search, details and graph at supported desktop sizes @rea
         expect(canvasArea.x - resources.x - resources.width).toBeLessThanOrEqual(16)
         expect(canvasArea.x + canvasArea.width).toBeLessThanOrEqual(inspector.x)
         expect(inspector.x - canvasArea.x - canvasArea.width).toBeLessThanOrEqual(16)
-        expect(canvas!.height).toBeGreaterThanOrEqual(460)
+        const tabs = await page.locator('.workspace-tabs').boundingBox()
+        // The optional workspace row uses part of the same viewport height budget.
+        expect(tabs?.height ?? 0).toBeLessThanOrEqual(36)
+        expect(canvas!.height).toBeGreaterThanOrEqual(460 - (tabs?.height ?? 0))
         expect(toolbar!.y + toolbar!.height).toBeLessThanOrEqual(canvas!.y + 1)
         metrics.push({ name: 'graph-selected', viewport, canvas, toolbar })
         await capture(

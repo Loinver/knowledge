@@ -137,10 +137,10 @@ export function useKnowledgeAction(context: () => unknown) {
 export const activeTask = (doc: KnowledgeDocument) =>
   !!doc.latest_task && ['QUEUED', 'RUNNING'].includes(doc.latest_task.status)
 
-export function pageQuery(query: Record<string, unknown>): KnowledgePageQuery {
+export function pageQuery(query: Record<string, unknown>, pageSize = 20): KnowledgePageQuery {
   return {
     page: positivePage(query.page),
-    page_size: 20,
+    page_size: pageSize,
     q: typeof query.q === 'string' ? query.q : '',
     status: query.status === 'archived' || query.status === 'all' ? query.status : 'active',
     sort: query.sort === 'name' ? 'name' : '-updated_at',

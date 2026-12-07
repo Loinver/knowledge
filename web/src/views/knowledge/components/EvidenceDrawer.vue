@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteUpdate, RouterLink, useRoute, useRouter } from 'vue-router'
 
@@ -13,33 +13,46 @@ import {
   useKnowledgeActor,
   useKnowledgeRead,
 } from '../composables/useKnowledge'
+import CitationSource from './CitationSource.vue'
 import GraphLinkForm from './GraphLinkForm.vue'
 
-const props = defineProps<{ kbId: number; baseArchived: boolean }>()
+const props = defineProps<{ kbId: number; baseArchived: boolean; inline?: boolean }>()
 defineEmits<{ closed: [] }>()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const actor = useKnowledgeActor()
+// A role change cancels writes but preserves the user's draft/read context.
+const readActor = computed(() => JSON.stringify(JSON.parse(actor.value).slice(0, 2)))
+const reader = ref<HTMLElement | null>(null)
+defineExpose({ focusReader: () => reader.value?.focus() })
 const chunk = computed(() => (typeof route.query.evidence === 'string' ? route.query.evidence : ''))
+const readKey = computed(() => JSON.stringify([props.kbId, chunk.value, readActor.value]))
 const { data, error, loading, reload } = useKnowledgeRead((signal) => {
+  const requestKey = readKey.value
   const kb = props.kbId
   const evidence = chunk.value
-  return evidence ? knowledgeApi.evidence(kb, evidence, signal) : Promise.resolve(null)
+  return evidence
+    ? knowledgeApi.evidence(kb, evidence, signal).then((value) => ({ ...value, requestKey }))
+    : Promise.resolve(null)
 })
-const readKey = computed(() => JSON.stringify([props.kbId, chunk.value]))
 const snapshot = shallowRef<{ key: string; value: NonNullable<typeof data.value> } | null>(null)
 watch(
   data,
   (value) => {
-    if (value) snapshot.value = { key: readKey.value, value }
+    if (
+      value?.requestKey === readKey.value &&
+      value.hit.kb_id === props.kbId &&
+      value.hit.chunk_id === chunk.value
+    )
+      snapshot.value = { key: value.requestKey, value }
   },
   { flush: 'sync' },
 )
 const current = computed(() =>
   snapshot.value?.key === readKey.value ? snapshot.value.value : null,
 )
-const actor = useKnowledgeActor()
 const {
   busy,
   error: actionError,
@@ -69,7 +82,7 @@ const linkForm = ref<InstanceType<typeof GraphLinkForm> | null>(null)
 watch(data, async (value) => {
   if (value) {
     await nextTick()
-    highlight.value?.scrollIntoView({ block: 'center' })
+    if (value === data.value) highlight.value?.scrollIntoView({ block: 'nearest' })
   }
 })
 function close() {
@@ -82,36 +95,46 @@ onBeforeRouteUpdate((to, from) => {
   }
   return true
 })
+const downloadUrls = new Set<string>()
+onBeforeUnmount(() => downloadUrls.forEach((url) => URL.revokeObjectURL(url)))
 async function download() {
-  const hit = data.value?.hit
+  const hit = current.value?.hit
   if (!hit || busy.value || loading.value || error.value) return
   const blob = await run((signal) => knowledgeApi.original(props.kbId, hit.document_id, signal))
   if (!blob) return
   const url = URL.createObjectURL(blob)
+  downloadUrls.add(url)
   const a = document.createElement('a')
   a.href = url
   a.download = hit.document_name
   a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 function acceptRefreshed(value: KnowledgeEvidence) {
   if (value.hit.kb_id === props.kbId && value.hit.chunk_id === chunk.value && !loading.value) {
-    data.value = value
+    data.value = { ...value, requestKey: readKey.value }
   }
 }
 </script>
 
 <template>
-  <UiDrawer
+  <component
+    :is="inline ? 'aside' : UiDrawer"
+    :class="{ 'kb-evidence-reader': inline }"
+    :aria-label="t('kb.evidence')"
     :show="!!chunk"
     :width="'min(760px, 100vw)'"
     :close-on-esc="!busy"
     :mask-closable="!busy"
     @update:show="!$event && close()"
     @after-leave="$emit('closed')"
+    @keydown.esc="inline && !busy && close()"
   >
-    <UiDrawerContent :title="t('kb.evidence')" :closable="!busy">
-      <div class="kb-stack kb-inspector-content">
+    <UiDrawerContent :title="t('kb.evidence')" :closable="!inline && !busy">
+      <template v-if="inline" #header>
+        <span>{{ t('kb.evidence') }}</span>
+        <UiButton size="small" :disabled="busy" @click="close">{{ t('kb.backToSearch') }}</UiButton>
+      </template>
+      <div ref="reader" tabindex="-1" class="kb-stack kb-inspector-content">
         <UiAlert v-if="error" type="error" role="alert"
           >{{ error }} <UiButton @click="reload">{{ t('kb.retry') }}</UiButton></UiAlert
         >
@@ -120,26 +143,15 @@ function acceptRefreshed(value: KnowledgeEvidence) {
           <p v-if="loading" role="status">{{ t('kb.loading') }}</p>
           <div v-if="current" class="kb-stack">
             <h2 class="kb-wrap">{{ current.hit.document_name }}</h2>
-            <div class="kb-meta">
-              <span>{{ current.hit.kb_name }}</span
-              ><span>{{ t('kb.generation', { n: current.hit.generation }) }}</span
-              ><span>{{
-                t('kb.lines', {
-                  start: current.hit.location.start_line,
-                  end: current.hit.location.end_line,
-                })
-              }}</span
-              ><span v-if="current.hit.location.paragraph_number != null">{{
-                t('kb.paragraph', { n: current.hit.location.paragraph_number })
-              }}</span
-              ><span v-if="current.hit.location.row_number != null">{{
-                t('kb.row', { n: current.hit.location.row_number })
-              }}</span
-              ><span>{{ current.hit.section }}</span>
-            </div>
             <UiAlert v-if="current.historical || current.archived" type="warning">{{
               t(current.archived ? 'kb.archivedEvidence' : 'kb.historicalEvidence')
             }}</UiAlert>
+            <CitationSource
+              :hit="current.hit"
+              :quote="current.hit.text"
+              :evidence="current"
+              hide-document
+            />
             <RouterLink
               v-if="current.historical && !current.archived && !baseArchived"
               :to="{
@@ -150,11 +162,15 @@ function acceptRefreshed(value: KnowledgeEvidence) {
               >{{ t('kb.backToSearch') }}</RouterLink
             >
             <div class="kb-actions">
-              <UiButton :loading="busy" @click="download">{{ t('kb.original') }}</UiButton
-              ><UiTag size="small"
+              <UiButton :loading="busy" @click="download">{{ t('kb.original') }}</UiButton>
+            </div>
+            <details>
+              <summary>{{ t('kb.retrieval.advanced') }}</summary>
+              <UiTag size="small"
                 >{{ current.parser_version }} · {{ current.chunker_version }}</UiTag
               >
-            </div>
+              <p class="kb-wrap">{{ current.hit.index_id }}</p>
+            </details>
             <p class="kb-muted">{{ t('kb.normalizedSource') }}</p>
             <div class="kb-source" tabindex="0" :aria-label="t('kb.evidence')">
               <span>{{ segments[0] }}</span
@@ -221,5 +237,31 @@ function acceptRefreshed(value: KnowledgeEvidence) {
         </UiSpin>
       </div>
     </UiDrawerContent>
-  </UiDrawer>
+  </component>
 </template>
+
+<style scoped>
+.kb-evidence-reader {
+  min-width: 0;
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 100px);
+  overflow: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-panel);
+  background: var(--surface-panel);
+}
+.kb-evidence-reader :deep(.ui-overlay-title) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+@media (max-width: 1050px) {
+  .kb-evidence-reader {
+    position: static;
+    max-height: none;
+  }
+}
+</style>

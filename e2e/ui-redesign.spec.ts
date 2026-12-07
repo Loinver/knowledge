@@ -48,6 +48,7 @@ const PUBLIC_ROUTES: RouteCase[] = [
 const AUTHENTICATED_ROUTES: RouteCase[] = [
   { id: 'A05', path: '/account/profile', title: '个人中心', api: '/auth/me' },
   { id: 'A06', path: '/account/security', title: '账号安全' },
+  { id: 'A07', path: '/account/preferences', title: '界面偏好' },
   { id: 'W01', path: '/', title: '工作台', api: '/dashboard/stats' },
   { id: 'K01', path: '/knowledge-bases', title: '知识库', api: '/knowledge-bases' },
   {
@@ -326,7 +327,8 @@ for (const viewport of DESKTOP_VIEWPORTS) {
         await expect
           .poll(() => new URL(page.url()).searchParams.get('preview'))
           .toBe(String(published.id))
-        const before = new URL(page.url()).search
+        const before = new URL(page.url()).searchParams
+        before.set('page_size', '20')
         await capture(page, testInfo, evidence, 'O02-preview', 'published-preview')
 
         const loaded = waitForApi(page, { path: '/entity-types/' + published.id })
@@ -340,14 +342,18 @@ for (const viewport of DESKTOP_VIEWPORTS) {
         await expect(page.getByRole('button', { name: '编辑', exact: true })).toHaveCount(0)
         await capture(page, testInfo, evidence, 'O03-published', 'frozen-read-only-details')
         await page.getByRole('link', { name: '返回列表位置', exact: true }).click()
-        await expect.poll(() => new URL(page.url()).search).toBe(before)
+        await expect
+          .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
+          .toEqual(Object.fromEntries(before))
         await expect(
           page.getByRole('searchbox', { name: '搜索', exact: true, includeHidden: true }),
         ).toHaveValue(published.name)
         await expect(inspector(page).getByText(published.iri, { exact: true })).toBeVisible()
         await page.reload()
         await expect(inspector(page).getByText(published.iri, { exact: true })).toBeVisible()
-        await expect.poll(() => new URL(page.url()).search).toBe(before)
+        await expect
+          .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
+          .toEqual(Object.fromEntries(before))
       })
 
       test('test_search_no_results_then_clear_filters', async ({
@@ -451,8 +457,13 @@ for (const viewport of DESKTOP_VIEWPORTS) {
           violation: '0',
           view: 'card',
           page: '1',
+          page_size: '50',
           preview: String(published.id),
         })
+        const expected = new URLSearchParams(query)
+        // The first page and inactive violation filter are omitted from canonical list URLs.
+        expected.delete('page')
+        expected.delete('violation')
         await page.goto(LIST + '?' + query.toString())
         await expect(inspector(page).getByText(published.iri, { exact: true })).toBeVisible()
         await inspector(page).getByRole('button', { name: '完整详情', exact: true }).click()
@@ -463,12 +474,12 @@ for (const viewport of DESKTOP_VIEWPORTS) {
         await page.getByRole('link', { name: '返回列表位置', exact: true }).click()
         await expect
           .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
-          .toEqual(Object.fromEntries(query))
+          .toEqual(Object.fromEntries(expected))
         await page.reload()
         await expect(inspector(page).getByText(published.iri, { exact: true })).toBeVisible()
         await expect
           .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
-          .toEqual(Object.fromEntries(query))
+          .toEqual(Object.fromEntries(expected))
         await capture(
           page,
           testInfo,
@@ -699,8 +710,8 @@ for (const viewport of DESKTOP_VIEWPORTS) {
   })
 }
 
-test('test_design_matrix_has_41_unique_pages @inventory', () => {
+test('test_design_matrix_has_42_unique_pages @inventory', () => {
   const ids = [...PUBLIC_ROUTES, ...AUTHENTICATED_ROUTES].map((entry) => entry.id)
-  expect(ids).toHaveLength(41)
-  expect(new Set(ids).size).toBe(41)
+  expect(ids).toHaveLength(42)
+  expect(new Set(ids).size).toBe(42)
 })

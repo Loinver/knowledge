@@ -32,7 +32,7 @@ for (const kind of ['enum-dictionaries', 'templates'] as const) {
       await page.goto(path + '?q=' + prefix + '&page=2')
       await expect.poll(hold.hits).toBe(1)
       await expect(page.getByRole('status').filter({ hasText: '加载' }).first()).toBeVisible()
-      await expect(page.locator('main')).not.toContainText('当前 0 项')
+      await expect(page.getByTestId('pagination-total')).toHaveCount(0)
     } finally {
       hold.release()
     }
@@ -40,7 +40,7 @@ for (const kind of ['enum-dictionaries', 'templates'] as const) {
     await expect(table.locator('tbody tr')).toHaveCount(1)
     await expect(table).toContainText(prefix + '20')
     await expect(page.locator('.ui-pagination')).toHaveCount(1)
-    await expect(page.locator('.ui-pagination')).toContainText('当前 21 项')
+    await expect(page.locator('.ui-pagination')).toContainText('显示 21–21 条，共 21 条')
     const previous = waitForApi(page, { path, query: { page: '1', q: prefix } })
     await page.getByRole('button', { name: '上一页', exact: true }).click()
     await responseData(await previous)

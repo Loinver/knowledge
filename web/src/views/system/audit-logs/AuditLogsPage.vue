@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 
 import type { AuditAction, AuditLog } from '@/api/auth'
 import { authApi } from '@/api/auth'
@@ -18,7 +19,9 @@ import {
   UiTabs,
   UiTag,
 } from '@/components/ui'
+import { positiveInteger } from '@/components/ui/tableTypes'
 import { useApiError } from '@/composables/useApiError'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { useAuthStore } from '@/stores/auth'
 import AssetAuditLogs from '@/views/system/audit-logs/components/AssetAuditLogs.vue'
 
@@ -38,18 +41,43 @@ const ACTIONS: AuditAction[] = [
   'STATUS_CHANGED',
 ]
 
+const route = useRoute()
+const router = useRouter()
+const listPath = route.path
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'account-audit',
+  () => route.query.page_size,
+)
+function routeQuery() {
+  return {
+    page: positiveInteger(Number(typeof route.query.page === 'string' ? route.query.page : ''), 1),
+    size: resolvePageSize(route.query.page_size),
+    q: typeof route.query.q === 'string' ? route.query.q : '',
+    action:
+      typeof route.query.action === 'string' && ACTIONS.includes(route.query.action as AuditAction)
+        ? (route.query.action as AuditAction)
+        : null,
+  }
+}
+const initialQuery = routeQuery()
+let restoringQuery = false
+const pendingQueryWrites = new Set<string>()
+function replaceQuery(location: Parameters<typeof router.replace>[0]) {
+  const signature = JSON.stringify(currentQuery())
+  pendingQueryWrites.add(signature)
+  void router.replace(location).finally(() => pendingQueryWrites.delete(signature))
+}
 const items = ref<AuditLog[]>([])
 const total = ref(0)
-const page = ref(1)
-const pageSize = 20
+const page = ref(initialQuery.page)
 const loading = ref(false)
 const error = ref('')
 let generation = 0
 let alive = true
 
-const query = ref('')
-const keyword = ref('')
-const actionFilter = ref<AuditAction | null>(null)
+const query = ref(initialQuery.q)
+const keyword = ref(initialQuery.q)
+const actionFilter = ref<AuditAction | null>(initialQuery.action)
 const listSession = ref(getSessionGeneration())
 const stopListSession = subscribeTokens(() => {
   listSession.value = getSessionGeneration()
@@ -61,7 +89,7 @@ const listQuery = computed(() => ({
   q: keyword.value || undefined,
   action: actionFilter.value ?? undefined,
   page: page.value,
-  page_size: pageSize,
+  page_size: pageSize.value,
 }))
 const listKey = computed(() => JSON.stringify([listIdentity.value, listQuery.value]))
 watch(
@@ -75,9 +103,6 @@ watch(
   },
   { flush: 'sync' },
 )
-watch(listIdentity, () => {
-  if (auth.user) void load()
-})
 onBeforeUnmount(() => {
   alive = false
   generation++
@@ -132,9 +157,8 @@ async function load() {
   try {
     const result = await authApi.auditLogs(listQuery.value)
     if (!owns()) return
-    if (page.value > Math.max(1, Math.ceil(result.total / pageSize))) {
-      page.value = Math.max(1, Math.ceil(result.total / pageSize))
-      void load()
+    if (page.value > Math.max(1, Math.ceil(result.total / pageSize.value))) {
+      page.value = Math.max(1, Math.ceil(result.total / pageSize.value))
       return
     }
     items.value = result.items
@@ -147,9 +171,12 @@ async function load() {
 }
 
 function search() {
-  keyword.value = query.value.trim()
-  page.value = 1
-  void load()
+  const next = query.value.trim()
+  if (keyword.value === next && page.value === 1) void load()
+  else {
+    keyword.value = next
+    page.value = 1
+  }
 }
 function clearSearch() {
   query.value = ''
@@ -161,7 +188,53 @@ function resetSearch() {
   search()
 }
 
-onMounted(load)
+watch(listKey, load, { immediate: true })
+watch(
+  [pageSize, actionFilter],
+  () => {
+    if (!restoringQuery) page.value = 1
+  },
+  { flush: 'sync' },
+)
+const currentQuery = () => ({
+  page: page.value,
+  size: pageSize.value,
+  q: keyword.value,
+  action: actionFilter.value,
+})
+watch(
+  () => route.query,
+  () => {
+    if (route.path !== listPath) return
+    const next = routeQuery()
+    if (pendingQueryWrites.delete(JSON.stringify(next))) {
+      syncQuery()
+      return
+    }
+    if (JSON.stringify(next) === JSON.stringify(currentQuery())) return
+    restoringQuery = true
+    page.value = next.page
+    pageSize.value = next.size
+    query.value = keyword.value = next.q
+    actionFilter.value = next.action
+    restoringQuery = false
+  },
+  { flush: 'sync' },
+)
+function syncQuery() {
+  if (route.path !== listPath || JSON.stringify(routeQuery()) === JSON.stringify(currentQuery()))
+    return
+  replaceQuery({
+    query: {
+      ...route.query,
+      page: page.value > 1 ? page.value : undefined,
+      page_size: pageSize.value,
+      q: keyword.value || undefined,
+      action: actionFilter.value ?? undefined,
+    },
+  })
+}
+watch([page, pageSize, keyword, actionFilter], syncQuery)
 </script>
 
 <template>
@@ -182,10 +255,10 @@ onMounted(load)
           <SearchTable
             v-model:page="page"
             v-model:query="query"
+            v-model:page-size="pageSize"
             mode="remote"
             :total="total"
-            :page-size="pageSize"
-            :pagination="true"
+            :pagination="{ showSizePicker: true, pageSizes }"
             :search-placeholder="t('system.searchAuditLogs')"
             :error="error"
             size="small"
@@ -198,7 +271,6 @@ onMounted(load)
             @clear="clearSearch"
             @reset="resetSearch"
             @retry="load"
-            @update:page="load"
           >
             <template #filter
               ><div class="flex flex-wrap items-end gap-3">
@@ -213,7 +285,6 @@ onMounted(load)
                     :options="actionOptions"
                     clearable
                     class="filter-select"
-                    @update:value="search"
                   />
                 </FormField>
                 <UiButton :loading="loading" @click="load">{{ t('graph.refresh') }}</UiButton>

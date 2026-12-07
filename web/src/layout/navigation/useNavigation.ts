@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
 import type { MenuOption } from '@/components/ui/menuTypes'
+import { useWorkspace } from '@/layout/workspace/useWorkspace'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 
@@ -18,6 +19,7 @@ export function useNavigation() {
   const router = useRouter()
   const auth = useAuthStore()
   const ui = useUiStore()
+  const workspace = useWorkspace()
   const objectIdentity = currentPageIdentity()
   const identity = computed(() => identityFor(route.name))
   const activeKey = computed(() => identity.value?.owner ?? String(route.name ?? ''))
@@ -80,7 +82,8 @@ export function useNavigation() {
     if (key.startsWith(GROUP_PREFIX) || !menuLeaves(tree.value).some((node) => node.key === key))
       return
     ui.closeMobileSider()
-    void router.push({ name: key })
+    if (workspace) workspace.visit(key)
+    else void router.push({ name: key })
   }
   const searchPages = (query: string) => searchIndex(auth.isAdmin, t, query)
   return {

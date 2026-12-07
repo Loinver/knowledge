@@ -20,6 +20,7 @@ from app.core.knowledge_ai import (
 )
 from app.domain.ai_model_service import get_default_model, resolve_default
 from app.domain.knowledge_answering import EvidencePassage, answer_from_evidence
+from app.domain.knowledge_content import document_chunks, document_content
 from app.domain.knowledge_embedding import embedding_version
 from app.domain.knowledge_retrieval import (
     assert_answer_sources_current,
@@ -29,6 +30,7 @@ from app.domain.knowledge_retrieval import (
     original_document,
     readable_base,
     search_knowledge,
+    validate_search_scope,
 )
 from app.domain.knowledge_service import EmbeddingState, embedding_state
 from app.models.account import User
@@ -36,6 +38,8 @@ from app.schemas.knowledge import (
     KnowledgeAnswerCitation,
     KnowledgeAnswerOut,
     KnowledgeCapabilities,
+    KnowledgeChunkPage,
+    KnowledgeContentOut,
     KnowledgeEvidenceOut,
     KnowledgeGraphEvidenceOut,
     KnowledgeGraphLinkCreate,
@@ -95,6 +99,7 @@ async def _search(
     payload: KnowledgeSearchRequest,
 ) -> KnowledgeSearchOut:
     readable_base(session, kb_id)
+    validate_search_scope(session, kb_id, payload)
     vector: list[float] | None = None
     if payload.mode == "KEYWORD":
         current_embedding = embedding_state(session)
@@ -196,6 +201,46 @@ def evidence(
     kb_id: int, chunk_id: str, session: Session = Depends(get_session)
 ) -> KnowledgeEvidenceOut:
     return evidence_detail(session, kb_id, chunk_id)
+
+
+@router.get(
+    "/{kb_id}/documents/{document_id}/indexes/{index_id}/content",
+    response_model=ApiResponse[KnowledgeContentOut],
+)
+def content(
+    kb_id: int,
+    document_id: str,
+    index_id: str,
+    generation: int = Query(ge=1),
+    session: Session = Depends(get_session),
+) -> KnowledgeContentOut:
+    return document_content(session, kb_id, document_id, index_id, generation)
+
+
+@router.get(
+    "/{kb_id}/documents/{document_id}/indexes/{index_id}/chunks",
+    response_model=ApiResponse[KnowledgeChunkPage],
+)
+def chunks(
+    kb_id: int,
+    document_id: str,
+    index_id: str,
+    generation: int = Query(ge=1),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    offset: int | None = Query(None, ge=0),
+    session: Session = Depends(get_session),
+) -> KnowledgeChunkPage:
+    return document_chunks(
+        session,
+        kb_id,
+        document_id,
+        index_id,
+        generation,
+        page=page,
+        page_size=page_size,
+        offset=offset,
+    )
 
 
 @router.post(

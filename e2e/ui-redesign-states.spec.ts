@@ -274,6 +274,12 @@ async function findWitness(
     await page.getByRole('searchbox').fill('UiSource')
     await page.getByRole('searchbox').press('Enter')
     await settleApi(page, evidence)
+  } else if (item.id === 'relations') {
+    // A full suite can contain more than one page of relations. Locate this
+    // fixture through the real list filter instead of assuming page one.
+    await page.getByRole('searchbox').fill(data.relation.name)
+    await page.getByRole('searchbox').press('Enter')
+    await settleApi(page, evidence)
   } else if (item.id === 'dictionaries' || item.id === 'templates') {
     await page
       .getByRole('searchbox')
@@ -517,7 +523,7 @@ test('preview: loading, duplicate prevention, error and retry to real rows', asy
   }
   await expectError(page)
   await expect(page.getByRole('alert').filter({ hasText: '预览失败，请重试。' })).toContainText(
-    'KG.INTERNAL_ERROR',
+    '服务端内部错误，请稍后重试或联系管理员',
   )
   await capture(page, info, evidence, 'preview-error', 'preview 503, selection retained')
   const next = waitForApi(page, target)

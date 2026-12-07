@@ -113,6 +113,8 @@ test('validation completion is bound to the editor session and request payload i
   ctx.vm.editFormRef = { validate: () => validation.promise, restoreValidation() {} }
   const savingOld = ctx.vm.handleEdit()
   await settle()
+  // Force authoritative disposal rather than a user close, which now blocks validation.
+  ctx.vm.showEdit = false
   await ctx.vm.openEdit(2)
   ctx.vm.formData.labelZh = '关系2草稿'
   validation.resolve()
@@ -139,6 +141,8 @@ test('old write success or failure cannot close or contaminate a newer editor', 
     ctx.vm.editFormRef = { validate: async () => undefined, restoreValidation() {} }
     const savingOld = ctx.vm.handleEdit()
     await settle()
+    // Late completion isolation still applies after authoritative disposal.
+    ctx.vm.showEdit = false
     await ctx.vm.openEdit(2)
     ctx.vm.formData.labelZh = '关系2草稿'
     if (fail) oldWrite.reject({ code: 'KG.REVISION_CONFLICT' })

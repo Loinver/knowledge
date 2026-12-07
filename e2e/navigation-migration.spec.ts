@@ -210,7 +210,11 @@ test('test_object_breadcrumbs_use_loaded_identity_and_link_to_owner @navigation 
       }),
     ).toBeVisible()
     await expect(page.locator('.page-header .asset-identity')).toContainText(detail.object.name)
-    await expect(crumbs(page)).toHaveText(['标准语义资产', detail.parent, detail.object.name])
+    await expect(crumbs(page)).toHaveText([
+      '标准语义资产',
+      detail.parent,
+      detail.object.label_i18n['zh-CN'],
+    ])
     await expect(selectedMenu(page)).toHaveText(detail.parent)
     await expect(page.getByText(detail.object.iri, { exact: true }).first()).toBeVisible()
     await page
@@ -276,6 +280,7 @@ for (const role of ['EDITOR', 'VIEWER'] as const) {
         { route: 'sample-preview', path: '/datasources/preview' },
         { route: 'account-profile', path: '/account/profile' },
         { route: 'account-security', path: '/account/security' },
+        { route: 'account-preferences', path: '/account/preferences' },
       ]) {
         const search = await openSearch(page, true)
         await search.fill(entry.route)
@@ -359,6 +364,12 @@ test('test_command_palette_tools_accounts_aliases_and_keyboard_navigation @navig
       path: '/account/security',
       trail: ['账号安全'],
     },
+    {
+      query: '界面偏好',
+      route: 'account-preferences',
+      path: '/account/preferences',
+      trail: ['界面偏好'],
+    },
   ]) {
     const search = await openSearch(page, true)
     await search.fill(entry.query)
@@ -377,7 +388,7 @@ test('test_command_palette_tools_accounts_aliases_and_keyboard_navigation @navig
   await search.fill(data.published.name)
   await expect(page.getByRole('option')).toHaveCount(0)
   await search.fill('account-')
-  await expect(page.getByRole('option')).toHaveCount(2)
+  await expect(page.getByRole('option')).toHaveCount(3)
   await search.press('ArrowDown')
   await expect(commandOption(page, 'account-security')).toHaveAttribute('aria-selected', 'true')
   await search.press('ArrowUp')
@@ -579,7 +590,7 @@ test('test_375_drawer_expands_three_levels_closes_on_destination_and_backdrop @n
   await settleApi(page, evidence)
 })
 
-// Sixteen shell samples supplement the existing 41-page inventory, not a second site matrix.
+// Sixteen shell samples supplement the existing page inventory, not a second site matrix.
 for (const width of [1440, 1024, 768, 375]) {
   test(`test_studio_shell_${width}_both_themes_and_languages @navigation @visual @real-api`, async ({
     signedIn: page,

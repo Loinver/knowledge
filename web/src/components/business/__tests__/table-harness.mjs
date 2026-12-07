@@ -73,7 +73,22 @@ function node(type, text = '') {
     children: [],
     parent: null,
     value: '',
+    scrollTop: 0,
     listeners: {},
+    // Controlled geometry for Node-host layout tests; this is not browser layout evidence.
+    rect: { top: 0, bottom: 0, height: 0, width: 0 },
+    getBoundingClientRect() {
+      return this.rect
+    },
+    get parentElement() {
+      return this.parent
+    },
+    querySelector(selector) {
+      return find(this, (n) => selector === `[data-slot="${n.props['data-slot']}"]`)[0] ?? null
+    },
+    closest(type) {
+      return this.type === type ? this : (this.parent?.closest(type) ?? null)
+    },
     addEventListener(event, handler) {
       ;(this.listeners[event] ??= []).push(handler)
     },

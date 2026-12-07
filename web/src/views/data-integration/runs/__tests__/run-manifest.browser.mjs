@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import {
@@ -53,13 +53,12 @@ test('real run summary links the published snapshot, keeps kbReturn and exports 
     run_id: catalog.runId,
     quarantine: rows,
   })
-  mkdirSync('/tmp/knowledge-workbench-evidence', { recursive: true })
   for (const width of [1280, 1440, 1920, 375]) {
     await page.setViewportSize({ width, height: 900 })
     await expectNoPageOverflow(page)
     if (width > 1100) {
       const [list, inspector] = await Promise.all([
-        page.locator('.integration-run-ledger').boundingBox(),
+        page.locator('.integration-ledger').boundingBox(),
         drawer.boundingBox(),
       ])
       expect(list.x + list.width).toBeLessThanOrEqual(inspector.x)
@@ -71,7 +70,7 @@ test('real run summary links the published snapshot, keeps kbReturn and exports 
       `run-summary-${width}`,
       'real publication manifest and loaded run quarantine',
     )
-    await page.screenshot({ path: `/tmp/knowledge-workbench-evidence/run-${width}.png` })
+    await page.screenshot({ path: info.outputPath(`run-${width}.png`) })
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   await drawer
@@ -79,7 +78,7 @@ test('real run summary links the published snapshot, keeps kbReturn and exports 
     .getByRole('button', { name: copy.common.close, exact: true })
     .click()
   const trigger = page
-    .locator('.integration-run-ledger')
+    .locator('.integration-ledger')
     .getByRole('button', { name: copy.extractionUi.summary, exact: true })
     .first()
   await trigger.click()
@@ -183,7 +182,7 @@ with sqlite3.connect(sys.argv[1]) as connection:
   )
 })
 
-test('array-only run pages keep all rows and can return from the empty page after a full batch', async ({
+test('array-only run pages restore the previous successful batch after an empty tail without refetch', async ({
   signedIn: page,
   routeCatalog: catalog,
   identity,
@@ -204,9 +203,11 @@ test('array-only run pages keep all rows and can return from the empty page afte
   await expect(page.getByText('当前 20 项', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: copy.runs.next, exact: true })).toBeEnabled()
   await page.getByRole('button', { name: copy.runs.next, exact: true }).click()
-  await expect(page.getByText(copy.runs.empty, { exact: true })).toBeVisible()
+  // Current UX-09/U01 contract restores the last successful full batch and
+  // reports the empty tail, without pretending that the array API has a total.
+  await expect(page.getByText(copy.runs.emptyTail, { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: copy.runs.next, exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: copy.runs.previous, exact: true }).click()
+  await expect(page.getByRole('button', { name: copy.runs.previous, exact: true })).toBeDisabled()
   await expect(page.locator('main table tbody tr[data-row-key]')).toHaveCount(20)
-  expect(pages).toEqual([1, 2, 1])
+  expect(pages).toEqual([1, 2])
 })

@@ -200,7 +200,9 @@ defineExpose({
           v-for="itemOption in selectedOptions"
           :key="selectionKey(itemOption.value)"
           class="select-value"
-          ><Label :option="itemOption" selected /><button
+          ><span class="select-value-label" :title="optionLabel(itemOption)"
+            ><Label :option="itemOption" selected /></span
+          ><button
             v-if="!disabled && !readonly"
             type="button"
             :aria-label="t('ds.clear') + ': ' + optionLabel(itemOption)"
@@ -222,11 +224,15 @@ defineExpose({
               :value="itemOption.value"
               :disabled="itemOption.disabled || readonly"
               :text-value="optionLabel(itemOption)"
+              :title="optionLabel(itemOption)"
             >
-              <Label
-                :option="itemOption"
-                :selected="selectedOptions.some((selected) => selected.value === itemOption.value)"
-              /><ComboboxItemIndicator><Check :size="16" /></ComboboxItemIndicator>
+              <span class="select-option-label"
+                ><Label
+                  :option="itemOption"
+                  :selected="
+                    selectedOptions.some((selected) => selected.value === itemOption.value)
+                  " /></span
+              ><ComboboxItemIndicator><Check :size="16" /></ComboboxItemIndicator>
             </ComboboxItem>
             <div v-if="!loading && !visibleOptions.length" class="ui-option" role="status">
               {{ t('ds.noOptions') }}
@@ -256,6 +262,8 @@ defineExpose({
 }
 .select-value {
   display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
@@ -263,8 +271,19 @@ defineExpose({
   background: var(--surface-muted);
   font-size: var(--font-caption);
 }
+.select-value-label,
+.select-option-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.select-option-label {
+  flex: 1;
+}
 .select-value button {
   display: flex;
+  flex: none;
+  align-self: flex-start;
   border: 0;
   background: transparent;
   color: inherit;

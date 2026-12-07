@@ -462,3 +462,11 @@
     padding: var(--space-4);
   }
 }
+[data-table-density='compact'] .ui-data-table [data-slot='table-cell'] {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+[data-table-density='comfortable'] .ui-data-table [data-slot='table-cell'] {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}

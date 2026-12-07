@@ -858,50 +858,62 @@ test('M3 browser flow, failure protection and responsive route smoke', async ({
       { width: 1440, height: 960 },
       { width: 375, height: 812 },
     ]) {
-      await page.setViewportSize(viewport)
-      for (const route of routes) {
-        await page.goto(route.path)
-        await expect(page.locator('#app')).toBeVisible()
-        await expect(page.locator('body')).not.toContainText('页面不存在')
-        const visibleText = await page.locator('body').innerText()
-        expect(visibleText, route.path).not.toContain('[object Object]')
-        expect(visibleText, route.path).not.toMatch(/\bKG\.[A-Z0-9_]+\b/)
-        expect(visibleText, route.path).not.toMatch(
-          /\b(?:errors|dataAccess|ontology|graph|system|account|runs|tasks)\.[A-Za-z0-9_.]+\b/,
-        )
-        if (route.pageHeader) await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-        if (route.path === '/') {
-          await expect(page.locator('.pipe-step')).toHaveCount(6)
-          const backdrop = page.locator('.mobile-backdrop')
-          if (viewport.width < 767 && (await backdrop.isVisible())) {
-            await page.screenshot({
-              path: test.info().outputPath(`workflow-menu-${theme}-${viewport.width}.png`),
+      // Bound each tab to one matrix row while preserving every cold route load.
+      const smokePage = await page.context().newPage()
+      smokePage.on('pageerror', (error) => pageErrors.push(error.message))
+      try {
+        await smokePage.setViewportSize(viewport)
+        for (const route of routes) {
+          await smokePage.goto(route.path)
+          const expectedPath = new URL(route.path, smokePage.url()).pathname
+          await expect(smokePage).toHaveURL((url) => url.pathname === expectedPath)
+          await expect(smokePage.locator('#app')).toBeVisible()
+          await expect(smokePage.locator('body')).not.toContainText('页面不存在')
+          const visibleText = await smokePage.locator('body').innerText()
+          expect(visibleText, route.path).not.toContain('[object Object]')
+          expect(visibleText, route.path).not.toMatch(/\bKG\.[A-Z0-9_]+\b/)
+          expect(visibleText, route.path).not.toMatch(
+            /\b(?:errors|dataAccess|ontology|graph|system|account|runs|tasks)\.[A-Za-z0-9_.]+\b/,
+          )
+          if (route.pageHeader)
+            await expect(smokePage.getByRole('heading', { level: 1 })).toBeVisible()
+          if (route.path === '/') {
+            await expect(smokePage.locator('.pipe-step')).toHaveCount(6)
+            const backdrop = smokePage.locator('.mobile-backdrop')
+            if (viewport.width < 767 && (await backdrop.isVisible())) {
+              await smokePage.screenshot({
+                path: test.info().outputPath(`workflow-menu-${theme}-${viewport.width}.png`),
+                animations: 'disabled',
+              })
+              await backdrop.click({ position: { x: viewport.width - 10, y: 100 } })
+              await expect(backdrop).toBeHidden()
+            }
+            if (
+              viewport.width >= 767 &&
+              (await smokePage
+                .locator('.app-sider')
+                .evaluate((element) => element.classList.contains('is-collapsed')))
+            ) {
+              await smokePage.getByRole('button', { name: '展开侧栏', exact: true }).click()
+            }
+            await smokePage.screenshot({
+              path: test.info().outputPath(`workflow-${theme}-${viewport.width}.png`),
+              fullPage: true,
               animations: 'disabled',
             })
-            await backdrop.click({ position: { x: viewport.width - 10, y: 100 } })
-            await expect(backdrop).toBeHidden()
           }
-          if (
-            viewport.width >= 767 &&
-            (await sider.evaluate((element) => element.classList.contains('is-collapsed')))
-          ) {
-            await page.getByRole('button', { name: '展开侧栏', exact: true }).click()
-          }
-          await page.screenshot({
-            path: test.info().outputPath(`workflow-${theme}-${viewport.width}.png`),
-            fullPage: true,
-            animations: 'disabled',
-          })
+          const width = await smokePage.evaluate(() => ({
+            viewport: window.innerWidth,
+            document: document.documentElement.scrollWidth,
+            body: document.body.scrollWidth,
+          }))
+          expect(
+            Math.max(width.document, width.body),
+            route.path + ' at ' + viewport.width + 'px in ' + theme,
+          ).toBeLessThanOrEqual(width.viewport + 1)
         }
-        const width = await page.evaluate(() => ({
-          viewport: window.innerWidth,
-          document: document.documentElement.scrollWidth,
-          body: document.body.scrollWidth,
-        }))
-        expect(
-          Math.max(width.document, width.body),
-          route.path + ' at ' + viewport.width + 'px in ' + theme,
-        ).toBeLessThanOrEqual(width.viewport + 1)
+      } finally {
+        await smokePage.close()
       }
     }
   }

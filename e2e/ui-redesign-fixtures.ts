@@ -246,7 +246,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         return postData<Resource>(api, '/entity-types', {
           namespace_id: namespace.id,
           name,
-          label_i18n: { 'zh-CN': label, 'en-US': name },
+          // Worker restarts share the isolated database; visible options must stay distinguishable.
+          label_i18n: { 'zh-CN': `${label} ${prefix}`, 'en-US': name },
           data_props: [
             {
               name: 'name',

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, h, onActivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -32,9 +32,12 @@ import {
   ViewSwitcher,
 } from '@/components/ui'
 import { SearchPanel, SearchTable } from '@/components/ui'
+import { usePageActive } from '@/composables/pageLifetime'
 import { useApiError } from '@/composables/useApiError'
 import { useDraftGuard } from '@/composables/useDraftGuard'
+import { useListPageSize } from '@/composables/useListPageSize'
 import { useOwnedMutation } from '@/composables/useOwnedMutation'
+import { usePageBusy } from '@/composables/usePageBusy'
 import { useAuthStore } from '@/stores/auth'
 
 import AssetDomainFilter from '../components/AssetDomainFilter.vue'
@@ -47,13 +50,17 @@ const { t, locale } = useI18n()
 const { toMessage } = useApiError()
 const router = useRouter()
 const route = useRoute()
+const pageActive = usePageActive()
 const auth = useAuthStore()
 const canWrite = computed(() => auth.user?.role === 'ADMIN' || auth.user?.role === 'EDITOR')
 
 const loading = ref(false)
 const items = ref<EntityTypeBrief[]>([])
 const total = ref<number | undefined>()
-const pageSize = 20
+const { pageSize, pageSizes, resolvePageSize } = useListPageSize(
+  'entity-types',
+  () => route.query.page_size,
+)
 const loadError = ref('')
 const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const appliedQuery = ref(searchQuery.value)
@@ -90,19 +97,21 @@ const selected = computed(() => items.value.find((item) => item.id === Number(ro
 const showPreview = computed({
   get: () => Boolean(selected.value),
   set: (open: boolean) => {
-    if (!open) void router.replace({ query: { ...route.query, preview: undefined } })
+    if (!open && pageActive.value)
+      void router.replace({ query: { ...route.query, preview: undefined } })
   },
 })
 let listController: AbortController | undefined
 let listGeneration = 0
 const pageController = new AbortController()
 let applyingRoute = false
+let enteringDetail = false
 let statsRequest = 0
 let domainsRequest = 0
 const listParams = computed(() => ({
   q: appliedQuery.value,
   page: page.value,
-  page_size: pageSize,
+  page_size: pageSize.value,
   domain_id: domainFilter.value ?? undefined,
   status: statusFilter.value || undefined,
   violation_only: violationOnly.value,
@@ -114,7 +123,7 @@ onUnmounted(() => {
   namespacesController?.abort()
 })
 watch(
-  [appliedQuery, statusFilter, violationOnly, domainFilter],
+  [appliedQuery, statusFilter, violationOnly, domainFilter, pageSize],
   () => {
     if (!applyingRoute) page.value = 1
   },
@@ -133,23 +142,29 @@ watch(
 )
 // Vue batches changes from one interaction, including its page reset, into one read.
 watch(listKey, () => void loadList())
-watch([appliedQuery, statusFilter, violationOnly, domainFilter, view, page], () => {
-  const query = {
-    ...route.query,
-    q: appliedQuery.value || undefined,
-    status: statusFilter.value || undefined,
-    violation: violationOnly.value ? '1' : undefined,
-    domain: domainFilter.value || undefined,
-    view: view.value === 'card' ? 'card' : undefined,
-    page: page.value > 1 ? page.value : undefined,
-  }
+const listQuery = computed(() => ({
+  ...route.query,
+  q: appliedQuery.value || undefined,
+  status: statusFilter.value || undefined,
+  violation: violationOnly.value ? '1' : undefined,
+  domain: domainFilter.value || undefined,
+  view: view.value === 'card' ? 'card' : undefined,
+  page: page.value > 1 ? page.value : undefined,
+  page_size: pageSize.value,
+}))
+function syncListQuery(toOwnRoute = false) {
+  if (!pageActive.value || enteringDetail) return
+  const query = listQuery.value
   if (
     Object.entries(query).some(
       ([key, value]) => String(route.query[key] ?? '') !== String(value ?? ''),
     )
   )
-    void router.replace({ query })
-})
+    void router.replace(toOwnRoute ? { name: 'entity-types', query } : { query })
+}
+watch([appliedQuery, statusFilter, violationOnly, domainFilter, view, page, pageSize], () =>
+  syncListQuery(),
+)
 watch(
   () => route.query,
   (query) => {
@@ -166,6 +181,7 @@ watch(
       violationOnly.value = query.violation === '1'
       domainFilter.value = Number(query.domain) || null
       view.value = query.view === 'card' ? 'card' : 'table'
+      pageSize.value = resolvePageSize(query.page_size)
       page.value = queryPage(query.page)
     } finally {
       applyingRoute = false
@@ -174,6 +190,7 @@ watch(
   { flush: 'sync' },
 )
 function preview(id: number) {
+  if (!pageActive.value) return
   void router.replace({ query: { ...route.query, preview: id } })
 }
 function clearFilters() {
@@ -319,7 +336,7 @@ const columns = computed<DataTableColumns<EntityTypeBrief>>(() => [
         canDelete(row)
           ? h(
               UiPopconfirm,
-              { onPositiveClick: () => void remove(row) },
+              { onPositiveClick: () => remove(row) },
               {
                 default: () => t('entityType.deleteConfirm', { name: displayLabel(row) }),
                 trigger: () =>
@@ -366,6 +383,7 @@ const {
       ? ''
       : toMessage(error),
 )
+usePageBusy(() => creating.value || removingId.value !== null)
 
 /**
  * 字段级校验：错误贴着字段显示，blur 即校验，校验不通过不发请求。
@@ -404,8 +422,18 @@ function onNamespaceCreated(ns: Namespace) {
   void formRef.value?.validate(undefined, ['namespace_id']).catch(() => undefined)
 }
 
-function goToDetail(id: number) {
-  void router.push({ name: 'entity-detail', params: { id }, query: route.query })
+async function goToDetail(id: number) {
+  if (!pageActive.value) return
+  enteringDetail = true
+  try {
+    await router.push({
+      name: 'entity-detail',
+      params: { id },
+      query: { ...listQuery.value, preview: id },
+    })
+  } finally {
+    enteringDetail = false
+  }
 }
 
 async function loadList() {
@@ -420,7 +448,7 @@ async function loadList() {
   try {
     const next = await entityTypesApi.page(listParams.value, controller.signal)
     if (controller.signal.aborted) return
-    const lastPage = Math.max(1, Math.ceil(next.total / pageSize))
+    const lastPage = Math.max(1, Math.ceil(next.total / pageSize.value))
     if (page.value > lastPage) {
       page.value = lastPage
       return
@@ -453,7 +481,7 @@ async function loadStats() {
 }
 
 async function remove(row: EntityTypeBrief) {
-  if (!canDelete(row) || removingId.value !== null) return
+  if (!canDelete(row) || removingId.value !== null) return false
   removingId.value = row.id
   removeError.value = ''
   notice.value = ''
@@ -473,9 +501,11 @@ async function remove(row: EntityTypeBrief) {
       page.value--
       await loadStats()
     } else await Promise.all([loadList(), loadStats()])
+    return true
   } catch (err) {
-    if (pageController.signal.aborted || owner !== listGeneration) return
-    removeError.value = toMessage(err)
+    if (!pageController.signal.aborted && owner === listGeneration)
+      removeError.value = toMessage(err)
+    return false
   } finally {
     if (!pageController.signal.aborted) removingId.value = null
   }
@@ -557,6 +587,17 @@ watch(
 onMounted(async () => {
   await Promise.all([loadList(), loadStats(), loadNamespaces(), loadDomains()])
 })
+let activatedOnce = false
+onActivated(() => {
+  if (!activatedOnce) {
+    activatedOnce = true
+    return
+  }
+  // Keep an open editor's dependencies and input stable until it is closed.
+  if (!pageActive.value || showCreate.value || creating.value || removingId.value !== null) return
+  syncListQuery(true)
+  void Promise.all([loadList(), loadStats(), loadNamespaces(), loadDomains()])
+})
 
 function submitSearch(query: string) {
   const previous = listKey.value
@@ -569,7 +610,13 @@ function clearSearch() {
   submitSearch('')
 }
 
-const createVisible = useDraftGuard(showCreate, () => formData.value)
+const createVisible = useDraftGuard(
+  showCreate,
+  () => formData.value,
+  () => true,
+  () => createSession.value,
+  { busy: () => creating.value },
+)
 </script>
 
 <template>
@@ -638,12 +685,14 @@ const createVisible = useDraftGuard(showCreate, () => formData.value)
               :rows="items"
               :total="total"
               :page-size="pageSize"
+              :pagination="{ showSizePicker: true, pageSizes }"
               :loading="loading"
               :bordered="false"
               size="small"
               :scroll-x="740"
               :selection="selected ? [selected.id] : []"
               :row-key="(row: EntityTypeBrief) => row.id"
+              @update:page-size="pageSize = resolvePageSize($event)"
               @row-click="(row: EntityTypeBrief) => preview(row.id)"
             >
               <template #toolbar />
@@ -695,8 +744,11 @@ const createVisible = useDraftGuard(showCreate, () => formData.value)
             v-if="view === 'card'"
             v-model:page="page"
             :page-size="pageSize"
+            :page-sizes="pageSizes"
+            show-size-picker
             :total="loading || loadError ? undefined : total"
             :disabled="loading || !!loadError || total === undefined"
+            @update:page-size="pageSize = resolvePageSize($event)"
           />
         </UiSpin>
       </ListPanel>

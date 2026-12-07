@@ -22,7 +22,12 @@ const search = (query) => ({
 })
 const stubs = (api) => ({
   '@/api/knowledge': {
-    knowledgeApi: { capabilities: async () => capabilities, get: async (id) => base(id), ...api },
+    knowledgeApi: {
+      capabilities: async () => capabilities,
+      get: async (id) => base(id),
+      documents: async () => ({ items: [], total: 0 }),
+      ...api,
+    },
   },
 })
 const withoutCss = (source) => source.replace("import './knowledge.css'", '')
@@ -144,7 +149,7 @@ test('VIEWER may read documents but mutation handlers cannot archive or upload',
         return {}
       },
     }),
-    'data,canWrite,canEdit,archive,upload',
+    'data,canWrite,canEdit,archive,uploadQueue',
     '/entities/1',
     withoutCss,
     'VIEWER',
@@ -154,7 +159,10 @@ test('VIEWER may read documents but mutation handlers cannot archive or upload',
   assert.equal(ctx.vm.canWrite, false)
   assert.equal(ctx.vm.canEdit, false)
   await ctx.vm.archive()
-  await ctx.vm.upload({ target: { files: [{ name: 'test.txt', size: 12 }] } })
+  ctx.vm.uploadQueue.add([new File(['first'], 'first.txt'), new File(['second'], 'second.md')])
+  await ctx.vm.uploadQueue.start()
+  assert.equal(ctx.vm.uploadQueue.canSend.value, false)
+  assert.equal(ctx.vm.uploadQueue.rows.value.length, 0)
   assert.equal(writes, 0)
 })
 

@@ -57,7 +57,7 @@ test('relation cardinality corrections clear both field errors before a single v
   expect(saved.domain_spec.cardinality).toEqual(expect.objectContaining({ min: 3, max: 4 }))
 })
 
-test('closing a saving relation editor completes the submitted rename on the original resource', async ({
+test('a saving relation editor blocks closing and completes the submitted rename on the original resource', async ({
   signedIn: page,
   identity,
   entityCatalog,
@@ -98,14 +98,17 @@ test('closing a saving relation editor completes the submitted rename on the ori
     await drawer.getByRole('button', { name: '保存', exact: true }).click()
     await expect.poll(pendingWrite.hits).toBe(1)
     let confirmedClose = false
-    page.once('dialog', async (dialog) => {
+    const confirm = async (dialog: import('@playwright/test').Dialog) => {
       expect(dialog.type()).toBe('confirm')
       confirmedClose = true
       await dialog.accept()
-    })
+    }
+    page.on('dialog', confirm)
     await drawer.locator('.ui-overlay-close').click()
-    expect(confirmedClose).toBe(true)
-    await expect(drawer).toBeHidden()
+    await expect(drawer).toBeVisible()
+    await expect(nameInput).toHaveValue(submittedName)
+    expect(confirmedClose).toBe(false)
+    page.off('dialog', confirm)
     const savedResponse = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === `/api/v1/relations/${original.id}` &&

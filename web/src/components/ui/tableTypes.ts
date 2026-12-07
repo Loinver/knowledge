@@ -117,6 +117,8 @@ export interface DataTableProps<T extends object> {
   columns: DataTableColumns<T>
   rowKey?: RowKeyGetter<T> | keyof T
   rowProps?: RowProps<T>
+  /** Wrappers declare whether their forwarded rowClick has a real consumer. */
+  rowInteractive?: boolean
   mode?: PaginationMode
   total?: number
   page?: number
@@ -149,6 +151,16 @@ export type RowAction<T> = {
   disabled?: boolean | ((row: T) => boolean)
   loading?: boolean
   destructive?: boolean
+}
+
+export function hasRowClickListener(props: Record<string, unknown> | null | undefined): boolean {
+  return ['onRowClick', 'onRow-click', 'onRowClickOnce', 'onRow-clickOnce'].some((key) => {
+    const listener = props?.[key]
+    return (
+      typeof listener === 'function' ||
+      (Array.isArray(listener) && listener.some((handler) => typeof handler === 'function'))
+    )
+  })
 }
 
 export function positiveInteger(value: number | undefined, fallback: number): number {

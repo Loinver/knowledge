@@ -152,6 +152,7 @@ async function submit() {
             t('account.profile')
           }}</RouterLink>
           <RouterLink to="/account/security">{{ t('account.security') }}</RouterLink>
+          <RouterLink to="/account/preferences">{{ t('account.preferences') }}</RouterLink>
         </nav>
         <dl class="identity-list">
           <div>

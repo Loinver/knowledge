@@ -139,7 +139,9 @@ test('relation create validates both endpoint pairs and clears sibling errors af
   await page.getByRole('option', { name: new RegExp(entityCatalog.namespace.prefix) }).click()
   for (const side of ['domain', 'range']) {
     await editor.locator(`[data-endpoint="${side}"]`).getByRole('combobox').click()
-    await page.getByRole('option', { name: 'UI 验收已发布类型', exact: true }).click()
+    await page
+      .getByRole('option', { name: entityCatalog.published.label_i18n['zh-CN'], exact: true })
+      .click()
   }
   let writes = 0
   page.on('request', (request) => {
@@ -162,6 +164,11 @@ test('relation create validates both endpoint pairs and clears sibling errors af
     await expect(min).not.toHaveAttribute('aria-invalid', 'true')
     await expect(max).not.toHaveAttribute('aria-invalid', 'true')
   }
+  // Tabbing out of the range maximum focuses and opens the inverse-relation selector.
+  const inverse = editor.getByRole('combobox', { name: '逆关系', exact: true })
+  await expect(inverse).toBeFocused()
+  await inverse.press('Escape')
+  await expect(inverse).toHaveAttribute('aria-expanded', 'false')
   await editor.getByRole('button', { name: '保存', exact: true }).click()
   await expect(editor).toHaveCount(0)
   expect(writes).toBe(1)

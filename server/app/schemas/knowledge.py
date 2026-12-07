@@ -137,6 +137,35 @@ class KnowledgeLocation(BaseModel):
     row_number: int | None = None
 
 
+class KnowledgeContentOut(BaseModel):
+    document_id: str
+    index_id: str
+    generation: int
+    normalized_text: str
+    warnings: list[dict] = Field(default_factory=list)
+
+
+class KnowledgeChunkOut(BaseModel):
+    id: str
+    document_id: str
+    index_id: str
+    generation: int
+    text: str
+    location: KnowledgeLocation
+    section: str | None = None
+    ordinal: int = Field(ge=1)
+
+
+class KnowledgeChunkPage(BaseModel):
+    document_id: str
+    index_id: str
+    generation: int
+    items: list[KnowledgeChunkOut]
+    total: int
+    page: int
+    page_size: int
+
+
 class KnowledgeGraphLinkCreate(BaseModel):
     graph_revision_id: int = Field(gt=0)
     entity_iri: str = Field(min_length=1, max_length=2000)
@@ -157,6 +186,8 @@ class KnowledgeSearchRequest(BaseModel):
     mode: SearchMode = "KEYWORD"
     top_k: int = Field(default=10, ge=1, le=50)
     min_similarity: float = Field(default=0.25, ge=-1, le=1)
+    document_ids: list[str] = Field(default_factory=list, max_length=100)
+    formats: list[Literal["txt", "md", "csv"]] = Field(default_factory=list)
 
     @field_validator("q")
     @classmethod
