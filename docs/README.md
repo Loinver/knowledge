@@ -6,6 +6,8 @@
 
 ## 按你的任务开始
 
+文档批量入库、活动分块检查、范围检索和引用返回的操作与验证见[文档知识库首批完善](development/document-knowledge-improvements.md)。
+
 映射工作台、抽取任务类型范围与结果统计的操作及当前核查见[映射与抽取类型画布](development/mapping-extraction-canvas.md)。
 
 草稿保护、冲突恢复、对象返回路径和结果归属的当前修复范围见[2026-12-03 交互审查修复记录](development/usability-recovery-2026-12-03.md)。
