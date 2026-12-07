@@ -52,6 +52,7 @@ try {
       'ui-popconfirm.spec.ts',
       'owned-mutation.spec.ts',
       'validation-panel.spec.ts',
+      ...process.argv.slice(2),
     ],
     {
       cwd: root,

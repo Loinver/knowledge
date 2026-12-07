@@ -1,5 +1,3 @@
-import { mkdirSync } from 'node:fs'
-
 import copy from '../web/src/locales/zh-CN.json' with { type: 'json' }
 import {
   capture,
@@ -16,7 +14,6 @@ test('modeling and published mapping keep object identity, fields and frozen con
   identity,
   evidence,
 }, info) => {
-  mkdirSync('/tmp/knowledge-workbench-evidence', { recursive: true })
   await page.goto(`/ontology/designer?ontology=${data.ontology.id}`)
   await expect(
     page.getByRole('heading', { level: 1, name: data.ontology.label_i18n['zh-CN'] }),
@@ -45,7 +42,7 @@ test('modeling and published mapping keep object identity, fields and frozen con
     expect(canvas!.width).toBeGreaterThan(600)
     expect(canvas!.height).toBeGreaterThan(580)
     await settleApi(page, evidence)
-    await page.screenshot({ path: `/tmp/knowledge-workbench-evidence/designer-${width}.png` })
+    await page.screenshot({ path: info.outputPath(`designer-${width}.png`) })
     await poolToggle.click()
     await expect(page.locator('#designer-resources')).toBeVisible()
   }
@@ -60,7 +57,7 @@ test('modeling and published mapping keep object identity, fields and frozen con
   for (const width of [1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 })
     await expectNoPageOverflow(page)
-    await page.screenshot({ path: `/tmp/knowledge-workbench-evidence/mapping-${width}.png` })
+    await page.screenshot({ path: info.outputPath(`mapping-${width}.png`) })
   }
   await capture(
     page,

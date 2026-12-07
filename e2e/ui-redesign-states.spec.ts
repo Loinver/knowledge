@@ -274,6 +274,12 @@ async function findWitness(
     await page.getByRole('searchbox').fill('UiSource')
     await page.getByRole('searchbox').press('Enter')
     await settleApi(page, evidence)
+  } else if (item.id === 'relations') {
+    // A full suite can contain more than one page of relations. Locate this
+    // fixture through the real list filter instead of assuming page one.
+    await page.getByRole('searchbox').fill(data.relation.name)
+    await page.getByRole('searchbox').press('Enter')
+    await settleApi(page, evidence)
   } else if (item.id === 'dictionaries' || item.id === 'templates') {
     await page
       .getByRole('searchbox')
