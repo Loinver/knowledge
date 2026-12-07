@@ -116,3 +116,15 @@ node --test scripts/__tests__/api-compatibility-gate.test.mjs \
 ```
 
 独立 Quality 执行者 Erdos 因服务限流 `429 Too Many Requests` 未能启动，独立复核为 `NOT_RUN`；本条记录署名主会话，不代表独立审查已通过。本条记录只证明本地契约门禁结果，远端 CI 尚未复跑；前端和浏览器检查的后续结果见 [PR #3 CI 检查修复记录](ci-check-fixes-2026-12-05.md)。
+
+## 2026-12-07 PR #3 知识库契约复核
+
+基线为 `main@5d5b731a30793e7878c662d1555d78a599a06060`，候选为 `a628a3bf06ab8bcf4576c1040be6d1148a1e1000`。下载 [运行 47766966674](https://github.com/Loinver/knowledge/actions/runs/47766966674) 的 `api-compatibility` 原始产物（ID `16037081608`），使用当前检查器和原复核文件重现完整报告与四项指纹。检查器、门禁和工作流均未修改。结构比较没有破坏项或错误项，人工项为 214 条。
+
+主会话使用 Python 原始整数解析，逐项解析 105 对既有提示、99 个本地引用以及组合模型，实际约束值和展开内容一致。审计查询上限仍精确为 `9223372036854775807`。既有 229 个操作声明逐值一致，旧模型仅 `KnowledgeSearchRequest` 增加 `document_ids` 和 `formats`，原字段、必填项及默认值不变。新增两个固定索引内容/分块 GET 和五个响应模型，没有持久化格式或迁移变化。
+
+另四条人工项是搜索和回答两个入口各增加两个可选属性。省略或使用空数组时保留旧默认范围；文档与格式取交集，在排名前过滤，覆盖统计和回答取证沿用同一范围。`document_ids` 最多 100 项，`formats` 限定 `txt/md/csv`。过去被忽略的额外字段现在受到校验，例如 `document_ids: null`、字符串、超过 100 项，或 `formats: ["pdf"]` 会返回 422。仓库调用方使用合法字段，未知外部调用方的额外属性用法未经验证；新前端需要配套新后端，不能将结构报告解释为所有未知输入均兼容。详见[知识库功能说明](document-knowledge-improvements.md#实现与契约)。
+
+重新执行 `cd server && PYTHONDONTWRITEBYTECODE=1 .venv/bin/pytest -p no:cacheprovider tests/test_knowledge_scope_content.py -q`，33 项通过。覆盖旧请求和空范围、筛选交集、越界及外库文档拒绝、回答来源预算，以及新读取接口的 401、VIEWER 读取、归属、代次冲突、归档、分页、Unicode 偏移、读取前后数据库不变。沿用已记录的知识库实现独立复核 PASS，限定范围见该功能说明；本次新增独立契约执行者 Bernoulli 返回 429，未形成独立结论。新增精确记录署名主会话，不声称独立契约复核通过。
+
+本次四项 SHA-256 依次为基础 `ee09a3edb476e58e27be3871a58d9acb88da9c2c80ef7196a07ee6fdb9c9335d`、候选 `a369a5dbc06360af6c2b9205c5aa4dc2e3c7fa7abf3e8627098a535eb6f3c54f`、报告 `56dcf65fa84e241576cd102a76a5ccdf08b2ea7c9d2cd2e719b56111b842852e`、检查器 `e397983af0cb845402af7afffb6a8b156b38fb61030debcc7b1811418bdf9df5`。原始报告和全部人工项继续保留，任何指纹变化都需重审。此处是契约复核记录，合并前的远端检查以 PR 最新运行结果为准；生产 PostgreSQL、真实模型质量和未知外部客户端为 `NOT_RUN`。

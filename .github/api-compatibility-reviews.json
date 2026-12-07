@@ -66,6 +66,17 @@
       "reviewer": "Codex 主会话（本地契约复核，2026-12-05）",
       "reason": "PR #3 的基础与候选契约逐字节相同，229个操作全部保留。210条人工项逐项配对并核对实际值、展开模型及99个本地引用，大整数上限精确一致。仅复核本次四项指纹，保留严格阻断规则。",
       "evidence": "docs/development/api-compatibility.md 的2026-12-05 PR #3契约复核，GitHub Actions 47523197292 原始产物、本地门禁复现与75项定向测试；独立质量复核因429未能启动。"
+    },
+    {
+      "fingerprint": {
+        "baseSha256": "ee09a3edb476e58e27be3871a58d9acb88da9c2c80ef7196a07ee6fdb9c9335d",
+        "headSha256": "a369a5dbc06360af6c2b9205c5aa4dc2e3c7fa7abf3e8627098a535eb6f3c54f",
+        "reportSha256": "56dcf65fa84e241576cd102a76a5ccdf08b2ea7c9d2cd2e719b56111b842852e",
+        "checkerSha256": "e397983af0cb845402af7afffb6a8b156b38fb61030debcc7b1811418bdf9df5"
+      },
+      "reviewer": "Codex 主会话（原始 CI 契约复核，2026-12-07）",
+      "reason": "229个既有操作声明及旧模型保留，新增两个固定索引读取操作和五个模型；检索请求仅追加两个可选字段。逐项核对105对既有人工提示与99个引用。新增四项提示的兼容边界为旧请求可省略字段，但过去被忽略的无效额外字段现在返回422。",
+      "evidence": "docs/development/api-compatibility.md 的2026-12-07 PR #3知识库契约复核，运行47766966674原始契约、33项定向HTTP回归及既有知识库独立复核；新增独立契约复核因429未启动。"
     }
   ]
 }
