@@ -1,0 +1,675 @@
+{
+  "schema_version": 1,
+  "scenarios": [
+    {
+      "id": "FE-AC-20261205-0024",
+      "candidate_tests": [
+        {
+          "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+          "title": "test_workspace_keyboard_overflow_and_narrow_preference_contract",
+          "full_title": "acceptance/workspace-role-coverage.browser.ts › workspace acceptance ADMIN › test_workspace_keyboard_overflow_and_narrow_preference_contract",
+          "line": 30,
+          "config": "e2e/acceptance/supplemental.config.ts",
+          "layer": "E2E",
+          "source_sha256": "9ddd1d676ad3a14a81df4ee1d62faa59a74c441e77ecbdb993b430e96cd17c40",
+          "covers": {
+            "steps": [3, 4, 5],
+            "expected": [1, 2, 3],
+            "roles": ["ADMIN"]
+          },
+          "coverage_status": "ASSERTION_VERIFIED",
+          "coverage_limit": "真实服务UI；API只准备唯一辅助对象；角色人数以UI请求前隔离库只读记录及明确新增用户为独立预期。",
+          "assertion_evidence": [
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 60,
+              "end_line": 60,
+              "code": "await expect(page.locator('.page-header')).toContainText(resource.label)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 64,
+              "end_line": 64,
+              "code": "await expect(tabs).toHaveCount(12)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 67,
+              "end_line": 67,
+              "code": "await expect(tabs.nth(1)).toBeFocused()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 69,
+              "end_line": 73,
+              "code": "await expect(page).toHaveURL(\n        (url) =>\n          url.pathname === `/ontology/entity-types/${created[0]!.id}` &&\n          url.searchParams.get('q') === prefix,\n      )"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 75,
+              "end_line": 75,
+              "code": "await expect(tabs.last()).toBeFocused()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 77,
+              "end_line": 77,
+              "code": "await expect(tabs.nth(10)).toBeFocused()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 79,
+              "end_line": 79,
+              "code": "await expect(tabs.first()).toBeFocused()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 81,
+              "end_line": 83,
+              "code": "await expect(page).toHaveURL(\n        (url) => url.pathname === '/ontology/entity-types' && url.searchParams.get('q') === prefix,\n      )"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 91,
+              "end_line": 91,
+              "code": "expect(new Set(dimensions.map((item) => item.top)).size).toBe(1)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 92,
+              "end_line": 92,
+              "code": "expect(item.title).toBe(item.text)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 96,
+              "end_line": 96,
+              "code": "expect(overflow).toBe(true)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 98,
+              "end_line": 98,
+              "code": "await expect(page.getByRole('menuitem').filter({ hasText: created[10]!.label })).toBeVisible()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 100,
+              "end_line": 104,
+              "code": "await expect(page).toHaveURL(\n        (url) =>\n          url.pathname === `/ontology/entity-types/${created[10]!.id}` &&\n          url.searchParams.get('q') === prefix,\n      )"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 114,
+              "end_line": 114,
+              "code": "await expect(tabs).toHaveCount(1)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 116,
+              "end_line": 116,
+              "code": "await expect(page.locator('.workspace-tabs')).toBeVisible()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 118,
+              "end_line": 118,
+              "code": "await expect(page.locator('.workspace-tabs')).toHaveCount(0)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 121,
+              "end_line": 121,
+              "code": "await expect(page).toHaveURL(/\\/$/)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 122,
+              "end_line": 122,
+              "code": "await expect(page.locator('.dashboard .page-header h1')).toBeVisible()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 125,
+              "end_line": 125,
+              "code": "await expect(enabled).toBeChecked()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 127,
+              "end_line": 127,
+              "code": "await expect(enabled).not.toBeChecked()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 129,
+              "end_line": 129,
+              "code": "await expect(page.locator('.workspace-tabs')).toHaveCount(0)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 132,
+              "end_line": 132,
+              "code": "await expect(page.locator('.workspace-tabs')).toHaveCount(0)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 134,
+              "end_line": 134,
+              "code": "await expect(tabs).toHaveCount(1)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 135,
+              "end_line": 135,
+              "code": "await expect(tabs).toContainText(copy.account.preferences)"
+            }
+          ],
+          "execution_aliases": [
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.spec.ts",
+              "title": "test_workspace_keyboard_overflow_and_narrow_preference_contract",
+              "full_title": "acceptance/workspace-role-coverage.spec.ts › workspace acceptance ADMIN › test_workspace_keyboard_overflow_and_narrow_preference_contract",
+              "config": "playwright.config.ts",
+              "reason": "Source file renamed to keep snapshot-only supplements outside default test collection; modified failing assertions require explicit supersession, not inherited PASS."
+            }
+          ],
+          "source_range": [30, 145],
+          "test_body_sha256": "6cc9c654b1287bdbdbf16d240c422bfc21d00d0d30611a3515bd3b15baf78e1a",
+          "common_source_sha256": "64ed7ddcd07c99e1d777585402ca7ac678e15e26c9d845549ce3b86ef88b9e32",
+          "accepted_execution_sources": [
+            {
+              "source_sha256": "9ddd1d676ad3a14a81df4ee1d62faa59a74c441e77ecbdb993b430e96cd17c40",
+              "method": "EXACT_FILE"
+            }
+          ],
+          "required_source_identity": {
+            "policy": "REPOSITORY_SOURCE_SET_V1",
+            "sha256": "8a623ffd07e528d6f78c5f3187a7bdc0eff0201265c7edea7d97174b59dbc011"
+          }
+        },
+        {
+          "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+          "title": "test_workspace_keyboard_overflow_and_narrow_preference_contract",
+          "full_title": "acceptance/workspace-role-coverage.browser.ts › workspace acceptance EDITOR › test_workspace_keyboard_overflow_and_narrow_preference_contract",
+          "line": 30,
+          "config": "e2e/acceptance/supplemental.config.ts",
+          "layer": "E2E",
+          "source_sha256": "9ddd1d676ad3a14a81df4ee1d62faa59a74c441e77ecbdb993b430e96cd17c40",
+          "covers": {
+            "steps": [3, 4, 5],
+            "expected": [1, 2, 3],
+            "roles": ["EDITOR"]
+          },
+          "coverage_status": "ASSERTION_VERIFIED",
+          "coverage_limit": "真实服务UI；API只准备唯一辅助对象；角色人数以UI请求前隔离库只读记录及明确新增用户为独立预期。",
+          "assertion_evidence": [
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 60,
+              "end_line": 60,
+              "code": "await expect(page.locator('.page-header')).toContainText(resource.label)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 64,
+              "end_line": 64,
+              "code": "await expect(tabs).toHaveCount(12)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 67,
+              "end_line": 67,
+              "code": "await expect(tabs.nth(1)).toBeFocused()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 69,
+              "end_line": 73,
+              "code": "await expect(page).toHaveURL(\n        (url) =>\n          url.pathname === `/ontology/entity-types/${created[0]!.id}` &&\n          url.searchParams.get('q') === prefix,\n      )"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 75,
+              "end_line": 75,
+              "code": "await expect(tabs.last()).toBeFocused()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 77,
+              "end_line": 77,
+              "code": "await expect(tabs.nth(10)).toBeFocused()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 79,
+              "end_line": 79,
+              "code": "await expect(tabs.first()).toBeFocused()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 81,
+              "end_line": 83,
+              "code": "await expect(page).toHaveURL(\n        (url) => url.pathname === '/ontology/entity-types' && url.searchParams.get('q') === prefix,\n      )"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 91,
+              "end_line": 91,
+              "code": "expect(new Set(dimensions.map((item) => item.top)).size).toBe(1)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 92,
+              "end_line": 92,
+              "code": "expect(item.title).toBe(item.text)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 96,
+              "end_line": 96,
+              "code": "expect(overflow).toBe(true)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 98,
+              "end_line": 98,
+              "code": "await expect(page.getByRole('menuitem').filter({ hasText: created[10]!.label })).toBeVisible()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 100,
+              "end_line": 104,
+              "code": "await expect(page).toHaveURL(\n        (url) =>\n          url.pathname === `/ontology/entity-types/${created[10]!.id}` &&\n          url.searchParams.get('q') === prefix,\n      )"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 114,
+              "end_line": 114,
+              "code": "await expect(tabs).toHaveCount(1)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 116,
+              "end_line": 116,
+              "code": "await expect(page.locator('.workspace-tabs')).toBeVisible()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 118,
+              "end_line": 118,
+              "code": "await expect(page.locator('.workspace-tabs')).toHaveCount(0)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 121,
+              "end_line": 121,
+              "code": "await expect(page).toHaveURL(/\\/$/)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 122,
+              "end_line": 122,
+              "code": "await expect(page.locator('.dashboard .page-header h1')).toBeVisible()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 125,
+              "end_line": 125,
+              "code": "await expect(enabled).toBeChecked()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 127,
+              "end_line": 127,
+              "code": "await expect(enabled).not.toBeChecked()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 129,
+              "end_line": 129,
+              "code": "await expect(page.locator('.workspace-tabs')).toHaveCount(0)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 132,
+              "end_line": 132,
+              "code": "await expect(page.locator('.workspace-tabs')).toHaveCount(0)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 134,
+              "end_line": 134,
+              "code": "await expect(tabs).toHaveCount(1)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 135,
+              "end_line": 135,
+              "code": "await expect(tabs).toContainText(copy.account.preferences)"
+            }
+          ],
+          "execution_aliases": [
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.spec.ts",
+              "title": "test_workspace_keyboard_overflow_and_narrow_preference_contract",
+              "full_title": "acceptance/workspace-role-coverage.spec.ts › workspace acceptance EDITOR › test_workspace_keyboard_overflow_and_narrow_preference_contract",
+              "config": "playwright.config.ts",
+              "reason": "Source file renamed to keep snapshot-only supplements outside default test collection; modified failing assertions require explicit supersession, not inherited PASS."
+            }
+          ],
+          "source_range": [30, 145],
+          "test_body_sha256": "6cc9c654b1287bdbdbf16d240c422bfc21d00d0d30611a3515bd3b15baf78e1a",
+          "common_source_sha256": "64ed7ddcd07c99e1d777585402ca7ac678e15e26c9d845549ce3b86ef88b9e32",
+          "accepted_execution_sources": [
+            {
+              "source_sha256": "9ddd1d676ad3a14a81df4ee1d62faa59a74c441e77ecbdb993b430e96cd17c40",
+              "method": "EXACT_FILE"
+            }
+          ],
+          "required_source_identity": {
+            "policy": "REPOSITORY_SOURCE_SET_V1",
+            "sha256": "8a623ffd07e528d6f78c5f3187a7bdc0eff0201265c7edea7d97174b59dbc011"
+          }
+        },
+        {
+          "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+          "title": "test_workspace_keyboard_overflow_and_narrow_preference_contract",
+          "full_title": "acceptance/workspace-role-coverage.browser.ts › workspace acceptance VIEWER › test_workspace_keyboard_overflow_and_narrow_preference_contract",
+          "line": 30,
+          "config": "e2e/acceptance/supplemental.config.ts",
+          "layer": "E2E",
+          "source_sha256": "9ddd1d676ad3a14a81df4ee1d62faa59a74c441e77ecbdb993b430e96cd17c40",
+          "covers": {
+            "steps": [3, 4, 5],
+            "expected": [1, 2, 3],
+            "roles": ["VIEWER"]
+          },
+          "coverage_status": "ASSERTION_VERIFIED",
+          "coverage_limit": "真实服务UI；API只准备唯一辅助对象；角色人数以UI请求前隔离库只读记录及明确新增用户为独立预期。",
+          "assertion_evidence": [
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 60,
+              "end_line": 60,
+              "code": "await expect(page.locator('.page-header')).toContainText(resource.label)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 64,
+              "end_line": 64,
+              "code": "await expect(tabs).toHaveCount(12)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 67,
+              "end_line": 67,
+              "code": "await expect(tabs.nth(1)).toBeFocused()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 69,
+              "end_line": 73,
+              "code": "await expect(page).toHaveURL(\n        (url) =>\n          url.pathname === `/ontology/entity-types/${created[0]!.id}` &&\n          url.searchParams.get('q') === prefix,\n      )"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 75,
+              "end_line": 75,
+              "code": "await expect(tabs.last()).toBeFocused()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 77,
+              "end_line": 77,
+              "code": "await expect(tabs.nth(10)).toBeFocused()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 79,
+              "end_line": 79,
+              "code": "await expect(tabs.first()).toBeFocused()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 81,
+              "end_line": 83,
+              "code": "await expect(page).toHaveURL(\n        (url) => url.pathname === '/ontology/entity-types' && url.searchParams.get('q') === prefix,\n      )"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 91,
+              "end_line": 91,
+              "code": "expect(new Set(dimensions.map((item) => item.top)).size).toBe(1)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 92,
+              "end_line": 92,
+              "code": "expect(item.title).toBe(item.text)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 96,
+              "end_line": 96,
+              "code": "expect(overflow).toBe(true)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 98,
+              "end_line": 98,
+              "code": "await expect(page.getByRole('menuitem').filter({ hasText: created[10]!.label })).toBeVisible()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 100,
+              "end_line": 104,
+              "code": "await expect(page).toHaveURL(\n        (url) =>\n          url.pathname === `/ontology/entity-types/${created[10]!.id}` &&\n          url.searchParams.get('q') === prefix,\n      )"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 114,
+              "end_line": 114,
+              "code": "await expect(tabs).toHaveCount(1)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 116,
+              "end_line": 116,
+              "code": "await expect(page.locator('.workspace-tabs')).toBeVisible()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 118,
+              "end_line": 118,
+              "code": "await expect(page.locator('.workspace-tabs')).toHaveCount(0)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 121,
+              "end_line": 121,
+              "code": "await expect(page).toHaveURL(/\\/$/)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 122,
+              "end_line": 122,
+              "code": "await expect(page.locator('.dashboard .page-header h1')).toBeVisible()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 125,
+              "end_line": 125,
+              "code": "await expect(enabled).toBeChecked()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 127,
+              "end_line": 127,
+              "code": "await expect(enabled).not.toBeChecked()"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 129,
+              "end_line": 129,
+              "code": "await expect(page.locator('.workspace-tabs')).toHaveCount(0)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 132,
+              "end_line": 132,
+              "code": "await expect(page.locator('.workspace-tabs')).toHaveCount(0)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 134,
+              "end_line": 134,
+              "code": "await expect(tabs).toHaveCount(1)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 135,
+              "end_line": 135,
+              "code": "await expect(tabs).toContainText(copy.account.preferences)"
+            }
+          ],
+          "execution_aliases": [
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.spec.ts",
+              "title": "test_workspace_keyboard_overflow_and_narrow_preference_contract",
+              "full_title": "acceptance/workspace-role-coverage.spec.ts › workspace acceptance VIEWER › test_workspace_keyboard_overflow_and_narrow_preference_contract",
+              "config": "playwright.config.ts",
+              "reason": "Source file renamed to keep snapshot-only supplements outside default test collection; modified failing assertions require explicit supersession, not inherited PASS."
+            }
+          ],
+          "source_range": [30, 145],
+          "test_body_sha256": "6cc9c654b1287bdbdbf16d240c422bfc21d00d0d30611a3515bd3b15baf78e1a",
+          "common_source_sha256": "64ed7ddcd07c99e1d777585402ca7ac678e15e26c9d845549ce3b86ef88b9e32",
+          "accepted_execution_sources": [
+            {
+              "source_sha256": "9ddd1d676ad3a14a81df4ee1d62faa59a74c441e77ecbdb993b430e96cd17c40",
+              "method": "EXACT_FILE"
+            }
+          ],
+          "required_source_identity": {
+            "policy": "REPOSITORY_SOURCE_SET_V1",
+            "sha256": "8a623ffd07e528d6f78c5f3187a7bdc0eff0201265c7edea7d97174b59dbc011"
+          }
+        }
+      ],
+      "remaining_gaps": []
+    },
+    {
+      "id": "FE-AC-20261205-0197",
+      "candidate_tests": [
+        {
+          "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+          "title": "test_fixed_role_capabilities_and_independent_member_totals",
+          "full_title": "acceptance/workspace-role-coverage.browser.ts › test_fixed_role_capabilities_and_independent_member_totals",
+          "line": 165,
+          "config": "e2e/acceptance/supplemental.config.ts",
+          "layer": "E2E",
+          "source_sha256": "9ddd1d676ad3a14a81df4ee1d62faa59a74c441e77ecbdb993b430e96cd17c40",
+          "covers": {
+            "steps": [3, 4, 5],
+            "expected": [1, 2, 3],
+            "roles": ["ADMIN"]
+          },
+          "coverage_status": "ASSERTION_VERIFIED",
+          "coverage_limit": "真实服务UI；API只准备唯一辅助对象；角色人数以UI请求前隔离库只读记录及明确新增用户为独立预期。",
+          "assertion_evidence": [
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 188,
+              "end_line": 188,
+              "code": "await expect(rows).toHaveCount(3)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 191,
+              "end_line": 191,
+              "code": "await expect(row).toHaveCount(1)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 193,
+              "end_line": 193,
+              "code": "await expect(cells.nth(2)).toHaveText(String(expected[role]))"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 194,
+              "end_line": 194,
+              "code": "await expect(cells.nth(3)).toHaveText(copy.common.yes)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 195,
+              "end_line": 195,
+              "code": "await expect(cells.nth(4)).toHaveText(copy.common.yes)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 196,
+              "end_line": 196,
+              "code": "await expect(cells.nth(5)).toHaveText(role === 'VIEWER' ? copy.common.no : copy.common.yes)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 197,
+              "end_line": 197,
+              "code": "await expect(cells.nth(6)).toHaveText(role === 'ADMIN' ? copy.common.yes : copy.common.no)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 199,
+              "end_line": 201,
+              "code": "expect(await getData(identity.api, '/roles')).toEqual(\n    roles.map((code) => ({ code, member_count: expected[code] })),\n  )"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 202,
+              "end_line": 204,
+              "code": "await expect(\n    page.locator('.roles-page').getByRole('button', { name: /新增|创建|编辑|删除|权限点/ }),\n  ).toHaveCount(0)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 218,
+              "end_line": 218,
+              "code": "await expect(page).toHaveURL(/\\/system\\/users$/)"
+            },
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.browser.ts",
+              "line": 219,
+              "end_line": 219,
+              "code": "await expect(page.getByRole('heading', { name: '用户管理', exact: true })).toBeVisible()"
+            }
+          ],
+          "execution_aliases": [
+            {
+              "path": "e2e/acceptance/workspace-role-coverage.spec.ts",
+              "title": "test_fixed_role_capabilities_and_independent_member_totals",
+              "full_title": "acceptance/workspace-role-coverage.spec.ts › test_fixed_role_capabilities_and_independent_member_totals",
+              "config": "playwright.config.ts",
+              "reason": "Source file renamed to keep snapshot-only supplements outside default test collection; modified failing assertions require explicit supersession, not inherited PASS."
+            }
+          ],
+          "source_range": [165, 220],
+          "test_body_sha256": "7e0300221f333aebe245806fe5497513550300d7bffa35d2b996e730d05d1d28",
+          "common_source_sha256": "64ed7ddcd07c99e1d777585402ca7ac678e15e26c9d845549ce3b86ef88b9e32",
+          "accepted_execution_sources": [
+            {
+              "source_sha256": "9ddd1d676ad3a14a81df4ee1d62faa59a74c441e77ecbdb993b430e96cd17c40",
+              "method": "EXACT_FILE"
+            }
+          ],
+          "required_source_identity": {
+            "policy": "REPOSITORY_SOURCE_SET_V1",
+            "sha256": "8a623ffd07e528d6f78c5f3187a7bdc0eff0201265c7edea7d97174b59dbc011"
+          }
+        }
+      ],
+      "remaining_gaps": []
+    }
+  ]
+}
