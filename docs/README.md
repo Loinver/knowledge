@@ -6,6 +6,8 @@
 
 ## 按你的任务开始
 
+基于固定源码快照、隔离服务及有来源资料的执行记录见[2026-12-05 全功能自动化验收](development/acceptance-2026-12-05/README.md)。该目录分别记录覆盖矩阵、实际运行证据、缺陷和受阻范围；不以测试数量宣称全功能通过。
+
 文档批量入库、活动分块检查、范围检索和引用返回的操作与验证见[文档知识库首批完善](development/document-knowledge-improvements.md)。
 
 映射工作台、抽取任务类型范围与结果统计的操作及当前核查见[映射与抽取类型画布](development/mapping-extraction-canvas.md)。
