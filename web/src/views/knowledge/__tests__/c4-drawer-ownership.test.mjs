@@ -17,6 +17,8 @@ const document = (id = 'd1') => ({
 const evidence = (chunk = 'c1', extra = {}) => ({
   hit: {
     chunk_id: chunk,
+    index_id: 'index-1',
+    text: 'text',
     kb_id: 1,
     kb_name: 'Example',
     document_id: 'd1',
@@ -176,9 +178,15 @@ test('document action survives read refresh and token rotation but expires on us
   pending = ctx.vm.act('archive')
   ctx.rotateSession()
   assert.equal(writes[1].signal.aborted, true)
+  assert.equal(ctx.vm.current, null, 'the prior session snapshot is immediately unavailable')
+  await ctx.vm.act('archive')
+  assert.equal(writes.length, 2, 'a write cannot reuse the prior session document revision')
   writes[1].reject({ code: 'KG.INTERNAL_ERROR' })
   await pending
   ctx.user = { id: 2, role: 'EDITOR', status: 'ACTIVE', username: 'next-session' }
+  await settle()
+  assert.equal(ctx.vm.loading, false)
+  assert.equal(ctx.vm.current.document.id, 'd1', 'the fresh session read owns the next action')
   pending = ctx.vm.act('archive')
   await ctx.router.push('/knowledge-bases/1?doc=d2')
   await settle()
@@ -193,7 +201,7 @@ test('document action survives read refresh and token rotation but expires on us
   assert.equal(ctx.changed(), 0)
 })
 
-test('graph draft remains stable through user/session changes and same-identity read refresh does not invalidate its write', async (t) => {
+test('same-identity refresh preserves graph draft; another user or session clears it and rejects old replies', async (t) => {
   const writes = []
   const reads = []
   const ctx = await mountDrawer(t, 'EvidenceDrawer.vue', {
@@ -231,18 +239,28 @@ test('graph draft remains stable through user/session changes and same-identity 
   assert.equal(writes[0].signal.aborted, true)
   writes[0].resolve({})
   await pending
-  assert.equal(form.open, true)
-  pending = form.save()
+  await settle()
+  assert.equal(ctx.vm.linkForm, null, 'new identity must first read its own evidence')
+  assert.equal(writes.length, 1, 'no write is automatically replayed for another user')
+  reads[2].resolve(evidence())
+  await settle()
+  assert.notEqual(ctx.vm.linkForm, form)
+  const nextForm = await openDraft(ctx)
+  pending = nextForm.save()
   await settle()
   ctx.rotateSession()
   assert.equal(writes[1].signal.aborted, true)
   writes[1].reject({ code: 'KG.INTERNAL_ERROR' })
   await pending
   await settle()
-  assert.equal(ctx.vm.linkForm, form)
-  assert.equal(form.query, 'unsent entity draft')
-  assert.equal(form.error, '')
-  assert.equal(form.canSave, false)
+  assert.equal(ctx.vm.linkForm, null)
+  reads[3].resolve(evidence())
+  await settle()
+  assert.notEqual(ctx.vm.linkForm, nextForm)
+  assert.equal(ctx.vm.linkForm.query, '')
+  assert.equal(ctx.vm.linkForm.error, '')
+  assert.equal(ctx.vm.linkForm.canSave, false)
+  assert.equal(writes.length, 2)
 })
 
 test('actual evidence template keeps the same draft on revoke, restore and same-identity refresh success/failure', async (t) => {

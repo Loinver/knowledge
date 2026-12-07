@@ -81,7 +81,10 @@ test('isolated model protocol: semantic hybrid citations error cancellation and 
   await page.goto(`/knowledge-bases/${base.id}/search?q=维护&mode=HYBRID&kind=answer`)
   await expect(page.locator('.kb-quote')).toHaveCount(1)
   await expect(page.locator('.kb-quote')).toContainText('设备维护周期为三个月')
-  await page.locator('.kb-quote button').click()
+  await page
+    .locator('.kb-quote')
+    .getByRole('button', { name: /^引用 1/ })
+    .click()
   await expect(page.getByTestId('kb-evidence-highlight')).toContainText('设备维护周期')
   await capture(
     page,

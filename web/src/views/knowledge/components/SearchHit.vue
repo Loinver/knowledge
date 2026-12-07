@@ -1,14 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { KnowledgeHit } from '@/api/knowledge'
 import { UiButton, UiTag } from '@/components/ui'
 
 import { useHitLocation } from '../composables/useKnowledge'
-const props = defineProps<{ hit: KnowledgeHit }>()
+import { querySegments } from '../knowledgeReading'
+const props = defineProps<{ hit: KnowledgeHit; query?: string; mode?: string }>()
 defineEmits<{ evidence: [event: MouseEvent] }>()
 const { t, locale } = useI18n()
 const location = useHitLocation(() => props.hit)
+const segments = computed(() =>
+  querySegments(props.hit.text, props.query ?? '', props.mode ?? 'KEYWORD'),
+)
 const score = (value: number) =>
   new Intl.NumberFormat(locale.value, { maximumFractionDigits: 4 }).format(value)
 </script>
@@ -23,12 +28,18 @@ const score = (value: number) =>
     </div>
     <div class="kb-meta">
       <span class="kb-wrap">{{ hit.kb_name }}</span
-      ><span class="kb-wrap">{{ location }}</span
-      ><span>{{ t('kb.generation', { n: hit.generation }) }}</span>
+      ><span class="kb-wrap">{{ location }}</span>
     </div>
-    <p class="kb-hit-text kb-wrap">{{ hit.text }}</p>
-    <footer class="kb-hit-footer">
+    <p class="kb-hit-text kb-wrap">
+      <template v-for="(part, index) in segments" :key="index"
+        ><mark v-if="part.matched">{{ part.text }}</mark
+        ><template v-else>{{ part.text }}</template></template
+      >
+    </p>
+    <details class="kb-hit-footer">
+      <summary>{{ t('kb.retrieval.advanced') }}</summary>
       <div class="kb-meta">
+        <span>{{ t('kb.generation', { n: hit.generation }) }}</span>
         <span>{{ t('kb.rankScore', { score: score(hit.score) }) }}</span>
         <span v-if="hit.keyword_score != null">{{
           t('kb.keywordScore', { score: score(hit.keyword_score) })
@@ -43,7 +54,8 @@ const score = (value: number) =>
           t('kb.manualLinks', { n: hit.graph_links.length })
         }}</UiTag>
       </div>
-    </footer>
+      <p class="kb-muted">{{ t('kb.scoreExplanation') }}</p>
+    </details>
   </article>
 </template>
 
@@ -83,6 +95,10 @@ const score = (value: number) =>
   gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--border-muted);
+}
+.kb-hit-text mark {
+  background: var(--action-soft);
+  color: var(--action-primary);
 }
 .kb-hit-identity code {
   overflow-wrap: anywhere;

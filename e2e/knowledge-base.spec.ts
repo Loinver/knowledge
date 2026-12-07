@@ -1,13 +1,17 @@
 import { expect, test, type Page } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
 
 import { ensureAdmin, loginAsAdmin } from './admin'
 
 const drawer = (page: Page) =>
-  page.locator('.ui-sheet[role="dialog"], .kb-document-inspector').last()
+  page.locator('.ui-sheet[role="dialog"], .kb-document-inspector, .kb-evidence-reader').last()
 
 async function closePanel(page: Page) {
-  if (await page.locator('.kb-document-inspector').isVisible())
+  if (await page.locator('.kb-evidence-reader').isVisible())
+    await page
+      .locator('.kb-evidence-reader')
+      .getByRole('button', { name: '返回知识库检索', exact: true })
+      .click()
+  else if (await page.locator('.kb-document-inspector').isVisible())
     await page
       .locator('.kb-document-inspector')
       .getByRole('button', { name: '关闭', exact: true })
@@ -32,9 +36,9 @@ async function upload(page: Page, filename: string, text: string, mimeType = 'te
     (req) => req.method() === 'POST' && /\/knowledge-bases\/\d+\/documents\?/.test(req.url()),
   )
   await page
-    .getByLabel(/^上传文档(?:\s*此项必填)?$/)
+    .getByTestId('upload-input')
     .setInputFiles({ name: filename, mimeType, buffer: Buffer.from(text) })
-  await page.getByRole('button', { name: '上传文档', exact: true }).click()
+  await page.getByRole('button', { name: '开始上传', exact: true }).click()
   const sent = await request
   expect(sent.headers()['content-type']).toBe('application/octet-stream')
   // Chromium omits File-backed bodies from the request event. Verify bytes
@@ -48,6 +52,11 @@ async function upload(page: Page, filename: string, text: string, mimeType = 'te
   })
   expect(original.ok()).toBe(true)
   expect((await original.body()).equals(Buffer.from(text))).toBe(true)
+  await page
+    .locator('.kb-batch-row')
+    .filter({ hasText: filename })
+    .getByRole('button', { name: '打开文档', exact: true })
+    .click()
   await expect(drawer(page)).toBeVisible()
   await expect(drawer(page).getByTestId('kb-latest-task')).toContainText(/成功|部分完成/, {
     timeout: 30000,
@@ -191,7 +200,7 @@ test('real default-service flow: create, raw upload, keyword evidence, VIEWER an
     await viewer.goto(`/knowledge-bases/${id}`)
     await expect(viewer.getByRole('button', { name: '编辑', exact: true })).toBeDisabled()
     await expect(viewer.getByRole('button', { name: '归档', exact: true })).toBeDisabled()
-    await expect(viewer.getByLabel(/^上传文档(?:\s*此项必填)?$/)).toBeDisabled()
+    await expect(viewer.getByTestId('upload-input')).toBeDisabled()
     await viewer.goto(queryUrl)
     await expect(viewer.getByTestId('kb-search-hit').first()).toContainText(marker)
     await viewer.getByRole('button', { name: '查看证据', exact: true }).first().click()
@@ -221,7 +230,7 @@ test('real default-service flow: create, raw upload, keyword evidence, VIEWER an
 
 test('CSV partial parsing, duplicate ingestion and document archive/restore preserve honest task state', async ({
   page,
-}) => {
+}, testInfo) => {
   await ensureAdmin(page)
   await loginAsAdmin(page)
   const id = await createBase(page, `CSV partial ${Date.now()}`)
@@ -233,7 +242,6 @@ test('CSV partial parsing, duplicate ingestion and document archive/restore pres
   ).toBeVisible()
   await expect(drawer(page).getByTestId('kb-document-status')).toContainText('可关键词检索')
   const doc = new URL(page.url()).searchParams.get('doc')
-  mkdirSync('/tmp/knowledge-workbench-evidence', { recursive: true })
   for (const width of [1280, 1440, 1920, 900]) {
     await page.setViewportSize({ width, height: 900 })
     await noHorizontalOverflow(page)
@@ -244,7 +252,7 @@ test('CSV partial parsing, duplicate ingestion and document archive/restore pres
       ])
       expect(list!.x + list!.width).toBeLessThanOrEqual(inspector!.x)
     } else await expect(page.getByRole('dialog').and(page.locator('.ui-sheet'))).toBeVisible()
-    await page.screenshot({ path: `/tmp/knowledge-workbench-evidence/document-${width}.png` })
+    await page.screenshot({ path: testInfo.outputPath(`document-${width}.png`) })
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.locator('.kb-document-inspector')).toBeVisible()
@@ -252,12 +260,14 @@ test('CSV partial parsing, duplicate ingestion and document archive/restore pres
   await upload(page, 'same-content.csv', source, 'text/csv')
   expect(new URL(page.url()).searchParams.get('doc')).toBe(doc)
   await closePanel(page)
-  await expect(page.getByText('检测到相同内容，已打开现有文档，未重复创建。')).toBeVisible()
+  await expect(page.locator('.kb-batch-row').filter({ hasText: 'same-content.csv' })).toContainText(
+    '内容重复',
+  )
   const documentTrigger = page.getByRole('button', { name: '详情与任务', exact: true })
   await documentTrigger.click()
   await closePanel(page)
   await expect(documentTrigger).toBeFocused()
-  await expect(page.getByRole('button', { name: '上传文档', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '开始上传', exact: true })).toBeVisible()
   await documentTrigger.click()
   await drawer(page).getByRole('button', { name: '归档', exact: true }).click()
   await confirmArchive(page)
@@ -327,12 +337,17 @@ test('loading, immutable invalid UTF-8 retry and empty search stay truthful', as
   ).toBeVisible()
   await page.unroute(`**/api/v1/knowledge-bases/${id}/documents?*`)
 
-  await page.getByLabel(/^上传文档(?:\s*此项必填)?$/).setInputFiles({
+  await page.getByTestId('upload-input').setInputFiles({
     name: 'invalid-utf8.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from([0xff, 0xfe, 0x41]),
   })
-  await page.getByRole('button', { name: '上传文档', exact: true }).click()
+  await page.getByRole('button', { name: '开始上传', exact: true }).click()
+  await page
+    .locator('.kb-batch-row')
+    .filter({ hasText: 'invalid-utf8.txt' })
+    .getByRole('button', { name: '打开文档', exact: true })
+    .click()
   const task = drawer(page).getByTestId('kb-latest-task')
   await expect(task).toContainText('失败', { timeout: 30000 })
   await expect(drawer(page)).toContainText('文件不是有效的 UTF-8 文本。')

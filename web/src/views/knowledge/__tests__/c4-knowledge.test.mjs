@@ -13,6 +13,7 @@ const apiStub = (api) => ({
   '@/api/knowledge': {
     knowledgeApi: {
       get: async (id) => base(id),
+      documents: async () => ({ items: [], total: 0 }),
       capabilities: async () => ({ chat_configured: false, embedding_configured: false }),
       ...api,
     },

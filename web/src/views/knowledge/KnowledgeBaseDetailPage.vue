@@ -2,7 +2,7 @@
 import './knowledge.css'
 
 import { useMediaQuery } from '@vueuse/core'
-import { computed, h, ref, shallowRef, watch } from 'vue'
+import { computed, h, nextTick, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
@@ -27,6 +27,7 @@ import {
   useKnowledgeRead,
 } from './composables/useKnowledge'
 import { useUploadQueue } from './composables/useUploadQueue'
+import { documentReturnContext, searchDocuments } from './knowledgeNavigation'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -106,6 +107,32 @@ const current = computed(() => {
   const value = data.value ?? snapshot.value
   return value?.key === readKey.value ? value : null
 })
+// A restored selection has no connected original trigger, so recover the row link.
+let selectedDocument = typeof route.query.doc === 'string' ? route.query.doc : ''
+watch(
+  () => route.query.doc,
+  async (value, previous) => {
+    if (typeof value === 'string') selectedDocument = value
+    if (!value && previous) {
+      await nextTick()
+      const link = Array.from(document.querySelectorAll<HTMLElement>('[data-document-link]')).find(
+        (node) => node.dataset.documentLink === selectedDocument,
+      )
+      link?.focus()
+    }
+  },
+)
+function openSearch() {
+  void router.push({
+    name: 'knowledge-base-search',
+    params: { id: id.value },
+    query: {
+      baseReturn: typeof baseReturn.value === 'string' ? baseReturn.value : undefined,
+      documentReturn: documentReturnContext(id.value, route.query, pageSize.value),
+      documents: searchDocuments(route.query.doc),
+    },
+  })
+}
 usePageIdentity(() => (data.value?.base.id === id.value ? data.value.base.name : ''))
 const { busy, error: actionError, run } = useKnowledgeAction(() => `${id.value}:${actor.value}`)
 const notice = ref('')
@@ -238,6 +265,7 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
           RouterLink,
           {
             title: doc.name,
+            'data-document-link': doc.id,
             to: { query: { ...route.query, doc: doc.id, taskPage: undefined } },
           },
           () => doc.name,
@@ -304,17 +332,7 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
             }}</UiButton></template
           >{{ t(current?.base.archived ? 'kb.restoreConfirm' : 'kb.archiveConfirm') }}</UiPopconfirm
         >
-        <UiButton
-          type="primary"
-          @click="
-            router.push({
-              name: 'knowledge-base-search',
-              params: { id },
-              query: { baseReturn: typeof baseReturn === 'string' ? baseReturn : undefined },
-            })
-          "
-          >{{ t('kb.search') }}</UiButton
-        >
+        <UiButton type="primary" @click="openSearch">{{ t('kb.search') }}</UiButton>
       </template>
     </PageHeader>
     <UiAlert v-if="!canWrite" type="info">{{ t('ui.readonly') }}</UiAlert>
@@ -416,6 +434,7 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
             <DocumentDrawer
               v-if="route.query.doc"
               :kb-id="id"
+              :document-page-size="pageSize"
               :base-archived="writableBase?.base.archived ?? true"
               :inline="!documentNarrow"
               @changed="reload"

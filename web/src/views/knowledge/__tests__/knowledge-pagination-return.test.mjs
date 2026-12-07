@@ -26,7 +26,9 @@ const messages = {
 }
 const baseApi = {
   get: async () => base(),
-  evidence: async () => null,
+  evidence: async () => {
+    throw { code: 'KG.RESOURCE_NOT_FOUND' }
+  },
   documents: async () => ({ items: [], total: 0 }),
   capabilities: async () => ({
     supported_formats: [],
@@ -213,7 +215,18 @@ for (const returnPath of [source, undefined, 'https://example.org', '/knowledge-
     const route = ctx.router.currentRoute.value
     assert.equal(route.name, 'knowledge-base-search')
     assert.equal(route.params.id, '1')
-    assert.deepEqual(route.query, returnPath === source ? { baseReturn: source } : {})
+    assert.equal(route.query.baseReturn, returnPath === source ? source : undefined)
+    assert.equal(route.query.q, undefined, 'document filters never become retrieval queries')
+    assert.deepEqual(JSON.parse(route.query.documentReturn), {
+      kb: 1,
+      q: 'old document filter',
+      status: 'active',
+      sort: '-updated_at',
+      page: 1,
+      page_size: 20,
+    })
+    assert.equal(route.query.evidence, undefined)
+    assert.equal(route.query.taskPage, undefined)
   })
 }
 

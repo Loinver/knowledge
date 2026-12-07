@@ -43,6 +43,7 @@ function picker(ctx) {
     ctx.tree,
     (node) =>
       node.type === 'select' &&
+      typeof node.props.onChange === 'function' &&
       find(node, (child) => child.type === 'option' && child.props.value === 10).length > 0,
   )[0]
   assert.ok(control, 'The page size picker must be rendered')
