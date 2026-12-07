@@ -2468,7 +2468,52 @@
     "reviewReference": "Latest document revision r{revision} and evidence loaded. Your graph, entity and fact selections are retained. Review and confirm before saving the reference.",
     "searchRetainedLoading": "Searching again. Showing the last successful results while waiting.",
     "searchCancelledRetained": "This request was cancelled. Showing the last successful results; results were not updated.",
-    "searchFailedRetained": "This request failed. Showing the last successful results; results were not updated."
+    "searchFailedRetained": "This request failed. Showing the last successful results; results were not updated.",
+    "batch": {
+      "title": "Batch upload",
+      "select": "Select multiple files",
+      "drop": "Or drop multiple files here. Review the queue before starting.",
+      "start": "Start uploads",
+      "stop": "Stop subsequent uploads",
+      "clear": "Clear queue",
+      "queue": "Upload queue",
+      "empty": "No files selected. The queue stays on this page only.",
+      "summary": "{count} files · {bytes} bytes · {ready} ready · {invalid} invalid",
+      "dedupHint": "The server checks identical content before enforcing capacity limits.",
+      "uploadingHint": "Sending the current file. Processing runs on the server after acceptance.",
+      "stoppedHint": "Subsequent sends are stopped. The current upload may finish; accepted background tasks continue. Retry unsent files individually.",
+      "contextStopped": "Uploads stopped because access or collection state changed. Check your current access.",
+      "unknownHint": "The upload outcome is unknown; the server may have accepted it. No automatic resend. Explicit retry uses the original bytes for deduplication.",
+      "duplicateHint": "Identical content exists as {name}. Its original name and archive state are retained; no reprocessing or restoration.",
+      "acceptedHint": "File accepted. Upload success does not mean processing is finished or the file is searchable.",
+      "processingAndIndex": "Background processing and current searchable index",
+      "pollPaused": "Status polling paused. The last known state is shown; refresh explicitly.",
+      "open": "Open document",
+      "retry": "Retry this file",
+      "retryUnknown": "Retry original bytes and deduplicate",
+      "retryFile": "Retry file {name}",
+      "remove": "Remove",
+      "removeFile": "Remove file {name}",
+      "invalid": {
+        "empty": "Empty files cannot be uploaded.",
+        "size": "This file exceeds the allowed size.",
+        "format": "This file format is not supported.",
+        "capabilities": "Upload limits are unavailable. Refresh and select the file again."
+      },
+      "state": {
+        "READY": "Ready",
+        "INVALID": "Invalid file",
+        "UPLOADING": "Uploading",
+        "UPLOADED": "Accepted",
+        "DUPLICATE": "Duplicate content",
+        "FAILED": "Upload rejected",
+        "UNKNOWN": "Outcome unknown",
+        "STOPPED": "Unsent · stopped"
+      },
+      "parsingFailure": "Parsing failed",
+      "embeddingFailure": "Embedding failed",
+      "currentIndexFailure": "Current index · {stage}"
+    }
   },
   "navigation": {
     "validationReport": "Validation reports",

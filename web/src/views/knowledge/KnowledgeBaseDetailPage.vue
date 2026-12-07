@@ -8,36 +8,32 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { knowledgeApi, type KnowledgeBase, type KnowledgeDocument } from '@/api/knowledge'
 import PageHeader from '@/components/PageHeader.vue'
-import type { DataTableColumns, FormInst, FormRules } from '@/components/ui'
-import {
-  FormActions,
-  FormContainer,
-  FormField,
-  ListPanel,
-  RowActions,
-  SearchPanel,
-  SearchTable,
-} from '@/components/ui'
+import type { DataTableColumns } from '@/components/ui'
+import { ListPanel, RowActions, SearchPanel, SearchTable } from '@/components/ui'
 import { UiAlert, UiButton, UiEmpty, UiPopconfirm, UiSelect, UiSpin, UiTag } from '@/components/ui'
 import { useListPageSize } from '@/composables/useListPageSize'
 import { usePageIdentity } from '@/layout/navigation/usePageIdentity'
 import { useAuthStore } from '@/stores/auth'
 
 import BaseEditor from './components/BaseEditor.vue'
+import BatchUpload from './components/BatchUpload.vue'
 import DocumentDrawer from './components/DocumentDrawer.vue'
 import DocumentStatus from './components/DocumentStatus.vue'
 import {
   activeTask,
   pageQuery,
   useKnowledgeAction,
+  useKnowledgeActor,
   useKnowledgeRead,
 } from './composables/useKnowledge'
+import { useUploadQueue } from './composables/useUploadQueue'
 
 const { t } = useI18n()
 const route = useRoute()
 const documentNarrow = useMediaQuery('(max-width: 1200px)')
 const router = useRouter()
 const auth = useAuthStore()
+const actor = useKnowledgeActor()
 const id = computed(() => Number(route.params.id))
 const baseReturn = computed(() =>
   typeof route.query.baseReturn === 'string' &&
@@ -69,16 +65,31 @@ watch(
   },
   { immediate: true },
 )
-const readKey = computed(() => JSON.stringify([id.value, filters.value]))
+const readKey = computed(() => JSON.stringify([id.value, filters.value, actor.value]))
 const { data, error, loading, paused, reload } = useKnowledgeRead(
   (signal) => {
     const current = id.value
     const params = filters.value
-    const key = JSON.stringify([current, params])
+    const owner = actor.value
+    const key = JSON.stringify([current, params, owner])
     return Promise.all([
       knowledgeApi.get(current, signal),
       knowledgeApi.documents(current, params, signal),
-    ]).then(([base, documents]) => ({ key, base, documents }))
+    ])
+      .then(([base, documents]) => ({ key, base, documents }))
+      .catch((cause: unknown) => {
+        const failure = cause as { status?: number; params?: { reason?: string } } | null
+        if (
+          !signal.aborted &&
+          actor.value === owner &&
+          (failure?.status === 401 ||
+            failure?.status === 403 ||
+            failure?.params?.reason === 'knowledge_archived')
+        ) {
+          writableBase.value = null
+        }
+        throw cause
+      })
   },
   (value) => value.base.processing_count > 0 || value.documents.items.some(activeTask),
 )
@@ -96,16 +107,11 @@ const current = computed(() => {
   return value?.key === readKey.value ? value : null
 })
 usePageIdentity(() => (data.value?.base.id === id.value ? data.value.base.name : ''))
-const { busy, error: actionError, run } = useKnowledgeAction(() => `${id.value}:${auth.user?.role}`)
+const { busy, error: actionError, run } = useKnowledgeAction(() => `${id.value}:${actor.value}`)
 const notice = ref('')
-const uploadForm = ref<{ file: File | null }>({ file: null })
-const uploadFormRef = ref<FormInst | null>(null)
-const uploadInput = ref<HTMLInputElement | null>(null)
 watch(id, () => {
   notice.value = ''
   showEdit.value = false
-  uploadForm.value = { file: null }
-  if (uploadInput.value) uploadInput.value.value = ''
 })
 const showEdit = ref(false)
 const editBase = ref<KnowledgeBase | null>(null)
@@ -117,6 +123,56 @@ const canEdit = computed(
     !error.value &&
     !loading.value,
 )
+// List reloads briefly clear data/loading. Keep an actor-owned base snapshot for
+// uploads so accepting one file and reloading the list does not cancel the next.
+const writableBase = shallowRef<{ owner: string; base: KnowledgeBase } | null>(null)
+const uploadOwner = computed(() => JSON.stringify([id.value, actor.value]))
+watch(
+  uploadOwner,
+  () => {
+    writableBase.value = null
+  },
+  { flush: 'sync' },
+)
+watch(
+  data,
+  (value) => {
+    if (value?.key === readKey.value && value.base.id === id.value && !error.value) {
+      if (
+        writableBase.value?.owner === uploadOwner.value &&
+        value.base.revision < writableBase.value.base.revision
+      )
+        return
+      writableBase.value = { owner: uploadOwner.value, base: value.base }
+    }
+  },
+  { flush: 'sync' },
+)
+const uploadWritable = computed(
+  () =>
+    canWrite.value &&
+    auth.user?.status === 'ACTIVE' &&
+    writableBase.value?.owner === uploadOwner.value &&
+    !writableBase.value.base.archived,
+)
+const uploadQueue = useUploadQueue({
+  kbId: () => id.value,
+  writable: () => uploadWritable.value,
+  capabilities: () => capabilities.data.value,
+  accepted: () => reload(),
+  updated: () => reload(),
+})
+function upload(event?: Event) {
+  if (event) uploadQueue.add(Array.from((event.target as HTMLInputElement).files ?? []))
+  return uploadQueue.start()
+}
+function openUpload(document: KnowledgeDocument) {
+  void router.push({ query: { ...route.query, doc: document.id, taskPage: undefined } })
+}
+function reloadUploads() {
+  capabilities.reload()
+  reload()
+}
 const statuses = computed(() =>
   ['active', 'archived', 'all'].map((value) => ({ value, label: t(`kb.filter.${value}`) })),
 )
@@ -124,17 +180,6 @@ const sorts = computed(() => [
   { value: '-updated_at', label: t('kb.updatedFirst') },
   { value: 'name', label: t('kb.nameSort') },
 ])
-const uploadHint = computed(() =>
-  capabilities.data.value
-    ? t('kb.uploadHint', {
-        formats: capabilities.data.value.supported_formats.map((format) => `.${format}`).join(', '),
-        size: capabilities.data.value.max_file_bytes / 1024 / 1024,
-        documents: capabilities.data.value.max_documents_per_base,
-        chunks: capabilities.data.value.max_chunks_per_document,
-        baseChunks: capabilities.data.value.max_chunks_per_base,
-      })
-    : '',
-)
 let changingPageSize = false
 function filter(key: string, value: unknown) {
   if (key === 'page' && changingPageSize) return
@@ -177,54 +222,9 @@ async function archive() {
     knowledgeApi[base.archived ? 'restore' : 'archive'](base.id, base.revision, signal),
   )
   if (result) {
+    writableBase.value = { owner: uploadOwner.value, base: result }
     notice.value = t(result.archived ? 'kb.archiveDone' : 'kb.restoreDone')
     reload()
-  }
-}
-function fileError(file: File | null) {
-  const cap = capabilities.data.value
-  if (!file) return t('common.required')
-  if (!cap) return t('kb.loading')
-  if (file.size > cap.max_file_bytes || file.size === 0)
-    return t(file.size ? 'kb.fileTooLarge' : 'kb.fileEmpty')
-  if (!cap.supported_formats.includes(file.name.split('.').pop()?.toLowerCase() ?? ''))
-    return t('kb.unsupportedFile')
-  return ''
-}
-const uploadRules = computed<FormRules>(() => ({
-  file: { required: true, validator: (_rule, value) => fileError(value as File | null) || true },
-}))
-function selectFile(event: Event) {
-  if (busy.value) return
-  uploadForm.value.file = (event.target as HTMLInputElement).files?.[0] ?? null
-  actionError.value = ''
-}
-async function upload(event?: Event) {
-  if (event) selectFile(event)
-  const file = uploadForm.value.file
-  const cap = capabilities.data.value
-  const current = id.value
-  if (
-    !file ||
-    !cap ||
-    !canEdit.value ||
-    busy.value ||
-    (data.value?.base.document_count ?? 0) >= cap.max_documents_per_base
-  )
-    return
-  notice.value = ''
-  const invalid = fileError(file)
-  if (invalid) {
-    actionError.value = invalid
-    return
-  }
-  const result = await run((signal) => knowledgeApi.upload(current, file, signal))
-  if (result) {
-    uploadForm.value.file = null
-    if (uploadInput.value) uploadInput.value.value = ''
-    notice.value = t(result.duplicate ? 'kb.duplicateUpload' : 'kb.uploaded')
-    reload()
-    await router.push({ query: { ...route.query, doc: result.id, taskPage: undefined } })
   }
 }
 const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
@@ -236,7 +236,10 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
       h('div', { class: 'kb-name' }, [
         h(
           RouterLink,
-          { title: doc.name, to: { query: { ...route.query, doc: doc.id, taskPage: undefined } } },
+          {
+            title: doc.name,
+            to: { query: { ...route.query, doc: doc.id, taskPage: undefined } },
+          },
           () => doc.name,
         ),
         doc.archived ? h(UiTag, { size: 'small' }, () => t('kb.archived')) : null,
@@ -328,8 +331,8 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
     >
     <UiSpin :show="loading">
       <p v-if="loading" role="status">{{ t('kb.loading') }}</p>
-      <div v-if="current" class="kb-stack">
-        <section class="kb-panel kb-metrics" :aria-label="t('kb.coverage')">
+      <div class="kb-stack">
+        <section v-if="current" class="kb-panel kb-metrics" :aria-label="t('kb.coverage')">
           <div class="kb-metric">
             <span>{{ t('kb.documents') }}</span
             ><strong>{{ current.base.document_count }}</strong>
@@ -384,9 +387,9 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
               </SearchPanel>
             </template>
             <SearchTable
-              :rows="current.documents.items"
+              :rows="current?.documents.items ?? []"
               :columns="columns"
-              :total="current.documents.total"
+              :total="current?.documents.total ?? 0"
               :page="filters.page"
               :page-size="pageSize"
               :pagination="{ showSizePicker: true, pageSizes }"
@@ -409,89 +412,23 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
               /></template>
             </SearchTable>
           </ListPanel>
-          <DocumentDrawer
-            v-if="route.query.doc"
-            :kb-id="id"
-            :base-archived="current.base.archived"
-            :inline="!documentNarrow"
-            @changed="reload"
-          />
-          <aside v-else class="kb-panel kb-stack kb-ingest-inspector" :aria-label="t('kb.detail')">
-            <header class="kb-panel-heading">
-              <h2>{{ t('kb.upload') }}</h2>
-              <UiTag size="small">{{
-                t(current.base.archived ? 'kb.archived' : 'kb.active')
-              }}</UiTag>
-            </header>
-            <div class="kb-stack">
-              <UiAlert v-if="capabilities.error.value" type="error"
-                >{{ capabilities.error.value }}
-                <UiButton @click="capabilities.reload">{{ t('kb.retry') }}</UiButton></UiAlert
-              >
-              <FormContainer
-                ref="uploadFormRef"
-                :model="uploadForm"
-                :rules="uploadRules"
-                :disabled="
-                  !canEdit ||
-                  busy ||
-                  !capabilities.data.value ||
-                  current.base.document_count >=
-                    (capabilities.data.value?.max_documents_per_base ?? 0)
-                "
-                :submitting="busy"
-                @submit="upload()"
-              >
-                <FormField
-                  path="file"
-                  :label="t('kb.upload')"
-                  :help="uploadHint || t('kb.loading')"
-                  required
-                >
-                  <template #default="field">
-                    <input
-                      :id="field.id"
-                      ref="uploadInput"
-                      class="kb-file w-full rounded-md border border-input bg-background p-2 focus-visible:outline-ring"
-                      type="file"
-                      :accept="
-                        capabilities.data.value?.supported_formats
-                          .map((value) => `.${value}`)
-                          .join(',')
-                      "
-                      :disabled="field.disabled"
-                      :aria-labelledby="field.ariaLabelledby"
-                      :aria-describedby="field.ariaDescribedby"
-                      :aria-invalid="field.ariaInvalid"
-                      @change="selectFile"
-                    />
-                  </template>
-                </FormField>
-                <FormActions :submitting="busy">
-                  <UiButton
-                    type="primary"
-                    attr-type="submit"
-                    :loading="busy"
-                    :disabled="!canEdit || !uploadForm.file"
-                    >{{ t('kb.upload') }}</UiButton
-                  >
-                </FormActions>
-              </FormContainer>
-              <p v-if="busy" role="status">{{ t('kb.working') }}</p>
-              <p
-                v-if="capabilities.data.value && !capabilities.data.value.embedding_configured"
-                class="kb-muted"
-              >
-                {{ t('kb.semanticUnavailable') }}
-              </p>
-            </div>
-
-            <dl class="kb-facts">
-              <dt>{{ t('kb.indexRevision') }}</dt>
-              <dd>{{ current.base.index_revision }}</dd>
-              <dt>{{ t('common.status') }}</dt>
-              <dd>{{ t(current.base.archived ? 'kb.archived' : 'kb.active') }}</dd>
-            </dl>
+          <aside class="kb-stack kb-upload-inspector" :aria-label="t('kb.detail')">
+            <DocumentDrawer
+              v-if="route.query.doc"
+              :kb-id="id"
+              :base-archived="writableBase?.base.archived ?? true"
+              :inline="!documentNarrow"
+              @changed="reload"
+            />
+            <BatchUpload
+              :queue="uploadQueue"
+              :capabilities="capabilities.data.value"
+              :capability-error="capabilities.error.value"
+              :base-archived="writableBase?.base.archived ?? true"
+              @start="upload()"
+              @open="openUpload"
+              @reload="reloadUploads"
+            />
           </aside>
         </div>
       </div>
@@ -499,3 +436,9 @@ const columns = computed<DataTableColumns<KnowledgeDocument>>(() => [
     <BaseEditor v-model:show="showEdit" :base="editBase" @saved="reload" />
   </section>
 </template>
+
+<style scoped>
+.kb-upload-inspector {
+  min-width: 0;
+}
+</style>

@@ -2468,7 +2468,52 @@
     "reviewReference": "已读取最新文档修订 r{revision} 和证据。所选图谱、实体与事实已保留；请核对后确认，再保存关联。",
     "searchRetainedLoading": "正在重新检索，暂时显示上次成功结果。",
     "searchCancelledRetained": "本次已取消，显示上次成功结果；本次结果未更新。",
-    "searchFailedRetained": "本次检索失败，显示上次成功结果；本次结果未更新。"
+    "searchFailedRetained": "本次检索失败，显示上次成功结果；本次结果未更新。",
+    "batch": {
+      "title": "批量上传",
+      "select": "选择多个文件",
+      "drop": "也可拖入多个文件；选择后检查队列，再开始上传。",
+      "start": "开始上传",
+      "stop": "停止后续上传",
+      "clear": "清空队列",
+      "queue": "上传队列",
+      "empty": "尚未选择文件。队列仅保留在当前页面。",
+      "summary": "共 {count} 个文件 · {bytes} 字节 · 待上传 {ready} · 无效 {invalid}",
+      "dedupHint": "相同内容由服务端优先判重，容量限制以服务端结果为准。",
+      "uploadingHint": "正在传输当前文件；接收成功后由服务端在后台处理。",
+      "stoppedHint": "已停止后续传输。当前上传仍可完成；已接收的后台任务不会取消。未发送文件可逐行重试。",
+      "contextStopped": "权限或知识库状态已变化，上传已停止。请核对当前访问状态。",
+      "unknownHint": "未收到可靠的上传结果，服务端可能已接收。不会自动重发；手动重试会用原文件内容判重。",
+      "duplicateHint": "相同内容已存在：{name}。保留原文档名称与归档状态，不重新处理或恢复。",
+      "acceptedHint": "文件已接收。上传成功不代表后台处理完成或已可检索。",
+      "processingAndIndex": "后台处理与当前可检索索引",
+      "pollPaused": "状态轮询已暂停，以下为最后已知状态；可手动刷新。",
+      "open": "打开文档",
+      "retry": "重试此文件",
+      "retryUnknown": "用原文件重试并判重",
+      "retryFile": "重试文件 {name}",
+      "remove": "移除",
+      "removeFile": "移除文件 {name}",
+      "invalid": {
+        "empty": "文件为空，不能上传。",
+        "size": "文件超过允许的大小。",
+        "format": "不支持此文件格式。",
+        "capabilities": "上传限制尚未加载，请刷新后重新选择文件。"
+      },
+      "state": {
+        "READY": "待上传",
+        "INVALID": "文件无效",
+        "UPLOADING": "正在上传",
+        "UPLOADED": "已接收",
+        "DUPLICATE": "内容重复",
+        "FAILED": "上传被拒绝",
+        "UNKNOWN": "结果未知",
+        "STOPPED": "未发送 · 已停止"
+      },
+      "parsingFailure": "解析失败",
+      "embeddingFailure": "向量化失败",
+      "currentIndexFailure": "当前索引 · {stage}"
+    }
   },
   "navigation": {
     "validationReport": "校验报告",
