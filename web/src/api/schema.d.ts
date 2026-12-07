@@ -2147,6 +2147,40 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/knowledge-bases/{kb_id}/documents/{document_id}/indexes/{index_id}/content': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Content */
+    get: operations['content_api_v1_knowledge_bases__kb_id__documents__document_id__indexes__index_id__content_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/knowledge-bases/{kb_id}/documents/{document_id}/indexes/{index_id}/chunks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Chunks */
+    get: operations['chunks_api_v1_knowledge_bases__kb_id__documents__document_id__indexes__index_id__chunks_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/knowledge-bases/{kb_id}/evidence/{chunk_id}/links': {
     parameters: {
       query?: never
@@ -4113,6 +4147,40 @@ export interface components {
       message: string
       /** @description 业务数据；无数据时为 null */
       data?: components['schemas']['KnowledgeCapabilities'] | null
+    }
+    /** ApiResponse[KnowledgeChunkPage] */
+    ApiResponse_KnowledgeChunkPage_: {
+      /**
+       * Code
+       * @description 业务状态码，成功固定为 KG.OK
+       * @default KG.OK
+       */
+      code: string
+      /**
+       * Message
+       * @description 兜底英文消息，界面一律按 code 走 i18n
+       * @default OK
+       */
+      message: string
+      /** @description 业务数据；无数据时为 null */
+      data?: components['schemas']['KnowledgeChunkPage'] | null
+    }
+    /** ApiResponse[KnowledgeContentOut] */
+    ApiResponse_KnowledgeContentOut_: {
+      /**
+       * Code
+       * @description 业务状态码，成功固定为 KG.OK
+       * @default KG.OK
+       */
+      code: string
+      /**
+       * Message
+       * @description 兜底英文消息，界面一律按 code 走 i18n
+       * @default OK
+       */
+      message: string
+      /** @description 业务数据；无数据时为 null */
+      data?: components['schemas']['KnowledgeContentOut'] | null
     }
     /** ApiResponse[KnowledgeDocumentOut] */
     ApiResponse_KnowledgeDocumentOut_: {
@@ -7941,6 +8009,56 @@ export interface components {
        */
       access_scope: 'GLOBAL'
     }
+    /** KnowledgeChunkOut */
+    KnowledgeChunkOut: {
+      /** Id */
+      id: string
+      /** Document Id */
+      document_id: string
+      /** Index Id */
+      index_id: string
+      /** Generation */
+      generation: number
+      /** Text */
+      text: string
+      location: components['schemas']['KnowledgeLocation']
+      /** Section */
+      section?: string | null
+      /** Ordinal */
+      ordinal: number
+    }
+    /** KnowledgeChunkPage */
+    KnowledgeChunkPage: {
+      /** Document Id */
+      document_id: string
+      /** Index Id */
+      index_id: string
+      /** Generation */
+      generation: number
+      /** Items */
+      items: components['schemas']['KnowledgeChunkOut'][]
+      /** Total */
+      total: number
+      /** Page */
+      page: number
+      /** Page Size */
+      page_size: number
+    }
+    /** KnowledgeContentOut */
+    KnowledgeContentOut: {
+      /** Document Id */
+      document_id: string
+      /** Index Id */
+      index_id: string
+      /** Generation */
+      generation: number
+      /** Normalized Text */
+      normalized_text: string
+      /** Warnings */
+      warnings?: {
+        [key: string]: unknown
+      }[]
+    }
     /** KnowledgeCoverage */
     KnowledgeCoverage: {
       /** Total Documents */
@@ -8234,6 +8352,10 @@ export interface components {
        * @default 0.25
        */
       min_similarity: number
+      /** Document Ids */
+      document_ids?: string[]
+      /** Formats */
+      formats?: ('txt' | 'md' | 'csv')[]
     }
     /** KnowledgeTaskOut */
     KnowledgeTaskOut: {
@@ -15949,6 +16071,79 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ApiResponse_KnowledgeEvidenceOut_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  content_api_v1_knowledge_bases__kb_id__documents__document_id__indexes__index_id__content_get: {
+    parameters: {
+      query: {
+        generation: number
+      }
+      header?: never
+      path: {
+        kb_id: number
+        document_id: string
+        index_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiResponse_KnowledgeContentOut_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  chunks_api_v1_knowledge_bases__kb_id__documents__document_id__indexes__index_id__chunks_get: {
+    parameters: {
+      query: {
+        generation: number
+        page?: number
+        page_size?: number
+        offset?: number | null
+      }
+      header?: never
+      path: {
+        kb_id: number
+        document_id: string
+        index_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiResponse_KnowledgeChunkPage_']
         }
       }
       /** @description Validation Error */

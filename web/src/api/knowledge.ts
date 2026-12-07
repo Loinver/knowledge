@@ -7,6 +7,9 @@ export type KnowledgeDocument = Schemas['KnowledgeDocumentOut']
 export type KnowledgeTask = Schemas['KnowledgeTaskOut']
 export type KnowledgeHit = Schemas['KnowledgeSearchHit']
 export type KnowledgeEvidence = Schemas['KnowledgeEvidenceOut']
+export type KnowledgeContent = Schemas['KnowledgeContentOut']
+export type KnowledgeChunk = Schemas['KnowledgeChunkOut']
+export type KnowledgeChunkPage = Schemas['KnowledgeChunkPage']
 export type KnowledgeSearchRequest = Schemas['KnowledgeSearchRequest']
 export type KnowledgeGraphLink = Schemas['KnowledgeGraphLinkOut']
 export type KnowledgeGraphEvidence = Schemas['KnowledgeGraphEvidenceOut']
@@ -66,6 +69,27 @@ export const knowledgeApi = {
       .then((r) => r.data),
   document: (id: number, doc: string, signal: AbortSignal) =>
     http.get<KnowledgeDocument>(docPath(id, doc), { signal }).then((r) => r.data),
+  content: (id: number, doc: string, index: string, generation: number, signal: AbortSignal) =>
+    http
+      .get<KnowledgeContent>(`${docPath(id, doc)}/indexes/${encodeURIComponent(index)}/content`, {
+        params: { generation },
+        signal,
+      })
+      .then((r) => r.data),
+  chunks: (
+    id: number,
+    doc: string,
+    index: string,
+    generation: number,
+    params: { page?: number; page_size?: number; offset?: number },
+    signal: AbortSignal,
+  ) =>
+    http
+      .get<KnowledgeChunkPage>(`${docPath(id, doc)}/indexes/${encodeURIComponent(index)}/chunks`, {
+        params: { ...params, generation },
+        signal,
+      })
+      .then((r) => r.data),
   documentAction: (
     id: number,
     doc: string,
